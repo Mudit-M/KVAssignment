@@ -5,14 +5,12 @@
   <title>Agent Quest Portal 🚀</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-light: #ffffff;
       --accent: #6366f1;
-      --accent-glow: #818cf8;
       --gold: #f59e0b;
       --success: #10b981;
+      --partial: #f59e0b;
       --danger: #ef4444;
+      --pending: #0284c7;
       --text-dark: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
@@ -84,15 +82,17 @@
     .option-label:hover { border-color: #a5b4fc; background: #f5f3ff; }
     .option-label input[type="radio"] { width: 18px; height: 18px; accent-color: #4f46e5; }
     .option-label.selected { border-color: #4f46e5; background: #eef2ff; font-weight: 600; }
-    .num-input {
+    .open-textarea {
       width: 100%;
-      max-width: 240px;
       padding: 12px 14px;
-      font-size: 1.05rem;
+      font-size: 0.98rem;
+      font-family: inherit;
       border: 2px solid var(--border);
       border-radius: 12px;
+      resize: vertical;
+      min-height: 84px;
     }
-    .num-input:focus { outline: none; border-color: #4f46e5; }
+    .open-textarea:focus { outline: none; border-color: #4f46e5; }
     .submit-btn {
       width: 100%;
       padding: 16px;
@@ -164,7 +164,7 @@
       from { opacity: 0; transform: scale(0.85); }
       to { opacity: 1; transform: scale(1); }
     }
-    .score-big { font-size: 2.6rem; font-weight: 900; margin: 8px 0; color: #fde68a; }
+    .score-big { font-size: 2.5rem; font-weight: 900; margin: 8px 0; color: #fde68a; }
     .result-card {
       background: #fff;
       border-radius: 14px;
@@ -173,7 +173,9 @@
       border-left: 6px solid var(--success);
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
     }
+    .result-card.partial { border-left-color: var(--partial); }
     .result-card.wrong { border-left-color: var(--danger); }
+    .result-card.pending { border-left-color: var(--pending); }
     .reasoning-box {
       margin-top: 10px;
       background: #f8fafc;
@@ -182,6 +184,7 @@
       padding: 10px 12px;
       font-size: 0.92rem;
       color: #334155;
+      line-height: 1.45;
     }
     .hidden { display: none !important; }
     .center-msg {
@@ -195,21 +198,18 @@
 </head>
 <body>
   <div class="container">
-    <!-- LOADING -->
     <div id="loadingBox" class="center-msg">
       <div style="font-size: 2.4rem; margin-bottom: 8px;">🛰️</div>
       <h2>Decrypting Mission Briefing...</h2>
       <p style="color: var(--muted);">Hold tight, Agent!</p>
     </div>
 
-    <!-- EXPIRED / NOT FOUND -->
     <div id="notFoundBox" class="center-msg hidden">
       <div style="font-size: 2.4rem; margin-bottom: 8px;">🏁</div>
       <h2>Mission Already Completed or Expired</h2>
       <p style="color: var(--muted);">Ask Kavya's dad for a brand-new quest link!</p>
     </div>
 
-    <!-- ACTIVE QUEST FORM -->
     <div id="questView" class="hidden">
       <div class="mission-header">
         <div class="agent-pill" id="agentBadge">AGENT BRIEFING</div>
@@ -224,7 +224,6 @@
       </button>
     </div>
 
-    <!-- RESULTS & REASONING VIEW -->
     <div id="resultsView" class="hidden">
       <div class="reveal-banner">
         <div id="surpriseBadge" style="font-size: 2.4rem; margin-bottom: 4px;">🎉</div>
@@ -236,7 +235,6 @@
     </div>
   </div>
 
-  <!-- RANDOMIZED SUSPENSE OVERLAY -->
   <div id="suspenseOverlay" class="suspense-overlay hidden">
     <div id="suspenseEmoji" class="suspense-emoji">🔐</div>
     <div id="suspenseTitle" class="suspense-title">Cracking the Secret Vault...</div>
@@ -253,7 +251,7 @@
       { emoji: "🚀", title: "Igniting Booster Engines...", sub: "3... 2... 1... Telemetry computer verifying coordinates!" },
       { emoji: "🎁", title: "Shaking the Mystery Chest...", sub: "Something shiny is rattling inside—stand by for unlock!" },
       { emoji: "🧪", title: "Brewing the Truth Elixir...", sub: "Watch the cauldron bubble as the secret answers appear!" },
-      { emoji: "🎲", title: "Rolling the Starlight Cube...", sub: "Calculating combo multipliers and brain-power points!" }
+      { emoji: "🐬", title: "Decoding Dolphin Sonar...", sub: "Translating underwater echo-signals into your final rank!" }
     ];
 
     const SURPRISE_REVEALS = [
@@ -283,7 +281,8 @@
     }
 
     function renderQuest(q) {
-      document.getElementById("agentBadge").textContent = `AGENT ${q.studentName.toUpperCase()} • ${q.subject.toUpperCase()}`;
+      document.getElementById("agentBadge").textContent =
+        `AGENT ${q.studentName.toUpperCase()} • ${q.gradeLevel.toUpperCase()} • ${q.subject.toUpperCase()}`;
       document.getElementById("missionTitle").textContent = q.title;
       document.getElementById("missionStory").textContent = q.story;
 
@@ -303,11 +302,12 @@
             </label>
           `).join("");
         } else {
-          inputHtml = `<input type="text" inputmode="decimal" class="num-input" id="num_${idx}" placeholder="Enter number..." />`;
+          inputHtml = `<textarea class="open-textarea" id="open_${idx}" placeholder="Type your answer and explain your thinking..."></textarea>`;
         }
 
+        const badgeSuffix = item.type === "open_ended" ? " • ✍️ SHORT ANSWER" : "";
         card.innerHTML = `
-          <div class="q-stage">Question ${idx + 1} of ${q.questions.length} • ${escapeHtml(item.stage)}</div>
+          <div class="q-stage">Question ${idx + 1} of ${q.questions.length} • ${escapeHtml(item.stage)}${badgeSuffix}</div>
           <div class="q-text">${escapeHtml(item.question)}</div>
           <div>${inputHtml}</div>
         `;
@@ -338,16 +338,15 @@
           }
           responses.push(checked.value);
         } else {
-          const val = (document.getElementById(`num_${i}`).value || "").trim();
+          const val = (document.getElementById(`open_${i}`).value || "").trim();
           if (!val) {
-            alert(`Agent ${questData.studentName}, please enter a number for Question ${i + 1} first!`);
+            alert(`Agent ${questData.studentName}, please type your answer for Question ${i + 1} first!`);
             return;
           }
           responses.push(val);
         }
       }
 
-      // Pick a random suspense theme every single time
       const theme = SUSPENSE_THEMES[Math.floor(Math.random() * SUSPENSE_THEMES.length)];
       document.getElementById("suspenseEmoji").textContent = theme.emoji;
       document.getElementById("suspenseTitle").textContent = theme.title;
@@ -381,26 +380,50 @@
       const surprise = SURPRISE_REVEALS[Math.floor(Math.random() * SURPRISE_REVEALS.length)];
       document.getElementById("surpriseBadge").textContent = surprise.icon;
       document.getElementById("surpriseHeadline").textContent = `${surprise.title} — WAY TO GO, AGENT ${res.studentName.toUpperCase()}!`;
-      document.getElementById("finalScoreText").textContent = `${res.totalScore} / ${res.maxScore} (${res.pctNum}%)`;
-      document.getElementById("finalSubText").textContent = `You solved ${res.correctCount} out of ${res.totalQuestions} challenges!`;
+
+      if (res.aiFallbackUsed) {
+        document.getElementById("finalScoreText").textContent = `${res.totalScore} / ${res.maxScore} + Pending`;
+        document.getElementById("finalSubText").textContent = `Auto-graded questions scored! Your typed answers were saved for review.`;
+      } else {
+        document.getElementById("finalScoreText").textContent = `${res.totalScore} / ${res.maxScore} (${res.pctNum}%)`;
+        document.getElementById("finalSubText").textContent = `Mission complete across ${res.totalQuestions} challenges!`;
+      }
 
       const container = document.getElementById("breakdownContainer");
       container.innerHTML = "";
 
       res.results.forEach((r, idx) => {
         const card = document.createElement("div");
-        card.className = "result-card" + (r.isCorrect ? "" : " wrong");
+        let cardClass = "result-card";
+        let headerLabel = `✅ Nailed It! (+10 pts) — Question ${idx + 1}`;
+        let headerColor = "#065f46";
+
+        if (r.status === "partial") {
+          cardClass += " partial";
+          headerLabel = `🌗 Partial Credit! (+5 pts) — Question ${idx + 1}`;
+          headerColor = "#b45309";
+        } else if (r.status === "wrong") {
+          cardClass += " wrong";
+          headerLabel = `❌ Nice Try! (0 pts) — Question ${idx + 1}`;
+          headerColor = "#b91c1c";
+        } else if (r.status === "pending") {
+          cardClass += " pending";
+          headerLabel = `⏳ Saved for Review — Question ${idx + 1}`;
+          headerColor = "#0369a1";
+        }
+
+        card.className = cardClass;
         card.innerHTML = `
-          <div style="font-weight: 800; font-size: 0.95rem; margin-bottom: 6px; color: ${r.isCorrect ? "#065f46" : "#b91c1c"};">
-            ${r.isCorrect ? "✅ Nailed It!" : "❌ Nice Try!"} — Question ${idx + 1}
+          <div style="font-weight: 800; font-size: 0.95rem; margin-bottom: 6px; color: ${headerColor};">
+            ${headerLabel}
           </div>
           <div style="font-weight: 600; margin-bottom: 8px;">${escapeHtml(r.question)}</div>
           <div style="font-size: 0.9rem;">
             Your Answer: <strong>${escapeHtml(r.studentAnswer)}</strong>
-            ${r.isCorrect ? "" : ` &nbsp;|&nbsp; Correct Answer: <strong style="color:#059669;">${escapeHtml(r.expectedAnswer)}</strong>`}
+            ${r.status === "correct" ? "" : `<br/>Reference Answer: <strong style="color:#059669;">${escapeHtml(r.expectedAnswer)}</strong>`}
           </div>
           <div class="reasoning-box">
-            💡 <strong>Why:</strong> ${escapeHtml(r.explanation)}
+            💡 <strong>Feedback:</strong> ${escapeHtml(r.explanation)}
           </div>
         `;
         container.appendChild(card);

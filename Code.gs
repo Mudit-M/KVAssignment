@@ -1,14 +1,25 @@
 /**
  * =========================================================================
- * KAVYA QUEST ARCHITECT — v3.2 (Multi-Retry 503 + Dual-Page Router)
+ * KAVYA QUEST ARCHITECT — v3.7 (Adaptive Light-First Multi-Provider Router)
  * =========================================================================
- * - Retries gemini-3.8-flash up to 4 times with exponential backoff on
- *   503/429 spikes before falling back to lite/2.5-flash.
- * - Dual-page router: ?quest=A15 -> QuestPlayer.html | (none) -> Index.html.
- * - Protected by Parent PIN (ScriptProperty 'PARENT_PIN' or default '2026').
- * - Guest Mode (name != "Kavya"): G# prefix, skips Classroom, logs to
- *   'Guest Tracker', and never skews Kavya's 'Assignments Tracker'.
- * - Self-cleaning: deletes ASSIGNMENT_<questId> immediately upon grading.
+ * - Direct synchronous execution (eliminates Apps Script time-trigger queue
+ *   stalls; light models respond in ~1.5-3 seconds).
+ * - Adaptive Light-First Model Selection:
+ *     * Standard (Difficulty <= 5, non-RSM, <= 10 Qs, & Open-Ended Grading):
+ *         - Gemini : gemini-3.5-flash-lite
+ *         - OpenAI : gpt-4.1-nano
+ *         - Claude : claude-haiku-5-5
+ *     * Complex (RSM/AoPS ON, Difficulty >= 7, or 20-Question Marathon):
+ *         - Gemini : gemini-3.8-flash
+ *         - OpenAI : gpt-4.1-mini
+ *         - Claude : claude-haiku-5-5
+ * - AI Routing Modes:
+ *     1. "gemini_only"   : Free Gemini only
+ *     2. "openai_only"   : OpenAI Only
+ *     3. "claude_only"   : Claude Only
+ *     4. "gemini_openai" : Gemini -> Failover to OpenAI
+ *     5. "gemini_claude" : Gemini -> Failover to Claude
+ *     6. "all"           : Full cascade (Gemini -> OpenAI -> Claude)
  * =========================================================================
  */
 
@@ -26,10 +37,26 @@ function assertOwner_(pin) {
 
 function setGeminiApiKey(apiKey) {
   if (!apiKey || (!apiKey.startsWith("AIza") && !apiKey.startsWith("AQ."))) {
-    throw new Error("Invalid API key format. Expected key starting with 'AQ.' or 'AIza'.");
+    throw new Error("Invalid Gemini API key format. Expected key starting with 'AQ.' or 'AIza'.");
   }
   PropertiesService.getScriptProperties().setProperty("GEMINI_API_KEY", apiKey.trim());
   Logger.log("✅ GEMINI_API_KEY updated.");
+}
+
+function setOpenAiApiKey(apiKey) {
+  if (!apiKey || !apiKey.startsWith("sk-")) {
+    throw new Error("Invalid OpenAI API key format. Expected key starting with 'sk-'.");
+  }
+  PropertiesService.getScriptProperties().setProperty("OPENAI_API_KEY", apiKey.trim());
+  Logger.log("✅ OPENAI_API_KEY updated.");
+}
+
+function setClaudeApiKey(apiKey) {
+  if (!apiKey || !apiKey.startsWith("sk-ant-")) {
+    throw new Error("Invalid Anthropic Claude API key format. Expected key starting with 'sk-ant-'.");
+  }
+  PropertiesService.getScriptProperties().setProperty("ANTHROPIC_API_KEY", apiKey.trim());
+  Logger.log("✅ ANTHROPIC_API_KEY updated.");
 }
 
 function setParentPin(newPin) {
@@ -64,49 +91,213 @@ function doGet(e) {
 }
 
 /**
- * PARENT STEP 1: Generates structured quest JSON via Gemini 3.8 Flash with 503 retry loop.
+ * UNIFIED ADAPTIVE LIGHT-FIRST MULTI-PROVIDER LLM ROUTER
+ * routingMode: "gemini_only" | "openai_only" | "claude_only" | "gemini_openai" | "gemini_claude" | "all"
+ * isComplex  : boolean (true when RSM ON, Difficulty >= 7, or 20 questions)
+ */
+function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema, temperature, isComplex) {
+  const mode = routingMode || "gemini_only";
+  const complex = Boolean(isComplex);
+  const props = PropertiesService.getScriptProperties();
+  const geminiKey = (props.getProperty("GEMINI_API_KEY") || "").trim();
+  const openaiKey = (props.getProperty("OPENAI_API_KEY") || "").trim();
+  const claudeKey = (props.getProperty("ANTHROPIC_API_KEY") || "").trim();
+
+  const usesGemini = ["gemini_only", "gemini_openai", "gemini_claude", "all"].indexOf(mode) !== -1;
+  const usesOpenAi = ["openai_only", "gemini_openai", "all"].indexOf(mode) !== -1;
+  const usesClaude = ["claude_only", "gemini_claude", "all"].indexOf(mode) !== -1;
+
+  if (usesGemini && (!geminiKey || geminiKey === "PASTE_YOUR_AI_STUDIO_API_KEY_HERE")) {
+    throw new Error("GEMINI_API_KEY is missing in Project Settings > Script Properties.");
+  }
+  if ((mode === "openai_only" || mode === "gemini_openai") && !openaiKey) {
+    throw new Error("OPENAI_API_KEY is missing in Project Settings > Script Properties.");
+  }
+  if ((mode === "claude_only" || mode === "gemini_claude") && !claudeKey) {
+    throw new Error("ANTHROPIC_API_KEY is missing in Project Settings > Script Properties.");
+  }
+
+  const errors = [];
+
+  // 1. Gemini stage (3.5-flash-lite for light tasks; 3.8-flash for RSM/hard/20-Q tasks)
+  if (usesGemini) {
+    const primaryGemini = complex ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
+    const backupGemini = complex ? "gemini-3.5-flash-lite" : "gemini-3.8-flash";
+    const geminiModels = (mode === "gemini_only") ? [primaryGemini, backupGemini] : [primaryGemini];
+
+    for (let i = 0; i < geminiModels.length; i++) {
+      try {
+        return fetchGemini_(geminiKey, geminiModels[i], systemInstruction, userPrompt, responseSchema, temperature);
+      } catch (e) {
+        errors.push(e.message);
+        if (geminiModels.length > 1 && i < geminiModels.length - 1) {
+          Utilities.sleep(1200);
+        }
+      }
+    }
+  }
+
+  // 2. OpenAI stage (gpt-4.1-nano for light tasks; gpt-4.1-mini for RSM/hard/20-Q tasks)
+  if (usesOpenAi && openaiKey) {
+    const openaiModel = complex ? "gpt-4.1-mini" : "gpt-4.1-nano";
+    try {
+      return fetchOpenAi_(openaiKey, openaiModel, systemInstruction, userPrompt, responseSchema, temperature);
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+
+  // 3. Anthropic Claude stage (claude-haiku-5-5 across both light and complex tasks)
+  if (usesClaude && claudeKey) {
+    try {
+      return fetchClaude_(claudeKey, "claude-haiku-5-5", systemInstruction, userPrompt, responseSchema, temperature);
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+
+  throw new Error("AI Generation failed across configured providers:\n" + errors.join("\n"));
+}
+
+function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSchema, temperature) {
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);
+  const res = UrlFetchApp.fetch(url, {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      generationConfig: {
+        temperature: temperature,
+        responseMimeType: "application/json",
+        responseSchema: responseSchema,
+        thinkingConfig: { thinkingBudget: 0 }
+      }
+    }),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  const body = res.getContentText();
+  if (code !== 200) {
+    throw new Error(`Gemini (${code}) on ${model}: ${body}`);
+  }
+  const parsed = JSON.parse(body);
+  return { data: JSON.parse(parsed.candidates[0].content.parts[0].text), model: model };
+}
+
+function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSchema, temperature) {
+  const schemaHint = "\n\nReturn ONLY valid JSON matching this exact structure:\n" + JSON.stringify(responseSchema);
+  const res = UrlFetchApp.fetch("https://api.openai.com/v1/chat/completions", {
+    method: "post",
+    contentType: "application/json",
+    headers: { Authorization: "Bearer " + apiKey },
+    payload: JSON.stringify({
+      model: model,
+      max_tokens: 8192,
+      temperature: temperature,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemInstruction + schemaHint },
+        { role: "user", content: userPrompt }
+      ]
+    }),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  const body = res.getContentText();
+  if (code !== 200) {
+    throw new Error(`OpenAI (${code}) on ${model}: ${body}`);
+  }
+  const parsed = JSON.parse(body);
+  return { data: JSON.parse(parsed.choices[0].message.content), model: model };
+}
+function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSchema, temperature) {
+  const schemaHint = "\n\nRespond with ONLY raw valid JSON (no markdown fences or commentary) matching this schema:\n" + JSON.stringify(responseSchema);
+  const res = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {
+    method: "post",
+    contentType: "application/json",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01"
+    },
+    payload: JSON.stringify({
+      model: model,
+      max_tokens: 8192,
+      system: systemInstruction + schemaHint,
+      messages: [{ role: "user", content: userPrompt }]
+    }),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  const body = res.getContentText();
+  if (code !== 200) {
+    throw new Error(`Claude (${code}) on ${model}: ${body}`);
+  }
+  const parsed = JSON.parse(body);
+  const blocks = Array.isArray(parsed.content) ? parsed.content : [];
+  const textBlock = blocks.find(function(b) { return b && b.type === "text" && typeof b.text === "string"; });
+  if (!textBlock) {
+    throw new Error(`Claude returned no text block (stop_reason: ${parsed.stop_reason}). Raw: ${body.slice(0, 300)}`);
+  }
+  const rawText = textBlock.text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
+  return { data: JSON.parse(rawText), model: model };
+}
+/**
+ * PARENT STEP 1: Generates structured quest JSON directly.
  */
 function generateQuestDraft(params) {
   params = params || {};
   assertOwner_(params.parentPin);
 
-  const props = PropertiesService.getScriptProperties();
-  const apiKey = props.getProperty("GEMINI_API_KEY");
-  if (!apiKey || apiKey === "PASTE_YOUR_AI_STUDIO_API_KEY_HERE") {
-    throw new Error("GEMINI_API_KEY is missing in Project Settings > Script Properties.");
-  }
-
   const studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
+  const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
   const focus = params.focus || "Multi-step word problems & money math";
+  const questionMode = params.questionMode === "hybrid" ? "hybrid" : "mcq_only";
+  const aiRouting = params.aiRouting || "gemini_only";
   const theme = (params.theme && params.theme.trim())
     ? params.theme.trim()
-    : "Invent a fresh, colorful 3rd-grade adventure theme (fantasy, sci-fi, animals, bakery, gymnastics, or ocean mystery)";
+    : `Invent a fresh, colorful ${gradeLevel} adventure theme (dolphins, fantasy, sci-fi, animals, bakery, gymnastics, or ocean mystery)`;
   const difficultyNum = parseInt(params.difficulty || "5", 10);
   const questionCount = parseInt(params.questionCount || "10", 10);
   const rsmMode = Boolean(params.rsmMode) && subject === "Math";
+
+  // Automatically step up from nano/flash-lite to mini/flash on RSM, Difficulty >= 7, or 20-question runs
+  const isComplex = rsmMode || difficultyNum >= 7 || questionCount >= 20;
 
   let diffLabel = "medium";
   if (difficultyNum <= 3) diffLabel = "easy";
   else if (difficultyNum >= 7) diffLabel = "hard";
 
   const rigorInstruction = rsmMode
-    ? "RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, parity/invariants, and bar-model logic—never rote drill."
-    : "Standard 3rd-Grade Enrichment: Balance conceptual fluency with fun narrative problem solving.";
+    ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, parity/invariants, and bar-model logic calibrated to ${gradeLevel}—never rote drill.`
+    : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving.`;
+
+  const formatInstruction = questionMode === "hybrid"
+    ? [
+        `QUESTION FORMAT (HYBRID): Generate ~60% 'mcq' (for Warm-up and early Core Challenge) and ~40% 'open_ended' short-answer questions (for late Core Challenge and Boss Level).`,
+        `For 'mcq': provide 4 distinct choices in 'options', with exactly ONE matching 'answer' verbatim.`,
+        `For 'open_ended': set 'options' to an empty array [], ask a focused short-answer question requiring 1-2 sentences or a clear numeric/step explanation, and put the model reference answer + key rubric points in 'answer'.`
+      ].join("\n")
+    : [
+        `QUESTION FORMAT (100% MULTIPLE CHOICE): Every single question MUST have type = 'mcq'.`,
+        `Provide 4 distinct choices in 'options' for every question, with exactly ONE matching 'answer' verbatim. Realistic distractors only.`
+      ].join("\n");
 
   const systemInstruction = [
-    `You are The Quest Architect building a 3rd-grade mission for 8-year-old ${studentName}.`,
-    `Address "Agent ${studentName}" or "${studentName}" in the story and word problems. Never mention "Kavya" unless the student's name is Kavya.`,
-    "Verify every arithmetic step. Each MCQ needs 4 distinct options with exactly ONE matching 'answer' verbatim.",
-    `Pacing across ${questionCount} questions: first ~30% Warm-up, middle ~40% Core Challenge, final ~30% Boss Level.`,
+    `You are The Quest Architect building an interactive ${gradeLevel} mission for ${studentName}.`,
+    `GRADE CALIBRATION: Strictly match vocabulary, sentence complexity, number ranges, and curriculum standards to ${gradeLevel}.`,
+    `PERSONALIZATION: Address "Agent ${studentName}" or "${studentName}" naturally in the story and problems. Never mention "Kavya" unless the student's name is Kavya.`,
+    "ACCURACY RULE: Double-check every arithmetic step and factual detail before writing the question and answer.",
+    `PACING across ${questionCount} questions: first ~30% Warm-up, middle ~40% Core Challenge, final ~30% Boss Level.`,
     rigorInstruction,
-    "For 'numeric' questions, 'answer' must be a pure number (specify units in question text). Keep 'explanation' to 1-2 crisp sentences."
+    formatInstruction,
+    "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right."
   ].join("\n");
 
   const userPrompt = [
-    `Create a ${questionCount}-question quest for Agent ${studentName}.`,
-    `Subject: ${subject} | Focus: ${focus} | Theme: ${theme} | Difficulty: ${difficultyNum}/10 (${diffLabel}).`,
-    `Mix ~60% 'mcq' and ~40% 'numeric' (use 100% 'mcq' for Reading Comprehension, Science, or Social Science).`
+    `Create a ${questionCount}-question quest for Agent ${studentName} (${gradeLevel}).`,
+    `Subject: ${subject} | Focus: ${focus} | Theme: ${theme} | Difficulty: ${difficultyNum}/10 (${diffLabel}) | Mode: ${questionMode}.`
   ].join("\n");
 
   const responseSchema = {
@@ -123,7 +314,7 @@ function generateQuestDraft(params) {
           type: "OBJECT",
           properties: {
             stage: { type: "STRING", enum: ["Warm-up", "Core Challenge", "Boss Level"] },
-            type: { type: "STRING", enum: ["mcq", "numeric"] },
+            type: { type: "STRING", enum: ["mcq", "open_ended"] },
             question: { type: "STRING" },
             options: { type: "ARRAY", items: { type: "STRING" } },
             answer: { type: "STRING" },
@@ -136,63 +327,15 @@ function generateQuestDraft(params) {
     required: ["title", "topic", "style", "difficulty", "story", "questions"]
   };
 
-  const payload = {
-    systemInstruction: { parts: [{ text: systemInstruction }] },
-    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-    generationConfig: {
-      temperature: 0.7,
-      responseMimeType: "application/json",
-      responseSchema: responseSchema,
-      thinkingConfig: { thinkingBudget: 0 }
-    }
-  };
+  const result = callLlmJson_(aiRouting, systemInstruction, userPrompt, responseSchema, 0.7, isComplex);
+  const questData = result.data;
 
-  const modelsToTry = [
-    "gemini-3.8-flash",
-    "gemini-3.8-flash",
-    "gemini-3.8-flash",
-    "gemini-3.8-flash",
-    "gemini-3.8-flash-lite",
-    "gemini-2.5-flash"
-  ];
-  let bodyText = "";
-  let usedModel = modelsToTry[0];
-  let succeeded = false;
-
-  for (let i = 0; i < modelsToTry.length; i++) {
-    usedModel = modelsToTry[i];
-    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + usedModel + ":generateContent?key=" + encodeURIComponent(apiKey.trim());
-    const res = UrlFetchApp.fetch(url, {
-      method: "post",
-      contentType: "application/json",
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true
-    });
-
-    const code = res.getResponseCode();
-    bodyText = res.getContentText();
-    if (code === 200) {
-      succeeded = true;
-      break;
-    }
-    if ((code === 503 || code === 429 || code === 404) && i < modelsToTry.length - 1) {
-      Utilities.sleep(Math.min(6000, 1500 * (i + 1)));
-      continue;
-    }
-    throw new Error(`Gemini API Error (${code}) on ${usedModel}: ${bodyText}`);
-  }
-
-  if (!succeeded) {
-    throw new Error("All Gemini models temporarily busy. Please try again in a few seconds.");
-  }
-
-  const parsedResponse = JSON.parse(bodyText);
-  const rawJsonText = parsedResponse.candidates[0].content.parts[0].text;
-  const questData = JSON.parse(rawJsonText);
-
-  questData.source = usedModel;
+  questData.source = result.model;
+  questData.aiRouting = aiRouting;
   questData.studentName = studentName;
+  questData.gradeLevel = gradeLevel;
   questData.subject = subject;
+  questData.questionMode = questionMode;
   questData.difficultyRating = difficultyNum;
 
   return questData;
@@ -234,6 +377,8 @@ function publishQuestFromWebApp(data) {
     questId: questId,
     title: fullTitle,
     studentName: studentName,
+    gradeLevel: data.gradeLevel || "3rd Grade",
+    aiRouting: data.aiRouting || "gemini_only",
     isGuest: isGuest,
     subject: data.subject || "Math",
     topic: data.topic || "",
@@ -288,6 +433,7 @@ function getQuestForStudent(questId) {
     questId: quest.questId,
     title: quest.title,
     studentName: quest.studentName,
+    gradeLevel: quest.gradeLevel || "3rd Grade",
     subject: quest.subject,
     topic: quest.topic,
     difficulty: quest.difficulty,
@@ -297,7 +443,64 @@ function getQuestForStudent(questId) {
 }
 
 /**
- * STUDENT PLAYER ENDPOINT 2: Grades responses, logs & self-cleans property.
+ * Batched LLM Evaluator for 'open_ended' responses with 0 / 5 / 10 partial credit.
+ * Uses the ultra-light tier (isComplex = false) for sub-2s grading.
+ */
+function evaluateOpenEndedBatch_(quest, openItems) {
+  if (!openItems || openItems.length === 0) return {};
+
+  const systemInstruction = [
+    `You are a warm, encouraging ${quest.gradeLevel || "3rd Grade"} teacher grading short-answer responses from ${quest.studentName}.`,
+    "PARTIAL CREDIT RUBRIC (points must be strictly 10, 5, or 0):",
+    "- 10 points: Correct answer and sound reasoning/understanding.",
+    "- 5 points: Partial credit — right final answer without requested explanation, OR right method/steps with a minor arithmetic/detail slip.",
+    "- 0 points: Incorrect, off-topic, or blank.",
+    "FAIRNESS RULE: Ignore minor spelling, capitalization, or grammar mistakes appropriate for " + (quest.gradeLevel || "3rd Grade") + ".",
+    "FEEDBACK RULE: Write 1-2 encouraging sentences directly to " + quest.studentName + " highlighting what they did well and clarifying any missed step."
+  ].join("\n");
+
+  const itemsText = openItems.map(function(item) {
+    return [
+      `Question Index: ${item.index}`,
+      `Question: ${item.question}`,
+      `Reference Answer: ${item.expectedAnswer}`,
+      `Student Response: "${item.studentAnswer}"`
+    ].join("\n");
+  }).join("\n---\n");
+
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      grades: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            index: { type: "INTEGER" },
+            points: { type: "INTEGER", enum: [0, 5, 10] },
+            feedback: { type: "STRING" }
+          },
+          required: ["index", "points", "feedback"]
+        }
+      }
+    },
+    required: ["grades"]
+  };
+
+  const res = callLlmJson_(quest.aiRouting || "gemini_only", systemInstruction, itemsText, responseSchema, 0.2, false);
+  const map = {};
+  (res.data.grades || []).forEach(function(g) {
+    map[g.index] = {
+      points: [0, 5, 10].indexOf(g.points) !== -1 ? g.points : 0,
+      feedback: g.feedback || ""
+    };
+  });
+  return map;
+}
+
+/**
+ * STUDENT PLAYER ENDPOINT 2: Grades MCQ deterministically + Open-Ended via batched LLM
+ * with 0 / 5 / 10 partial credit and graceful fallback.
  */
 function submitStudentQuest(questId, studentResponses) {
   const props = PropertiesService.getScriptProperties();
@@ -311,49 +514,94 @@ function submitStudentQuest(questId, studentResponses) {
   const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
   const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
 
+  const openItems = [];
+  quest.questions.forEach(function(q, idx) {
+    if (q.type === "open_ended") {
+      openItems.push({
+        index: idx,
+        question: q.question,
+        expectedAnswer: String(q.answer).trim(),
+        studentAnswer: String((studentResponses && studentResponses[idx]) || "").trim()
+      });
+    }
+  });
+
+  let aiGradesMap = {};
+  let aiFallbackUsed = false;
+  if (openItems.length > 0) {
+    try {
+      aiGradesMap = evaluateOpenEndedBatch_(quest, openItems);
+    } catch (e) {
+      Logger.log("⚠️ AI Grader fallback triggered: " + e.message);
+      aiFallbackUsed = true;
+    }
+  }
+
   let totalScore = 0;
   const maxScore = quest.questions.length * 10;
-  let correctCount = 0;
+  let fullCorrectCount = 0;
   const summaryLines = [];
 
   const results = quest.questions.map(function(q, idx) {
     const studentAns = String((studentResponses && studentResponses[idx]) || "").trim();
     const expected = String(q.answer).trim();
-    let isCorrect = false;
+    let points = 0;
+    let status = "wrong";
+    let feedbackText = q.explanation || "";
 
-    if (q.type === "numeric") {
-      const numS = parseFloat(studentAns.replace(/[^0-9.-]/g, ""));
-      const numE = parseFloat(expected.replace(/[^0-9.-]/g, ""));
-      isCorrect = !isNaN(numS) && !isNaN(numE) && Math.abs(numS - numE) < 0.0001;
+    if (q.type === "open_ended") {
+      if (aiFallbackUsed || !aiGradesMap[idx]) {
+        status = "pending";
+        points = 0;
+        feedbackText = `Saved for Parent Review! Reference answer: ${expected}. (${q.explanation || ""})`;
+        summaryLines.push(`⏳ Q${idx + 1} [Pending Review]: ${q.question}\n   Submitted: "${studentAns}" | Reference: "${expected}"`);
+      } else {
+        points = aiGradesMap[idx].points;
+        feedbackText = aiGradesMap[idx].feedback || q.explanation || "";
+        if (points === 10) {
+          status = "correct";
+          fullCorrectCount++;
+        } else if (points === 5) {
+          status = "partial";
+        } else {
+          status = "wrong";
+        }
+        const icon = points === 10 ? "✅" : (points === 5 ? "🌗" : "❌");
+        summaryLines.push(`${icon} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Reference: "${expected}"\n   AI Feedback: ${feedbackText}`);
+      }
     } else {
-      isCorrect = studentAns.toLowerCase() === expected.toLowerCase();
+      const isMatch = studentAns.toLowerCase() === expected.toLowerCase();
+      points = isMatch ? 10 : 0;
+      status = isMatch ? "correct" : "wrong";
+      if (isMatch) fullCorrectCount++;
+      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
     }
 
-    if (isCorrect) {
-      totalScore += 10;
-      correctCount++;
-    }
-
-    summaryLines.push(`${isCorrect ? "✅" : "❌"} Q${idx + 1}: ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
+    totalScore += points;
 
     return {
       index: idx,
+      type: q.type,
       question: q.question,
       studentAnswer: studentAns || "(No answer)",
       expectedAnswer: expected,
-      isCorrect: isCorrect,
-      explanation: q.explanation || ""
+      points: points,
+      status: status,
+      explanation: feedbackText
     };
   });
 
+  const equivalentCorrect = totalScore / 10;
   const pctNum = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
-  const accuracyPct = maxScore > 0 ? ((totalScore / maxScore) * 100).toFixed(1) + "%" : "0%";
+  const accuracyPct = aiFallbackUsed
+    ? "Pending Review"
+    : (maxScore > 0 ? ((totalScore / maxScore) * 100).toFixed(1) + "%" : "0%");
   const completedDate = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
 
   if (quest.isGuest) {
-    logGuestResult_(spreadsheetId, quest, correctCount, accuracyPct, completedDate, summaryLines.join("\n"));
+    logGuestResult_(spreadsheetId, quest, equivalentCorrect, accuracyPct, completedDate, summaryLines.join("\n"));
   } else {
-    updateMasterSpreadsheet(spreadsheetId, quest.questId, correctCount, accuracyPct, completedDate);
+    updateMasterSpreadsheet(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed);
     if (courseId) {
       postScoreToClassroom_(courseId, quest.title, totalScore, maxScore, accuracyPct, summaryLines.join("\n"));
     }
@@ -370,23 +618,24 @@ function submitStudentQuest(questId, studentResponses) {
     title: quest.title,
     totalScore: totalScore,
     maxScore: maxScore,
-    correctCount: correctCount,
+    fullCorrectCount: fullCorrectCount,
     totalQuestions: quest.questions.length,
     pctNum: pctNum,
     accuracyPct: accuracyPct,
+    aiFallbackUsed: aiFallbackUsed,
     results: results
   };
 }
 
-function logGuestResult_(spreadsheetId, quest, correctCount, pct, date, summaryText) {
+function logGuestResult_(spreadsheetId, quest, equivalentCorrect, pct, date, summaryText) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
     let guestSheet = ss.getSheetByName("Guest Tracker");
     if (!guestSheet) {
       guestSheet = ss.insertSheet("Guest Tracker");
-      guestSheet.appendRow(["Completed Date", "Guest Name", "Quest Title", "Correct", "Accuracy", "Breakdown"]);
+      guestSheet.appendRow(["Completed Date", "Guest Name", "Grade", "Quest Title", "Score (out of Qs)", "Accuracy", "Breakdown"]);
     }
-    guestSheet.appendRow([date, quest.studentName, quest.title, correctCount, pct, summaryText]);
+    guestSheet.appendRow([date, quest.studentName, quest.gradeLevel || "3rd Grade", quest.title, equivalentCorrect, pct, summaryText]);
   } catch (e) {
     Logger.log("⚠️ Could not log guest result: " + e.message);
   }
@@ -396,7 +645,7 @@ function util_getNextAssignmentCode_() {
   const props = PropertiesService.getScriptProperties();
   const counter = parseInt(props.getProperty("ASSIGNMENT_CODE_COUNTER") || "0", 10) + 1;
   props.setProperty("ASSIGNMENT_CODE_COUNTER", String(counter));
-  const icons = ["🚀", "🎯", "🧩", "⭐", "🔥", "🎨", "🐾", "🧁", "🌟", "🏆", "🎲", "🔍"];
+  const icons = ["🚀", "🎯", "🧩", "⭐", "🔥", "🎨", "🐾", "🧁", "🐬", "🏆", "🎲", "🔍"];
   return { code: "A" + counter, icon: icons[(counter - 1) % icons.length] };
 }
 
@@ -404,7 +653,7 @@ function util_getNextGuestCode_() {
   const props = PropertiesService.getScriptProperties();
   const counter = parseInt(props.getProperty("GUEST_CODE_COUNTER") || "0", 10) + 1;
   props.setProperty("GUEST_CODE_COUNTER", String(counter));
-  const icons = ["🌟", "🎯", "🧩", "🚀", "🎨", "🐾", "🏆", "🎲"];
+  const icons = ["🐬", "🌟", "🎯", "🧩", "🚀", "🎨", "🏆", "🎲"];
   return { code: "G" + counter, icon: icons[(counter - 1) % icons.length] };
 }
 
@@ -492,14 +741,14 @@ function logToMasterSpreadsheet(spreadsheetId, questId, data, url) {
       "",
       "Assigned",
       "",
-      `Engine: ${data.source} | Quest: ${url}`
+      `Grade: ${data.gradeLevel || "3rd Grade"} | Mode: ${data.questionMode || "mcq_only"} | Engine: ${data.source} | Quest: ${url}`
     ]);
   } catch (e) {
     Logger.log("❌ Error appending to Master Spreadsheet: " + e.message);
   }
 }
 
-function updateMasterSpreadsheet(spreadsheetId, questId, correctCount, pct, date) {
+function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct, date, isPending) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
     const sheet = ss.getSheetByName("Assignments Tracker");
@@ -509,16 +758,26 @@ function updateMasterSpreadsheet(spreadsheetId, questId, correctCount, pct, date
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(questId)) {
         const totalQuestions = data[i][6];
-        sheet.getRange(i + 1, 8).setValue(correctCount);
+        sheet.getRange(i + 1, 8).setValue(isPending ? "" : equivalentCorrect);
         sheet.getRange(i + 1, 9).setValue(pct);
-        sheet.getRange(i + 1, 10).setValue("Completed");
-        sheet.getRange(i + 1, 12).setValue(`Score: ${correctCount}/${totalQuestions} correct (${pct})`);
+        sheet.getRange(i + 1, 10).setValue(isPending ? "Pending Review" : "Completed");
+        sheet.getRange(i + 1, 12).setValue(
+          isPending
+            ? `Submitted ${date} — AI grader busy; review in Classroom/logs`
+            : `Score: ${equivalentCorrect}/${totalQuestions} pts (${pct})`
+        );
         break;
       }
     }
   } catch (e) {
     Logger.log("❌ Error updating Master Spreadsheet: " + e.message);
   }
+}
+
+function util_deleteAllTriggers() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  Logger.log("✅ Deleted " + triggers.length + " triggers.");
 }
 
 function util_purgeEverythingExceptCore() {
@@ -531,6 +790,8 @@ function util_purgeEverythingExceptCore() {
     "CLASSROOM_COURSE_ID",
     "COURSE_ID",
     "GEMINI_API_KEY",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
     "PARENT_PIN",
     "SPREADSHEET_ID"
   ];
