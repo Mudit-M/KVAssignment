@@ -211,7 +211,7 @@
     <header>
       <h1>🧭 Kavya Quest Architect</h1>
       <div class="header-right">
-        <span id="modeBadge" class="badge">v3.7 • Kavya Mode</span>
+        <span id="modeBadge" class="badge">v3.8 • Kavya Mode</span>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
           🔐 PIN:
           <input type="password" id="parentPin" value="2026" autocomplete="off" oninput="localStorage.setItem('kqa_pin', this.value)" />
@@ -231,7 +231,6 @@
         <div>
           <label for="gradeLevel">Grade Level</label>
           <select id="gradeLevel">
-            <option value="Kindergarten">Kindergarten</option>
             <option value="1st Grade">1st Grade</option>
             <option value="2nd Grade">2nd Grade</option>
             <option value="3rd Grade" selected>3rd Grade (Kavya Default)</option>
@@ -252,7 +251,7 @@
         <div>
           <label for="subject">1. Subject</label>
           <select id="subject" onchange="updateFocusOptions()">
-            <option value="Math" selected>Math (Enrichment / RSM)</option>
+            <option value="Math" selected>Math (Reasoning)</option>
             <option value="Reading Comprehension">Reading Comprehension</option>
             <option value="Science">Science & Nature</option>
             <option value="Social Science">Social Science & Geography</option>
@@ -284,21 +283,21 @@
         </div>
       </div>
 
-      <div class="grid-2" style="margin-top: 14px;">
-        <div>
+<div>
           <label for="questionMode">5. Question Format & Grading</label>
           <select id="questionMode">
-            <option value="mcq_only" selected>100% Multiple Choice (Instant Grade)</option>
-            <option value="hybrid">Hybrid: ~60% MCQ + ~40% Typed (AI Partial Credit)</option>
+            <option value="mcq_only" selected>All Multiple Choice (Instant Grading)</option>
+            <option value="hybrid">Mix: MCQ + Written (AI Evaluation)</option>
+            <option value="written_only">All Written Answers (AI Evaluation)</option>
           </select>
         </div>
 
         <div>
-          <label for="aiRouting">6. AI Engine Routing (Light-First)</label>
+          <label for="aiRouting">6. AI Engine Routing (Adaptive Light)</label>
           <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
-            <option value="gemini_only" selected>Use Free Gemini Only (Flash-Lite)</option>
-            <option value="openai_only">OpenAI Only (GPT-4.1 Nano / Mini)</option>
-            <option value="claude_only">Claude Only (Claude Haiku 5.5)</option>
+            <option value="gemini_only" selected>Use Free Gemini Only</option>
+            <option value="openai_only">OpenAI Only (Adaptive Light)</option>
+            <option value="claude_only">Claude Only (Adaptive Light)</option>
             <option value="gemini_openai">Gemini → Failover to OpenAI</option>
             <option value="gemini_claude">Gemini → Failover to Claude</option>
             <option value="all">Full Cascade: Gemini → OpenAI → Claude</option>
@@ -309,13 +308,19 @@
       <div style="margin-top: 14px;">
         <label for="theme">7. Mission Theme (Leave blank to auto-invent a fresh theme)</label>
         <input type="text" id="theme" placeholder="e.g., Dolphin Ocean Rescue, Gymnastics Gold Medal Mystery, or leave blank..." />
-        <div class="theme-presets">
+<div class="theme-presets">
           <button type="button" class="chip" onclick="setTheme('')">✨ Surprise Me (Auto-Invent)</button>
           <button type="button" class="chip" onclick="setTheme('🐬 Dolphin Ocean Rescue')">🐬 Dolphins</button>
           <button type="button" class="chip" onclick="setTheme('🤸‍♀️ Gymnastics Championship Scorekeepers')">🤸‍♀️ Gymnastics</button>
           <button type="button" class="chip" onclick="setTheme('🧁 Deep-Sea Coral Bakery')">🧁 Coral Bakery</button>
           <button type="button" class="chip" onclick="setTheme('🚀 Quantum Time-Train Express')">🚀 Time-Train</button>
           <button type="button" class="chip" onclick="setTheme('♟️ Royal Chessboard Kingdom')">♟️ Chess Kingdom</button>
+          <button type="button" class="chip" onclick="setTheme('🏊‍♀️ Olympic Swim Relay Mystery')">🏊‍♀️ Swim Relay</button>
+          <button type="button" class="chip" onclick="setTheme('🪐 Mars Colony Greenhouse')">🪐 Mars Colony</button>
+          <button type="button" class="chip" onclick="setTheme('📚 Enchanted Treehouse Library')">📚 Treehouse Library</button>
+          <button type="button" class="chip" onclick="setTheme('🐉 Dragon Sanctuary Vet Clinic')">🐉 Dragon Vet</button>
+          <button type="button" class="chip" onclick="setTheme('🕵️‍♀️ Midnight Museum Code-Breakers')">🕵️‍♀️ Museum Mystery</button>
+          <button type="button" class="chip" onclick="setTheme('🎹 Symphony Concert Stage Rescue')">🎹 Music Concert</button>
         </div>
       </div>
 
@@ -405,12 +410,12 @@
       const classBtn = document.getElementById("classroomBtn");
 
       if (guest) {
-        badge.textContent = `v3.7 • Guest (${name})`;
+        badge.textContent = `v3.8 • Guest (${name})`;
         badge.classList.add("badge-guest");
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
-        badge.textContent = "v3.7 • Kavya Mode";
+        badge.textContent = "v3.8 • Kavya Mode";
         badge.classList.remove("badge-guest");
         note.style.display = "none";
         if (classBtn) classBtn.disabled = false;

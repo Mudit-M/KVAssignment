@@ -1,25 +1,11 @@
 /**
  * =========================================================================
- * KAVYA QUEST ARCHITECT — v3.7 (Adaptive Light-First Multi-Provider Router)
+ * KAVYA QUEST ARCHITECT — v3.8 (Centralized Model Registry + Parameter-Safe)
  * =========================================================================
- * - Direct synchronous execution (eliminates Apps Script time-trigger queue
- *   stalls; light models respond in ~1.5-3 seconds).
- * - Adaptive Light-First Model Selection:
- *     * Standard (Difficulty <= 5, non-RSM, <= 10 Qs, & Open-Ended Grading):
- *         - Gemini : gemini-3.5-flash-lite
- *         - OpenAI : gpt-4.1-nano
- *         - Claude : claude-haiku-5-5
- *     * Complex (RSM/AoPS ON, Difficulty >= 7, or 20-Question Marathon):
- *         - Gemini : gemini-3.8-flash
- *         - OpenAI : gpt-4.1-mini
- *         - Claude : claude-haiku-5-5
- * - AI Routing Modes:
- *     1. "gemini_only"   : Free Gemini only
- *     2. "openai_only"   : OpenAI Only
- *     3. "claude_only"   : Claude Only
- *     4. "gemini_openai" : Gemini -> Failover to OpenAI
- *     5. "gemini_claude" : Gemini -> Failover to Claude
- *     6. "all"           : Full cascade (Gemini -> OpenAI -> Claude)
+ * - Single Source of Truth: Update model IDs strictly in MODEL_CONFIG below.
+ * - Parameter-Safe Payloads: Omits deprecated sampling/thinking parameters
+ *   (temperature, thinkingBudget, OpenAI max_tokens) to prevent HTTP 400s.
+ * - Direct synchronous execution with adaptive light-first routing.
  * =========================================================================
  */
 
@@ -27,6 +13,27 @@ const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
 const DEFAULT_PARENT_PIN = "2026";
+
+/**
+ * =========================================================================
+ * CENTRAL MODEL REGISTRY (Update model names here only)
+ * =========================================================================
+ */
+const MODEL_CONFIG = {
+  gemini: {
+    light: "gemini-3.5-flash-lite", // Standard quests & open-ended grading
+    heavy: "gemini-3.8-flash",      // RSM/AoPS, Difficulty 7+, or 20-Q quests
+    backup: "gemini-3.1-flash-lite" // Secondary free-tier fallback
+  },
+  openai: {
+    light: "gpt-6-luna",            // Standard quests & open-ended grading
+    heavy: "gpt-6.1-terra"          // RSM/AoPS, Difficulty 7+, or 20-Q quests
+  },
+  claude: {
+    light: "claude-haiku-5-5",      // Standard quests & open-ended grading
+    heavy: "claude-haiku-5-5"       // RSM/AoPS, Difficulty 7+, or 20-Q quests
+  }
+};
 
 function assertOwner_(pin) {
   const savedPin = PropertiesService.getScriptProperties().getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
@@ -95,7 +102,7 @@ function doGet(e) {
  * routingMode: "gemini_only" | "openai_only" | "claude_only" | "gemini_openai" | "gemini_claude" | "all"
  * isComplex  : boolean (true when RSM ON, Difficulty >= 7, or 20 questions)
  */
-function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema, temperature, isComplex) {
+function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema, isComplex) {
   const mode = routingMode || "gemini_only";
   const complex = Boolean(isComplex);
   const props = PropertiesService.getScriptProperties();
@@ -119,38 +126,40 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
 
   const errors = [];
 
-  // 1. Gemini stage (3.5-flash-lite for light tasks; 3.8-flash for RSM/hard/20-Q tasks)
+  // 1. Gemini stage
   if (usesGemini) {
-    const primaryGemini = complex ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
-    const backupGemini = complex ? "gemini-3.5-flash-lite" : "gemini-3.8-flash";
-    const geminiModels = (mode === "gemini_only") ? [primaryGemini, backupGemini] : [primaryGemini];
+    const primaryGemini = complex ? MODEL_CONFIG.gemini.heavy : MODEL_CONFIG.gemini.light;
+    const geminiModels = (mode === "gemini_only")
+      ? [primaryGemini, MODEL_CONFIG.gemini.backup]
+      : [primaryGemini];
 
     for (let i = 0; i < geminiModels.length; i++) {
       try {
-        return fetchGemini_(geminiKey, geminiModels[i], systemInstruction, userPrompt, responseSchema, temperature);
+        return fetchGemini_(geminiKey, geminiModels[i], systemInstruction, userPrompt, responseSchema);
       } catch (e) {
         errors.push(e.message);
         if (geminiModels.length > 1 && i < geminiModels.length - 1) {
-          Utilities.sleep(1200);
+          Utilities.sleep(1000);
         }
       }
     }
   }
 
-  // 2. OpenAI stage (gpt-4.1-nano for light tasks; gpt-4.1-mini for RSM/hard/20-Q tasks)
+  // 2. OpenAI stage
   if (usesOpenAi && openaiKey) {
-    const openaiModel = complex ? "gpt-4.1-mini" : "gpt-4.1-nano";
+    const openaiModel = complex ? MODEL_CONFIG.openai.heavy : MODEL_CONFIG.openai.light;
     try {
-      return fetchOpenAi_(openaiKey, openaiModel, systemInstruction, userPrompt, responseSchema, temperature);
+      return fetchOpenAi_(openaiKey, openaiModel, systemInstruction, userPrompt, responseSchema);
     } catch (e) {
       errors.push(e.message);
     }
   }
 
-  // 3. Anthropic Claude stage (claude-haiku-5-5 across both light and complex tasks)
+  // 3. Anthropic Claude stage
   if (usesClaude && claudeKey) {
+    const claudeModel = complex ? MODEL_CONFIG.claude.heavy : MODEL_CONFIG.claude.light;
     try {
-      return fetchClaude_(claudeKey, "claude-haiku-5-5", systemInstruction, userPrompt, responseSchema, temperature);
+      return fetchClaude_(claudeKey, claudeModel, systemInstruction, userPrompt, responseSchema);
     } catch (e) {
       errors.push(e.message);
     }
@@ -159,7 +168,7 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
   throw new Error("AI Generation failed across configured providers:\n" + errors.join("\n"));
 }
 
-function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSchema, temperature) {
+function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSchema) {
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);
   const res = UrlFetchApp.fetch(url, {
     method: "post",
@@ -168,10 +177,8 @@ function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSche
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: "user", parts: [{ text: userPrompt }] }],
       generationConfig: {
-        temperature: temperature,
         responseMimeType: "application/json",
-        responseSchema: responseSchema,
-        thinkingConfig: { thinkingBudget: 0 }
+        responseSchema: responseSchema
       }
     }),
     muteHttpExceptions: true
@@ -185,7 +192,7 @@ function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSche
   return { data: JSON.parse(parsed.candidates[0].content.parts[0].text), model: model };
 }
 
-function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSchema, temperature) {
+function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSchema) {
   const schemaHint = "\n\nReturn ONLY valid JSON matching this exact structure:\n" + JSON.stringify(responseSchema);
   const res = UrlFetchApp.fetch("https://api.openai.com/v1/chat/completions", {
     method: "post",
@@ -193,8 +200,6 @@ function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSche
     headers: { Authorization: "Bearer " + apiKey },
     payload: JSON.stringify({
       model: model,
-      max_tokens: 8192,
-      temperature: temperature,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: systemInstruction + schemaHint },
@@ -211,7 +216,8 @@ function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSche
   const parsed = JSON.parse(body);
   return { data: JSON.parse(parsed.choices[0].message.content), model: model };
 }
-function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSchema, temperature) {
+
+function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSchema) {
   const schemaHint = "\n\nRespond with ONLY raw valid JSON (no markdown fences or commentary) matching this schema:\n" + JSON.stringify(responseSchema);
   const res = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {
     method: "post",
@@ -242,6 +248,7 @@ function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSche
   const rawText = textBlock.text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
   return { data: JSON.parse(rawText), model: model };
 }
+
 /**
  * PARENT STEP 1: Generates structured quest JSON directly.
  */
@@ -253,7 +260,8 @@ function generateQuestDraft(params) {
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
   const focus = params.focus || "Multi-step word problems & money math";
-  const questionMode = params.questionMode === "hybrid" ? "hybrid" : "mcq_only";
+const validModes = ["mcq_only", "hybrid", "written_only"];
+  const questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
   const aiRouting = params.aiRouting || "gemini_only";
   const theme = (params.theme && params.theme.trim())
     ? params.theme.trim()
@@ -262,7 +270,7 @@ function generateQuestDraft(params) {
   const questionCount = parseInt(params.questionCount || "10", 10);
   const rsmMode = Boolean(params.rsmMode) && subject === "Math";
 
-  // Automatically step up from nano/flash-lite to mini/flash on RSM, Difficulty >= 7, or 20-question runs
+  // Automatically step up from light to heavy tier on RSM, Difficulty >= 7, or 20-question runs
   const isComplex = rsmMode || difficultyNum >= 7 || questionCount >= 20;
 
   let diffLabel = "medium";
@@ -273,16 +281,24 @@ function generateQuestDraft(params) {
     ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, parity/invariants, and bar-model logic calibrated to ${gradeLevel}—never rote drill.`
     : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving.`;
 
-  const formatInstruction = questionMode === "hybrid"
-    ? [
-        `QUESTION FORMAT (HYBRID): Generate ~60% 'mcq' (for Warm-up and early Core Challenge) and ~40% 'open_ended' short-answer questions (for late Core Challenge and Boss Level).`,
-        `For 'mcq': provide 4 distinct choices in 'options', with exactly ONE matching 'answer' verbatim.`,
-        `For 'open_ended': set 'options' to an empty array [], ask a focused short-answer question requiring 1-2 sentences or a clear numeric/step explanation, and put the model reference answer + key rubric points in 'answer'.`
-      ].join("\n")
-    : [
-        `QUESTION FORMAT (100% MULTIPLE CHOICE): Every single question MUST have type = 'mcq'.`,
-        `Provide 4 distinct choices in 'options' for every question, with exactly ONE matching 'answer' verbatim. Realistic distractors only.`
-      ].join("\n");
+  let formatInstruction;
+  if (questionMode === "hybrid") {
+    formatInstruction = [
+      `QUESTION FORMAT (HYBRID): Generate ~60% 'mcq' (for Warm-up and early Core Challenge) and ~40% 'open_ended' short-answer questions (for late Core Challenge and Boss Level).`,
+      `For 'mcq': provide 4 distinct choices in 'options', with exactly ONE matching 'answer' verbatim.`,
+      `For 'open_ended': set 'options' to an empty array [], ask a focused short-answer question requiring 1-2 sentences or a clear numeric/step explanation, and put the model reference answer + key rubric points in 'answer'.`
+    ].join("\n");
+  } else if (questionMode === "written_only") {
+    formatInstruction = [
+      `QUESTION FORMAT (100% WRITTEN / OPEN-ENDED): Every single question MUST have type = 'open_ended'.`,
+      `Set 'options' to an empty array [] for every question, ask a focused short-answer question requiring 1-2 sentences or a clear numeric/step explanation, and put the model reference answer + key rubric points in 'answer'.`
+    ].join("\n");
+  } else {
+    formatInstruction = [
+      `QUESTION FORMAT (100% MULTIPLE CHOICE): Every single question MUST have type = 'mcq'.`,
+      `Provide 4 distinct choices in 'options' for every question, with exactly ONE matching 'answer' verbatim. Realistic distractors only.`
+    ].join("\n");
+  }
 
   const systemInstruction = [
     `You are The Quest Architect building an interactive ${gradeLevel} mission for ${studentName}.`,
@@ -327,7 +343,7 @@ function generateQuestDraft(params) {
     required: ["title", "topic", "style", "difficulty", "story", "questions"]
   };
 
-  const result = callLlmJson_(aiRouting, systemInstruction, userPrompt, responseSchema, 0.7, isComplex);
+  const result = callLlmJson_(aiRouting, systemInstruction, userPrompt, responseSchema, isComplex);
   const questData = result.data;
 
   questData.source = result.model;
@@ -444,7 +460,7 @@ function getQuestForStudent(questId) {
 
 /**
  * Batched LLM Evaluator for 'open_ended' responses with 0 / 5 / 10 partial credit.
- * Uses the ultra-light tier (isComplex = false) for sub-2s grading.
+ * Uses the light tier (isComplex = false) for fast, low-cost grading.
  */
 function evaluateOpenEndedBatch_(quest, openItems) {
   if (!openItems || openItems.length === 0) return {};
@@ -487,7 +503,7 @@ function evaluateOpenEndedBatch_(quest, openItems) {
     required: ["grades"]
   };
 
-  const res = callLlmJson_(quest.aiRouting || "gemini_only", systemInstruction, itemsText, responseSchema, 0.2, false);
+  const res = callLlmJson_(quest.aiRouting || "gemini_only", systemInstruction, itemsText, responseSchema, false);
   const map = {};
   (res.data.grades || []).forEach(function(g) {
     map[g.index] = {
