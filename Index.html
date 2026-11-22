@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Kavya Quest Architect 🧭✨</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --success: #059669;
+      --success-hover: #047857;
+      --secondary: #0284c7;
+      --secondary-hover: #0369a1;
+      --warning-bg: #fffbeb;
+      --warning-border: #fde68a;
+      --warning-text: #92400e;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 14px 60px;
+    }
+    .container { max-width: 780px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    header h1 { font-size: 1.45rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pin-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .pin-pill input {
+      width: 54px;
+      border: none;
+      background: transparent;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+      padding: 0;
+      text-align: center;
+    }
+    .pin-pill input:focus { outline: none; box-shadow: none; }
+    .badge {
+      background: #eef2ff;
+      color: var(--primary);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    .badge-guest {
+      background: var(--warning-bg);
+      color: var(--warning-text);
+      border: 1px solid var(--warning-border);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+    select, input[type="text"], textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    select:focus, input[type="text"]:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .guest-note {
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      color: var(--warning-text);
+      font-size: 0.82rem;
+      display: none;
+    }
+    .theme-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip {
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .chip:hover { background: #e0e7ff; border-color: #c7d2fe; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-top: 14px;
+      transition: opacity 0.15s;
+    }
+    .toggle-row.disabled { opacity: 0.55; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 13px 18px;
+      border: none;
+      border-radius: 11px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; margin-top: 16px; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: var(--success-hover); }
+    .btn-secondary { background: var(--secondary); color: #fff; }
+    .btn-secondary:hover:not(:disabled) { background: var(--secondary-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status-banner {
+      padding: 14px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 0.92rem;
+      display: none;
+    }
+    .status-error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+    .status-success { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .link-box {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      align-items: center;
+    }
+    .link-box input { font-size: 0.85rem; padding: 8px 10px; background: #fff; }
+    .copy-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #059669;
+      background: #059669;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .q-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+      background: #fcfdff;
+    }
+    .q-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .q-options { margin: 8px 0 0 18px; padding: 0; font-size: 0.9rem; }
+    .q-answer { margin-top: 8px; font-size: 0.85rem; color: var(--success); font-weight: 600; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🧭 Kavya Quest Architect</h1>
+      <div class="header-right">
+        <span id="modeBadge" class="badge">v3.2 • Kavya Mode</span>
+        <label class="pin-pill" title="Parent PIN (defaults to 2026)">
+          🔐 PIN:
+          <input type="password" id="parentPin" value="2026" autocomplete="off" oninput="localStorage.setItem('kqa_pin', this.value)" />
+        </label>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="status-banner"></div>
+
+    <!-- STEP 1: CONFIGURATION CARD -->
+    <div class="card">
+      <div style="margin-bottom: 14px;">
+        <label for="studentName">0. Student / Agent Name (Change to a friend's name for Guest Mode)</label>
+        <input type="text" id="studentName" value="Kavya" oninput="handleStudentNameChange()" placeholder="Kavya" />
+        <div id="guestNote" class="guest-note">
+          🛡️ <strong>Guest Mode Active:</strong> Quest will address this friend by name, use a <code>G#</code> code, skip Google Classroom, and exclude scores from Kavya's tracking sheet.
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label for="subject">1. Subject</label>
+          <select id="subject" onchange="updateFocusOptions()">
+            <option value="Math" selected>Math (3rd Grade / RSM)</option>
+            <option value="Reading Comprehension">Reading Comprehension</option>
+            <option value="Science">Science & Nature</option>
+            <option value="Social Science">Social Science & Geography</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="focus">2. Skill / Sub-Variant Focus</label>
+          <select id="focus"></select>
+        </div>
+
+<div>
+          <label for="difficulty">3. Difficulty Level (1–10)</label>
+          <select id="difficulty">
+            <option value="3">3 — Easy (Confidence Builder)</option>
+            <option value="5" selected>5 — Standard 3rd Grade (Default)</option>
+            <option value="7">7 — Advanced Challenge (Multi-Step)</option>
+            <option value="9">9 — Genius / Boss Mode (Complex Logic)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="questionCount">4. Question Count</label>
+          <select id="questionCount">
+            <option value="5">5 Questions (Quick Sprint)</option>
+            <option value="10" selected>10 Questions (Full Quest)</option>
+            <option value="12">12 Questions (Extended)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <label for="theme">5. Mission Theme (Leave blank to auto-invent a fresh theme)</label>
+        <input type="text" id="theme" placeholder="e.g., Gymnastics Gold Medal Mystery, Deep-Sea Coral Bakery, or leave blank..." />
+        <div class="theme-presets">
+          <button type="button" class="chip" onclick="setTheme('')">✨ Surprise Me (Auto-Invent)</button>
+          <button type="button" class="chip" onclick="setTheme('🤸‍♀️ Gymnastics Championship Scorekeepers')">🤸‍♀️ Gymnastics</button>
+          <button type="button" class="chip" onclick="setTheme('🧁 Deep-Sea Coral Bakery')">🧁 Coral Bakery</button>
+          <button type="button" class="chip" onclick="setTheme('🚀 Quantum Time-Train Express')">🚀 Time-Train</button>
+          <button type="button" class="chip" onclick="setTheme('♟️ Royal Chessboard Kingdom')">♟️ Chess Kingdom</button>
+        </div>
+      </div>
+
+      <div class="toggle-row" id="rsmToggleRow">
+        <div>
+          <strong style="font-size: 0.9rem;">RSM / AoPS Competition Rigor</strong>
+          <div style="font-size: 0.78rem; color: var(--muted);">Adds bar-model logic, working backwards & non-routine puzzles (Math only)</div>
+        </div>
+        <input type="checkbox" id="rsmMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary);" />
+      </div>
+
+      <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate(false)">
+        ⚡ Generate Quest Draft
+      </button>
+    </div>
+
+    <!-- STEP 2: PREVIEW & PUBLISH CARD -->
+    <div id="previewCard" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 style="margin:0; font-size:1.15rem;">Review & Edit Before Publishing</h2>
+        <span class="badge" id="metaBadge"></span>
+      </div>
+
+      <div style="margin-bottom: 12px;">
+        <label for="editTitle">Mission Title (A# for Kavya / G# for Guest added automatically)</label>
+        <input type="text" id="editTitle" />
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label for="editStory">Opening Story</label>
+        <textarea id="editStory" rows="3"></textarea>
+      </div>
+
+      <div id="questionsList"></div>
+
+      <div class="grid-2" style="margin-top: 14px;">
+        <button id="shareBtn" class="btn btn-secondary" onclick="handlePublish(true)">
+          🔗 Approve and Share
+        </button>
+        <button id="classroomBtn" class="btn btn-success" onclick="handlePublish(false)">
+          🚀 Approve and Assign to Google Classroom
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FOCUS_MAP = {
+      "Math": [
+        "Regrouping & Borrowing (Multi-Digit Priority)",
+        "2-Step Word Problems & Bar Modeling",
+        "Clocks, Elapsed Time (to 5 mins) & Calendars",
+        "Money Math & Mixed Coins",
+        "Multiplication Foundations, Arrays & Equal Groups",
+        "Visual Patterns, Logic Grids & Code-Cracking"
+      ],
+      "Reading Comprehension": [
+        "Main Idea, Inference & Story Clues",
+        "Character Motivation & Sequence of Events",
+        "Vocabulary in Context & Figurative Language"
+      ],
+      "Science": [
+        "Forces, Motion & Simple Machines",
+        "Ecosystems, Animal Adaptations & Habitats",
+        "Weather, Water Cycle & Space Systems"
+      ],
+      "Social Science": [
+        "Maps, Landforms & US/World Geography",
+        "Communities, Civics & Economic Choices",
+        "World Cultures & Historical Innovators"
+      ]
+    };
+
+    let currentDraft = null;
+    let genTimerInterval = null;
+
+    function isGuestMode() {
+      const name = (document.getElementById("studentName").value || "").trim();
+      return name.length > 0 && name.toLowerCase() !== "kavya";
+    }
+
+    function handleStudentNameChange() {
+      const guest = isGuestMode();
+      const name = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
+      const badge = document.getElementById("modeBadge");
+      const note = document.getElementById("guestNote");
+      const classBtn = document.getElementById("classroomBtn");
+
+      if (guest) {
+        badge.textContent = `v3.2 • Guest (${name})`;
+        badge.classList.add("badge-guest");
+        note.style.display = "block";
+        if (classBtn) classBtn.disabled = true;
+      } else {
+        badge.textContent = "v3.2 • Kavya Mode";
+        badge.classList.remove("badge-guest");
+        note.style.display = "none";
+        if (classBtn) classBtn.disabled = false;
+      }
+    }
+
+    function updateFocusOptions() {
+      const subj = document.getElementById("subject").value;
+      const focusSelect = document.getElementById("focus");
+      focusSelect.innerHTML = "";
+      (FOCUS_MAP[subj] || []).forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item;
+        opt.textContent = item;
+        focusSelect.appendChild(opt);
+      });
+
+      const rsmCheckbox = document.getElementById("rsmMode");
+      const rsmRow = document.getElementById("rsmToggleRow");
+      const isMath = subj === "Math";
+      if (!isMath) rsmCheckbox.checked = false;
+      rsmCheckbox.disabled = !isMath;
+      if (rsmRow) rsmRow.classList.toggle("disabled", !isMath);
+    }
+
+    function setTheme(val) { document.getElementById("theme").value = val; }
+
+    function showStatus(htmlContent, isError) {
+      const el = document.getElementById("statusBanner");
+      el.innerHTML = htmlContent;
+      el.className = "status-banner " + (isError ? "status-error" : "status-success");
+      el.style.display = "block";
+    }
+
+    function clearStatus() { document.getElementById("statusBanner").style.display = "none"; }
+
+    function shareOrCopyLink(title, url) {
+      if (navigator.share) {
+        navigator.share({ title: title, url: url }).catch(() => {});
+      }
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(() => {
+          const btn = document.getElementById("copyLinkBtn");
+          if (btn) btn.textContent = "✅ Copied!";
+        }).catch(() => {});
+      }
+    }
+
+    function handleGenerate(isRetry) {
+      clearStatus();
+      const btn = document.getElementById("generateBtn");
+      btn.disabled = true;
+
+      let seconds = 0;
+      btn.textContent = isRetry ? "🔄 Reconnecting... (0s)" : "⏳ Generating Quest... (0s)";
+      if (genTimerInterval) clearInterval(genTimerInterval);
+      genTimerInterval = setInterval(() => {
+        seconds++;
+        btn.textContent = `${isRetry ? "🔄 Reconnecting" : "⏳ Generating Quest"}... (${seconds}s)`;
+      }, 1000);
+
+      const pinVal = (document.getElementById("parentPin").value || "").trim() || "2026";
+      const params = {
+        parentPin: pinVal,
+        studentName: (document.getElementById("studentName").value || "Kavya").trim() || "Kavya",
+        subject: document.getElementById("subject").value,
+        focus: document.getElementById("focus").value,
+        difficulty: document.getElementById("difficulty").value,
+        questionCount: document.getElementById("questionCount").value,
+        theme: document.getElementById("theme").value,
+        rsmMode: document.getElementById("rsmMode").checked
+      };
+
+      google.script.run
+        .withSuccessHandler(function(draft) {
+          clearInterval(genTimerInterval);
+          btn.disabled = false;
+          btn.textContent = "⚡ Generate Quest Draft";
+          currentDraft = draft;
+          renderPreview(draft);
+        })
+        .withFailureHandler(function(err) {
+          clearInterval(genTimerInterval);
+          const msg = (err && err.message) ? err.message : JSON.stringify(err);
+          if (!isRetry && msg.indexOf("HTTP 0") !== -1) {
+            handleGenerate(true);
+            return;
+          }
+          btn.disabled = false;
+          btn.textContent = "⚡ Generate Quest Draft";
+          const friendlyMsg = msg.indexOf("HTTP 0") !== -1
+            ? "Connection dropped (HTTP 0). Refresh the page once and keep the tab active while generating."
+            : msg;
+          showStatus("❌ " + escapeHtml(friendlyMsg), true);
+        })
+        .generateQuestDraft(params);
+    }
+
+    function renderPreview(draft) {
+      document.getElementById("editTitle").value = draft.title || "";
+      document.getElementById("editStory").value = draft.story || "";
+      document.getElementById("metaBadge").textContent =
+        `${draft.studentName} • ${draft.subject} • ${draft.difficulty.toUpperCase()} • ${draft.questions.length} Qs (${draft.source})`;
+
+      const list = document.getElementById("questionsList");
+      list.innerHTML = "";
+
+      draft.questions.forEach((q, idx) => {
+        const card = document.createElement("div");
+        card.className = "q-card";
+
+        let optionsHtml = "";
+        if (q.type === "mcq" && Array.isArray(q.options)) {
+          optionsHtml = `<ul class="q-options">${q.options.map(o => `<li>${escapeHtml(o)}</li>`).join("")}</ul>`;
+        }
+
+        card.innerHTML = `
+          <div class="q-header">
+            <span>Q${idx + 1} • ${escapeHtml(q.stage || "")} (${q.type.toUpperCase()})</span>
+          </div>
+          <div contenteditable="true" onblur="updateQuestionText(${idx}, this.innerText)" style="font-size:0.95rem; line-height:1.4;">${escapeHtml(q.question)}</div>
+          ${optionsHtml}
+          <div class="q-answer">✓ Answer: ${escapeHtml(String(q.answer))} <span style="color:#64748b; font-weight:400;">(${escapeHtml(q.explanation || "")})</span></div>
+        `;
+        list.appendChild(card);
+      });
+
+      const previewCard = document.getElementById("previewCard");
+      previewCard.classList.remove("hidden");
+      handleStudentNameChange();
+      previewCard.scrollIntoView({ behavior: "smooth" });
+    }
+
+    function updateQuestionText(idx, newText) {
+      if (currentDraft && currentDraft.questions[idx]) {
+        currentDraft.questions[idx].question = newText.trim();
+      }
+    }
+
+    function handlePublish(skipClassroom) {
+      if (!currentDraft) return;
+      clearStatus();
+
+      const guest = isGuestMode();
+      currentDraft.parentPin = (document.getElementById("parentPin").value || "").trim() || "2026";
+      currentDraft.studentName = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
+      currentDraft.title = document.getElementById("editTitle").value.trim();
+      currentDraft.story = document.getElementById("editStory").value.trim();
+      currentDraft.skipClassroom = Boolean(skipClassroom) || guest;
+
+      const btnShare = document.getElementById("shareBtn");
+      const btnClass = document.getElementById("classroomBtn");
+      btnShare.disabled = true;
+      btnClass.disabled = true;
+
+      if (currentDraft.skipClassroom) {
+        btnShare.textContent = "⏳ Creating Quest Link...";
+      } else {
+        btnClass.textContent = "⏳ Assigning to Classroom...";
+      }
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          btnShare.disabled = false;
+          btnShare.textContent = "🔗 Approve and Share";
+          btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
+          handleStudentNameChange();
+          document.getElementById("previewCard").classList.add("hidden");
+
+          const modeText = res.skippedClassroom
+            ? `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from Kavya's metrics" : "Classroom skipped"}).`
+            : `✅ Assigned to Google Classroom for Kavya: <strong>"${escapeHtml(res.title)}"</strong>!`;
+
+          showStatus(
+            `${modeText}
+             <div class="link-box">
+               <input type="text" readonly value="${escapeHtml(res.publishedUrl)}" onclick="this.select()" />
+               <button id="copyLinkBtn" type="button" class="copy-btn" onclick="shareOrCopyLink('${escapeHtml(res.title)}', '${escapeHtml(res.publishedUrl)}')">Share / Copy</button>
+             </div>`,
+            false
+          );
+
+          if (res.skippedClassroom) {
+            shareOrCopyLink(res.title, res.publishedUrl);
+          }
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        })
+        .withFailureHandler(function(err) {
+          btnShare.disabled = false;
+          btnShare.textContent = "🔗 Approve and Share";
+          btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
+          handleStudentNameChange();
+          const msg = (err && err.message) ? err.message : JSON.stringify(err);
+          showStatus("❌ Action failed: " + escapeHtml(msg), true);
+        })
+        .publishQuestFromWebApp(currentDraft);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    const savedPin = localStorage.getItem("kqa_pin");
+    if (savedPin) document.getElementById("parentPin").value = savedPin;
+    updateFocusOptions();
+  </script>
+</body>
+</html>

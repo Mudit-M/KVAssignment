@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Agent Quest Portal 🚀</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-light: #ffffff;
+      --accent: #6366f1;
+      --accent-glow: #818cf8;
+      --gold: #f59e0b;
+      --success: #10b981;
+      --danger: #ef4444;
+      --text-dark: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 50%, #ecfdf5 100%);
+      color: var(--text-dark);
+      min-height: 100vh;
+      padding: 20px 14px 60px;
+    }
+    .container { max-width: 740px; margin: 0 auto; }
+    .mission-header {
+      background: linear-gradient(135deg, #312e81, #4f46e5);
+      color: #fff;
+      border-radius: 18px;
+      padding: 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 10px 25px rgba(79, 70, 229, 0.22);
+    }
+    .agent-pill {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .mission-header h1 { margin: 0 0 10px; font-size: 1.45rem; }
+    .story-box {
+      background: rgba(15, 23, 42, 0.28);
+      border-radius: 12px;
+      padding: 13px 15px;
+      font-size: 0.96rem;
+      line-height: 1.55;
+    }
+    .q-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .q-stage {
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #4f46e5;
+      margin-bottom: 6px;
+    }
+    .q-text { font-size: 1.03rem; font-weight: 600; line-height: 1.45; margin-bottom: 14px; }
+    .option-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-size: 0.96rem;
+    }
+    .option-label:hover { border-color: #a5b4fc; background: #f5f3ff; }
+    .option-label input[type="radio"] { width: 18px; height: 18px; accent-color: #4f46e5; }
+    .option-label.selected { border-color: #4f46e5; background: #eef2ff; font-weight: 600; }
+    .num-input {
+      width: 100%;
+      max-width: 240px;
+      padding: 12px 14px;
+      font-size: 1.05rem;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+    }
+    .num-input:focus { outline: none; border-color: #4f46e5; }
+    .submit-btn {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(16, 185, 129, 0.28);
+      margin-top: 8px;
+    }
+    .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* SUSPENSE OVERLAY */
+    .suspense-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #1e1b4b 0%, #090d16 100%);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      text-align: center;
+      padding: 24px;
+    }
+    .suspense-emoji {
+      font-size: 5rem;
+      animation: wobbleSpin 0.7s infinite alternate ease-in-out;
+      margin-bottom: 16px;
+    }
+    @keyframes wobbleSpin {
+      0% { transform: scale(0.92) rotate(-12deg); }
+      50% { transform: scale(1.12) rotate(8deg); }
+      100% { transform: scale(1.0) rotate(-6deg); }
+    }
+    .suspense-title { font-size: 1.6rem; font-weight: 800; margin-bottom: 8px; color: #fde68a; }
+    .suspense-sub { font-size: 1rem; color: #c7d2fe; max-width: 420px; }
+    .progress-bar-wrap {
+      width: 260px;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 20px;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f59e0b, #10b981);
+      animation: fillSweep 3.4s forwards ease-out;
+    }
+    @keyframes fillSweep { to { width: 100%; } }
+
+    /* RESULTS & SURPRISE REVEAL */
+    .reveal-banner {
+      background: linear-gradient(135deg, #065f46, #059669);
+      color: #fff;
+      border-radius: 18px;
+      padding: 24px;
+      text-align: center;
+      margin-bottom: 18px;
+      animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.85); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .score-big { font-size: 2.6rem; font-weight: 900; margin: 8px 0; color: #fde68a; }
+    .result-card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+      border-left: 6px solid var(--success);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .result-card.wrong { border-left-color: var(--danger); }
+    .reasoning-box {
+      margin-top: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      color: #334155;
+    }
+    .hidden { display: none !important; }
+    .center-msg {
+      background: #fff;
+      border-radius: 16px;
+      padding: 32px 20px;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- LOADING -->
+    <div id="loadingBox" class="center-msg">
+      <div style="font-size: 2.4rem; margin-bottom: 8px;">🛰️</div>
+      <h2>Decrypting Mission Briefing...</h2>
+      <p style="color: var(--muted);">Hold tight, Agent!</p>
+    </div>
+
+    <!-- EXPIRED / NOT FOUND -->
+    <div id="notFoundBox" class="center-msg hidden">
+      <div style="font-size: 2.4rem; margin-bottom: 8px;">🏁</div>
+      <h2>Mission Already Completed or Expired</h2>
+      <p style="color: var(--muted);">Ask Kavya's dad for a brand-new quest link!</p>
+    </div>
+
+    <!-- ACTIVE QUEST FORM -->
+    <div id="questView" class="hidden">
+      <div class="mission-header">
+        <div class="agent-pill" id="agentBadge">AGENT BRIEFING</div>
+        <h1 id="missionTitle"></h1>
+        <div class="story-box" id="missionStory"></div>
+      </div>
+
+      <div id="questionsContainer"></div>
+
+      <button id="submitBtn" class="submit-btn" onclick="handleSubmitQuest()">
+        🚀 Lock In Answers & Reveal Results!
+      </button>
+    </div>
+
+    <!-- RESULTS & REASONING VIEW -->
+    <div id="resultsView" class="hidden">
+      <div class="reveal-banner">
+        <div id="surpriseBadge" style="font-size: 2.4rem; margin-bottom: 4px;">🎉</div>
+        <div id="surpriseHeadline" style="font-size: 1.25rem; font-weight: 800; letter-spacing: 0.03em;"></div>
+        <div class="score-big" id="finalScoreText"></div>
+        <div id="finalSubText" style="font-size: 0.98rem; opacity: 0.95;"></div>
+      </div>
+      <div id="breakdownContainer"></div>
+    </div>
+  </div>
+
+  <!-- RANDOMIZED SUSPENSE OVERLAY -->
+  <div id="suspenseOverlay" class="suspense-overlay hidden">
+    <div id="suspenseEmoji" class="suspense-emoji">🔐</div>
+    <div id="suspenseTitle" class="suspense-title">Cracking the Secret Vault...</div>
+    <div id="suspenseSub" class="suspense-sub">Checking every clue and calculating your mission rank...</div>
+    <div class="progress-bar-wrap"><div class="progress-bar-fill"></div></div>
+  </div>
+
+  <script>
+    const QUEST_ID = "<?= questId ?>";
+    let questData = null;
+
+    const SUSPENSE_THEMES = [
+      { emoji: "🔐", title: "Cracking the Quantum Vault...", sub: "Spinning the cosmic tumblers to unlock your score!" },
+      { emoji: "🚀", title: "Igniting Booster Engines...", sub: "3... 2... 1... Telemetry computer verifying coordinates!" },
+      { emoji: "🎁", title: "Shaking the Mystery Chest...", sub: "Something shiny is rattling inside—stand by for unlock!" },
+      { emoji: "🧪", title: "Brewing the Truth Elixir...", sub: "Watch the cauldron bubble as the secret answers appear!" },
+      { emoji: "🎲", title: "Rolling the Starlight Cube...", sub: "Calculating combo multipliers and brain-power points!" }
+    ];
+
+    const SURPRISE_REVEALS = [
+      { icon: "🏆", title: "MASTER DETECTIVE UNLOCKED!" },
+      { icon: "🌟", title: "GALACTIC BRAINPOWER SURPRISE!" },
+      { icon: "🦄", title: "MYTHIC QUEST CLEAR!" },
+      { icon: "⚡", title: "LIGHTNING SOLVER BONUS!" },
+      { icon: "👑", title: "ROYAL PUZZLE CHAMPION!" }
+    ];
+
+    function init() {
+      google.script.run
+        .withSuccessHandler(function(res) {
+          document.getElementById("loadingBox").classList.add("hidden");
+          if (!res || !res.found) {
+            document.getElementById("notFoundBox").classList.remove("hidden");
+            return;
+          }
+          questData = res;
+          renderQuest(res);
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById("loadingBox").innerHTML =
+            `<h2>⚠️ Error loading mission</h2><p>${escapeHtml(err && err.message ? err.message : String(err))}</p>`;
+        })
+        .getQuestForStudent(QUEST_ID);
+    }
+
+    function renderQuest(q) {
+      document.getElementById("agentBadge").textContent = `AGENT ${q.studentName.toUpperCase()} • ${q.subject.toUpperCase()}`;
+      document.getElementById("missionTitle").textContent = q.title;
+      document.getElementById("missionStory").textContent = q.story;
+
+      const container = document.getElementById("questionsContainer");
+      container.innerHTML = "";
+
+      q.questions.forEach((item, idx) => {
+        const card = document.createElement("div");
+        card.className = "q-card";
+
+        let inputHtml = "";
+        if (item.type === "mcq") {
+          inputHtml = item.options.map((opt, optIdx) => `
+            <label class="option-label" id="lbl_${idx}_${optIdx}" onclick="selectRadio(${idx}, ${optIdx}, ${item.options.length})">
+              <input type="radio" name="q_${idx}" value="${escapeHtml(opt)}" />
+              <span>${escapeHtml(opt)}</span>
+            </label>
+          `).join("");
+        } else {
+          inputHtml = `<input type="text" inputmode="decimal" class="num-input" id="num_${idx}" placeholder="Enter number..." />`;
+        }
+
+        card.innerHTML = `
+          <div class="q-stage">Question ${idx + 1} of ${q.questions.length} • ${escapeHtml(item.stage)}</div>
+          <div class="q-text">${escapeHtml(item.question)}</div>
+          <div>${inputHtml}</div>
+        `;
+        container.appendChild(card);
+      });
+
+      document.getElementById("questView").classList.remove("hidden");
+    }
+
+    function selectRadio(qIdx, optIdx, totalOpts) {
+      for (let i = 0; i < totalOpts; i++) {
+        const el = document.getElementById(`lbl_${qIdx}_${i}`);
+        if (el) el.classList.toggle("selected", i === optIdx);
+      }
+    }
+
+    function handleSubmitQuest() {
+      if (!questData) return;
+
+      const responses = [];
+      for (let i = 0; i < questData.questions.length; i++) {
+        const q = questData.questions[i];
+        if (q.type === "mcq") {
+          const checked = document.querySelector(`input[name="q_${i}"]:checked`);
+          if (!checked) {
+            alert(`Agent ${questData.studentName}, please pick an answer for Question ${i + 1} first!`);
+            return;
+          }
+          responses.push(checked.value);
+        } else {
+          const val = (document.getElementById(`num_${i}`).value || "").trim();
+          if (!val) {
+            alert(`Agent ${questData.studentName}, please enter a number for Question ${i + 1} first!`);
+            return;
+          }
+          responses.push(val);
+        }
+      }
+
+      // Pick a random suspense theme every single time
+      const theme = SUSPENSE_THEMES[Math.floor(Math.random() * SUSPENSE_THEMES.length)];
+      document.getElementById("suspenseEmoji").textContent = theme.emoji;
+      document.getElementById("suspenseTitle").textContent = theme.title;
+      document.getElementById("suspenseSub").textContent = theme.sub;
+      document.getElementById("suspenseOverlay").classList.remove("hidden");
+      document.getElementById("submitBtn").disabled = true;
+
+      const minSuspenseMs = 3500;
+      const startTime = Date.now();
+
+      google.script.run
+        .withSuccessHandler(function(result) {
+          const elapsed = Date.now() - startTime;
+          const remaining = Math.max(0, minSuspenseMs - elapsed);
+          setTimeout(function() {
+            document.getElementById("suspenseOverlay").classList.add("hidden");
+            renderResults(result);
+          }, remaining);
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById("suspenseOverlay").classList.add("hidden");
+          document.getElementById("submitBtn").disabled = false;
+          alert("Error submitting mission: " + (err && err.message ? err.message : String(err)));
+        })
+        .submitStudentQuest(QUEST_ID, responses);
+    }
+
+    function renderResults(res) {
+      document.getElementById("questView").classList.add("hidden");
+
+      const surprise = SURPRISE_REVEALS[Math.floor(Math.random() * SURPRISE_REVEALS.length)];
+      document.getElementById("surpriseBadge").textContent = surprise.icon;
+      document.getElementById("surpriseHeadline").textContent = `${surprise.title} — WAY TO GO, AGENT ${res.studentName.toUpperCase()}!`;
+      document.getElementById("finalScoreText").textContent = `${res.totalScore} / ${res.maxScore} (${res.pctNum}%)`;
+      document.getElementById("finalSubText").textContent = `You solved ${res.correctCount} out of ${res.totalQuestions} challenges!`;
+
+      const container = document.getElementById("breakdownContainer");
+      container.innerHTML = "";
+
+      res.results.forEach((r, idx) => {
+        const card = document.createElement("div");
+        card.className = "result-card" + (r.isCorrect ? "" : " wrong");
+        card.innerHTML = `
+          <div style="font-weight: 800; font-size: 0.95rem; margin-bottom: 6px; color: ${r.isCorrect ? "#065f46" : "#b91c1c"};">
+            ${r.isCorrect ? "✅ Nailed It!" : "❌ Nice Try!"} — Question ${idx + 1}
+          </div>
+          <div style="font-weight: 600; margin-bottom: 8px;">${escapeHtml(r.question)}</div>
+          <div style="font-size: 0.9rem;">
+            Your Answer: <strong>${escapeHtml(r.studentAnswer)}</strong>
+            ${r.isCorrect ? "" : ` &nbsp;|&nbsp; Correct Answer: <strong style="color:#059669;">${escapeHtml(r.expectedAnswer)}</strong>`}
+          </div>
+          <div class="reasoning-box">
+            💡 <strong>Why:</strong> ${escapeHtml(r.explanation)}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      document.getElementById("resultsView").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    init();
+  </script>
+</body>
+</html>
