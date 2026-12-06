@@ -209,7 +209,11 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
       sheet = ss.insertSheet("Usage Log");
       sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens", "Guest Week Count So Far"]);
     }
-    const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
+    // Leading apostrophe forces Sheets to store this as literal text instead
+    // of auto-detecting it as a date/time value and re-rendering it with the
+    // spreadsheet's own (non-zero-padded) date format — same idiom as typing
+    // '06:33 manually in the Sheets UI. The apostrophe itself is never shown.
+    const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     const u = usage || {};
     sheet.appendRow([
       date, isGuest ? "Guest" : "Owner", guestKey || "", studentName || "", model || "", Boolean(isComplex),
