@@ -552,7 +552,14 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
     rigorInstruction,
     storyArcInstruction,
     formatInstruction,
-    "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right."
+    "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right.",
+    `VISUAL DIAGRAMS: For each question, decide if a simple diagram would help a ${gradeLevel} student picture the problem — comparisons, parts of a whole, differences, counting, multiplication/area, or a sequence of values almost always benefit. Set 'diagram.kind' to exactly ONE of:`,
+    `  - "bar_model": comparing or combining quantities. Give 2-4 'bars' as {label, value}, using the SAME units as the problem (no invented numbers).`,
+    `  - "icon_group": counting a small concrete set. Give 'iconEmoji' (a single emoji matching the theme, e.g. 🐬 or 🍎) and 'iconCount' (the actual quantity, max 20).`,
+    `  - "array_grid": multiplication, area, or rows/columns. Give 'gridRows' and 'gridCols' matching the actual factors (max 12 each).`,
+    `  - "number_line": ordering, sequencing, or a range of values. Give 'lineMin', 'lineMax', and 'linePoints' (the key values to mark).`,
+    `  - "none": the problem is abstract, reading/science/social-science text, or a diagram would add clutter rather than clarity — this is a valid and common choice, do not force one.`,
+    `Every diagram's numbers must exactly match the numbers in that question's text — never invent placeholder figures. Set 'diagram.label' to a short caption (or omit for icon/array if obvious).`
   ].join("\n");
 
   const userPrompt = [
@@ -578,7 +585,30 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
             question: { type: "STRING" },
             options: { type: "ARRAY", items: { type: "STRING" } },
             answer: { type: "STRING" },
-            explanation: { type: "STRING" }
+            explanation: { type: "STRING" },
+            diagram: {
+              type: "OBJECT",
+              properties: {
+                kind: { type: "STRING", enum: ["none", "bar_model", "icon_group", "array_grid", "number_line"] },
+                label: { type: "STRING" },
+                bars: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: { label: { type: "STRING" }, value: { type: "NUMBER" } },
+                    required: ["label", "value"]
+                  }
+                },
+                iconEmoji: { type: "STRING" },
+                iconCount: { type: "NUMBER" },
+                gridRows: { type: "NUMBER" },
+                gridCols: { type: "NUMBER" },
+                lineMin: { type: "NUMBER" },
+                lineMax: { type: "NUMBER" },
+                linePoints: { type: "ARRAY", items: { type: "NUMBER" } }
+              },
+              required: ["kind"]
+            }
           },
           required: ["stage", "type", "question", "options", "answer", "explanation"]
         }
@@ -695,7 +725,8 @@ function getQuestForStudent(questId) {
       stage: q.stage || "",
       type: q.type,
       question: q.question,
-      options: q.type === "mcq" ? (q.options || []) : []
+      options: q.type === "mcq" ? (q.options || []) : [],
+      diagram: q.diagram || null
     };
   });
 
