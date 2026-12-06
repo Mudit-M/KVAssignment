@@ -233,16 +233,7 @@
     <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
 
     <? if (mode === "owner") { ?>
-    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">🔐 Admin</h2>
-    <!-- QUICK LINKS CARD (Admin Only) -->
-    <div class="card">
-      <h2 style="font-size: 1rem; margin: 0 0 10px;">🔗 Quick Links</h2>
-      <div id="quickLinksList" style="display:flex; flex-wrap:wrap; gap:8px;">
-        <span style="font-size:0.82rem; color:var(--muted);">Loading…</span>
-      </div>
-    </div>
-
-    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
+    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
     <? } ?>
 
     <!-- STEP 1: CONFIGURATION CARD -->
@@ -410,9 +401,18 @@
     </div>
 
     <? if (mode === "owner") { ?>
-    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">👥 Guest Access</h2>
-    <!-- GUEST ACCESS CARD (Admin Only) -->
+    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">🔐 Admin</h2>
+    <!-- QUICK LINKS CARD (Admin Only) -->
     <div class="card">
+      <h2 style="font-size: 1rem; margin: 0 0 10px;">🔗 Quick Links</h2>
+      <div id="quickLinksList" style="display:flex; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:0.82rem; color:var(--muted);">Loading…</span>
+      </div>
+    </div>
+
+    <!-- GUEST ACCESS CARD (Admin Only) -->
+    <div class="card" style="margin-top: 14px;">
+      <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
       <div class="grid-2" style="align-items: end;">
         <div>
           <label for="newGuestName">Friend's Name</label>
