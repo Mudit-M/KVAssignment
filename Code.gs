@@ -1,12 +1,12 @@
 /**
  * =========================================================================
- * KAVYA QUEST ARCHITECT — v4.0 (Connected Story Arcs + Guest Builder)
+ * KAVYA QUEST ARCHITECT — v5.1 (Connected Story Arcs + Guest Builder)
  * =========================================================================
  * - Single Source of Truth: Update model IDs strictly in MODEL_CONFIG below.
  * - Parameter-Safe Payloads: Omits deprecated sampling/thinking parameters
  *   (temperature, thinkingBudget, OpenAI max_tokens) to prevent HTTP 400s.
  * - Direct synchronous execution with adaptive light-first routing.
- * - v4.0: connected story-arc prompting; locked-identity guest builder
+ * - v5.1: connected story-arc prompting; locked-identity guest builder
  *   (Index.html shared between parent and guest views, admin controls
  *   hidden by mode); guest feedback capture; non-blocking guest usage/
  *   token logging; AI routing reorganized by cost tier.
