@@ -217,18 +217,18 @@ function getAdminQuickLinksFromWebApp(parentPin) {
   const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
 
   const links = [
-    { label: "Quest Archive", url: `https://drive.google.com/drive/folders/${folderId}` }
+    { label: "📁 Quest Archive", url: `https://drive.google.com/drive/folders/${folderId}` }
   ];
 
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
-    links.push({ label: "Spreadsheet", url: ss.getUrl() });
+    links.push({ label: "📊 Spreadsheet", url: ss.getUrl() });
 
     [
-      ["Assignments Tracker", "Assignments Tracker"],
-      ["Usage Log", "Usage Log"],
-      ["Guest Tracker", "Guest Tracker"],
-      ["MasteryState", "Mastery State"]
+      ["Assignments Tracker", "📝 Assignments Tracker"],
+      ["Usage Log", "📈 Usage Log"],
+      ["Guest Tracker", "👥 Guest Tracker"],
+      ["MasteryState", "🎯 Mastery State"]
     ].forEach(function(pair) {
       const sheet = ss.getSheetByName(pair[0]);
       if (sheet) {
