@@ -81,14 +81,38 @@ function assertGuestKey_(guestKey) {
   return name;
 }
 
-function assertGuestWeeklyCapNotExceeded_() {
+/**
+ * Logs every guest generation (date, guest key/name, model, token usage) to a
+ * "Guest Usage Log" sheet and bumps the weekly counter. Never throws/blocks —
+ * the weekly cap is a soft signal for you to review, not a hard stop. Returns
+ * { weekCount, capLimit, overCap } so the guest page can show a non-blocking
+ * warning once the soft cap is passed.
+ */
+function logGuestUsage_(guestKey, studentName, model, usage, isComplex) {
   const props = PropertiesService.getScriptProperties();
   const weekKey = "GUEST_GEN_COUNT_" + Utilities.formatDate(new Date(), "America/New_York", "YYYY-ww");
-  const count = parseInt(props.getProperty(weekKey) || "0", 10);
-  if (count >= GUEST_WEEKLY_CAP) {
-    throw new Error(`Weekly practice-quest limit reached (${GUEST_WEEKLY_CAP}/week). Ask Kavya's dad for more!`);
+  const weekCount = parseInt(props.getProperty(weekKey) || "0", 10) + 1;
+  props.setProperty(weekKey, String(weekCount));
+
+  try {
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    let sheet = ss.getSheetByName("Guest Usage Log");
+    if (!sheet) {
+      sheet = ss.insertSheet("Guest Usage Log");
+      sheet.appendRow(["Date", "Guest Key", "Guest Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens", "Week Count So Far"]);
+    }
+    const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
+    const u = usage || {};
+    sheet.appendRow([
+      date, guestKey || "", studentName || "", model || "", Boolean(isComplex),
+      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0, weekCount
+    ]);
+  } catch (e) {
+    Logger.log("⚠️ Could not log guest usage: " + e.message);
   }
-  props.setProperty(weekKey, String(count + 1));
+
+  return { weekCount: weekCount, capLimit: GUEST_WEEKLY_CAP, overCap: weekCount > GUEST_WEEKLY_CAP };
 }
 
 function setGeminiApiKey(apiKey) {
@@ -141,19 +165,19 @@ function doGet(e) {
   }
 
   const buildKey = e && e.parameter && e.parameter.build ? String(e.parameter.build).trim() : "";
-  if (buildKey) {
-    const boundName = getGuestKeyMap_()[buildKey] || "";
-    const template = HtmlService.createTemplateFromFile("GuestBuilder");
-    template.guestKey = buildKey;
-    template.studentName = boundName;
-    return template.evaluate()
-      .setTitle("Practice Quest Builder 🧭")
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-      .addMetaTag("viewport", "width=device-width, initial-scale=1");
-  }
+  const boundName = buildKey ? (getGuestKeyMap_()[buildKey] || "") : "";
+  const mode = !buildKey ? "owner" : (boundName ? "guest" : "guest_invalid");
 
-  return HtmlService.createHtmlOutputFromFile("Index")
-    .setTitle("Kavya Quest Architect 🧭✨")
+  // Single shared template (Index.html) for both the parent and the guest
+  // builder — same generation options maintained in one place; mode just
+  // controls which admin-only controls (PIN, Classroom button) render.
+  const template = HtmlService.createTemplateFromFile("Index");
+  template.mode = mode;
+  template.guestKey = buildKey;
+  template.lockedName = boundName;
+
+  return template.evaluate()
+    .setTitle(mode === "owner" ? "Kavya Quest Architect 🧭✨" : "Practice Quest Builder 🧭")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
@@ -250,7 +274,12 @@ function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSche
     throw new Error(`Gemini (${code}) on ${model}: ${body}`);
   }
   const parsed = JSON.parse(body);
-  return { data: JSON.parse(parsed.candidates[0].content.parts[0].text), model: model };
+  const um = parsed.usageMetadata || {};
+  return {
+    data: JSON.parse(parsed.candidates[0].content.parts[0].text),
+    model: model,
+    usage: { promptTokens: um.promptTokenCount || 0, completionTokens: um.candidatesTokenCount || 0, totalTokens: um.totalTokenCount || 0 }
+  };
 }
 
 function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSchema) {
@@ -275,7 +304,12 @@ function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSche
     throw new Error(`OpenAI (${code}) on ${model}: ${body}`);
   }
   const parsed = JSON.parse(body);
-  return { data: JSON.parse(parsed.choices[0].message.content), model: model };
+  const u = parsed.usage || {};
+  return {
+    data: JSON.parse(parsed.choices[0].message.content),
+    model: model,
+    usage: { promptTokens: u.prompt_tokens || 0, completionTokens: u.completion_tokens || 0, totalTokens: u.total_tokens || 0 }
+  };
 }
 
 function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSchema) {
@@ -307,7 +341,12 @@ function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSche
     throw new Error(`Claude returned no text block (stop_reason: ${parsed.stop_reason}). Raw: ${body.slice(0, 300)}`);
   }
   const rawText = textBlock.text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
-  return { data: JSON.parse(rawText), model: model };
+  const u = parsed.usage || {};
+  return {
+    data: JSON.parse(rawText),
+    model: model,
+    usage: { promptTokens: u.input_tokens || 0, completionTokens: u.output_tokens || 0, totalTokens: (u.input_tokens || 0) + (u.output_tokens || 0) }
+  };
 }
 
 /**
@@ -319,7 +358,6 @@ function generateQuestDraft(params) {
   let studentName;
   if (params.guestKey) {
     studentName = assertGuestKey_(params.guestKey);
-    assertGuestWeeklyCapNotExceeded_();
   } else {
     assertOwner_(params.parentPin);
     studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
@@ -430,6 +468,10 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
   questData.questionMode = questionMode;
   questData.difficultyRating = difficultyNum;
   questData.guestKey = params.guestKey || null;
+
+  if (params.guestKey) {
+    questData.guestUsage = logGuestUsage_(params.guestKey, studentName, result.model, result.usage, isComplex);
+  }
 
   return questData;
 }

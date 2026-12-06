@@ -208,25 +208,40 @@
 </head>
 <body>
   <div class="container">
+  <? if (mode === "guest_invalid") { ?>
+    <div class="center-msg" style="background:#fff; border-radius:16px; padding:32px 20px; text-align:center; box-shadow:0 4px 14px rgba(15,23,42,0.06);">
+      <div style="font-size: 2.2rem; margin-bottom: 8px;">🔒</div>
+      <h2>Link not recognized</h2>
+      <p style="color: var(--muted);">This practice-builder link isn't valid anymore. Please ask for a fresh one.</p>
+    </div>
+  <? } else { ?>
     <header>
-      <h1>🧭 Kavya Quest Architect</h1>
+      <h1>🧭 <?= mode === "owner" ? "Kavya Quest Architect" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge">v3.8 • Kavya Mode</span>
+        <? if (mode === "owner") { ?>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
           🔐 PIN:
           <input type="password" id="parentPin" value="2026" autocomplete="off" oninput="localStorage.setItem('kqa_pin', this.value)" />
         </label>
+        <? } ?>
       </div>
     </header>
 
     <div id="statusBanner" class="status-banner"></div>
+    <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
 
     <!-- STEP 1: CONFIGURATION CARD -->
     <div class="card">
       <div class="grid-2" style="margin-bottom: 14px;">
         <div>
+          <? if (mode === "owner") { ?>
           <label for="studentName">0. Student / Agent Name (Guest Mode if not Kavya)</label>
           <input type="text" id="studentName" value="Kavya" oninput="handleStudentNameChange()" placeholder="Kavya" />
+          <? } else { ?>
+          <label for="studentName">0. Student / Agent Name</label>
+          <input type="text" id="studentName" value="<?= lockedName ?>" readonly style="background:#f1f5f9; cursor:not-allowed;" />
+          <? } ?>
         </div>
         <div>
           <label for="gradeLevel">Grade Level</label>
@@ -360,14 +375,20 @@
         <button id="shareBtn" class="btn btn-secondary" onclick="handlePublish(true)">
           🔗 Approve and Share
         </button>
+        <? if (mode === "owner") { ?>
         <button id="classroomBtn" class="btn btn-success" onclick="handlePublish(false)">
           🚀 Approve and Assign to Google Classroom
         </button>
+        <? } ?>
       </div>
     </div>
+  <? } ?>
   </div>
 
   <script>
+    const MODE = "<?= mode ?>";
+    const GUEST_KEY = "<?= guestKey ?>";
+
     const FOCUS_MAP = {
       "Math": [
         "Multi-Step Word Problems & Bar Modeling",
@@ -443,6 +464,18 @@
 
     function setTheme(val) { document.getElementById("theme").value = val; }
 
+    function getPinValue() {
+      const el = document.getElementById("parentPin");
+      return el ? ((el.value || "").trim() || "2026") : "";
+    }
+
+    function showUsageWarning(htmlContent) {
+      const el = document.getElementById("usageWarningBanner");
+      if (!el) return;
+      el.innerHTML = htmlContent;
+      el.style.display = "block";
+    }
+
     function showStatus(htmlContent, isError) {
       const el = document.getElementById("statusBanner");
       el.innerHTML = htmlContent;
@@ -473,9 +506,9 @@
       btn.textContent = "⏳ Generating Quest... (0s)";
       if (genTimerInterval) clearInterval(genTimerInterval);
 
-      const pinVal = (document.getElementById("parentPin").value || "").trim() || "2026";
       const params = {
-        parentPin: pinVal,
+        parentPin: getPinValue(),
+        guestKey: GUEST_KEY,
         studentName: (document.getElementById("studentName").value || "Kavya").trim() || "Kavya",
         gradeLevel: document.getElementById("gradeLevel").value,
         subject: document.getElementById("subject").value,
@@ -508,6 +541,9 @@
           btn.textContent = "⚡ Generate Quest Draft";
           currentDraft = draft;
           renderPreview(draft);
+          if (draft.guestUsage && draft.guestUsage.overCap) {
+            showUsageWarning(`⚠️ Soft weekly limit passed: ${draft.guestUsage.weekCount} quests generated this week (limit ${draft.guestUsage.capLimit}). Still generating — Kavya's dad is just keeping an eye on usage.`);
+          }
         })
         .withFailureHandler(function(err) {
           clearTimeout(watchdog);
@@ -567,7 +603,8 @@
       clearStatus();
 
       const guest = isGuestMode();
-      currentDraft.parentPin = (document.getElementById("parentPin").value || "").trim() || "2026";
+      currentDraft.parentPin = getPinValue();
+      currentDraft.guestKey = GUEST_KEY;
       currentDraft.studentName = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
       currentDraft.gradeLevel = document.getElementById("gradeLevel").value;
       currentDraft.aiRouting = document.getElementById("aiRouting").value;
@@ -576,13 +613,13 @@
       currentDraft.skipClassroom = Boolean(skipClassroom) || guest;
 
       const btnShare = document.getElementById("shareBtn");
-      const btnClass = document.getElementById("classroomBtn");
+      const btnClass = document.getElementById("classroomBtn"); // null in guest mode — not rendered
       btnShare.disabled = true;
-      btnClass.disabled = true;
+      if (btnClass) btnClass.disabled = true;
 
       if (currentDraft.skipClassroom) {
         btnShare.textContent = "⏳ Creating Quest Link...";
-      } else {
+      } else if (btnClass) {
         btnClass.textContent = "⏳ Assigning to Classroom...";
       }
 
@@ -590,7 +627,7 @@
         .withSuccessHandler(function(res) {
           btnShare.disabled = false;
           btnShare.textContent = "🔗 Approve and Share";
-          btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
+          if (btnClass) btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
           handleStudentNameChange();
           document.getElementById("previewCard").classList.add("hidden");
 
@@ -615,7 +652,7 @@
         .withFailureHandler(function(err) {
           btnShare.disabled = false;
           btnShare.textContent = "🔗 Approve and Share";
-          btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
+          if (btnClass) btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
           handleStudentNameChange();
           const msg = (err && err.message) ? err.message : JSON.stringify(err);
           showStatus("❌ Action failed: " + escapeHtml(msg), true);
@@ -631,11 +668,16 @@
         .replace(/"/g, "&quot;");
     }
 
-    const savedPin = localStorage.getItem("kqa_pin");
-    if (savedPin) document.getElementById("parentPin").value = savedPin;
+    if (MODE === "owner") {
+      const savedPin = localStorage.getItem("kqa_pin");
+      if (savedPin) document.getElementById("parentPin").value = savedPin;
+    }
     const savedRouting = localStorage.getItem("kqa_routing");
     if (savedRouting) document.getElementById("aiRouting").value = savedRouting;
-    updateFocusOptions();
+    if (MODE !== "guest_invalid") {
+      updateFocusOptions();
+      handleStudentNameChange();
+    }
   </script>
 </body>
 </html>
