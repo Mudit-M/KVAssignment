@@ -96,6 +96,47 @@ function assertGuestKey_(guestKey) {
 }
 
 /**
+ * WEB-UI VERSION of addGuestKey — callable from the admin page's "Guest
+ * Access" box instead of the Apps Script editor. PIN-gated (owner only).
+ * Auto-generates a short, URL-safe key from the name + a random suffix so
+ * two friends with the same first name never collide.
+ */
+function createGuestLinkFromWebApp(parentPin, studentName) {
+  assertOwner_(parentPin);
+  const name = String(studentName || "").trim();
+  if (!name) throw new Error("Enter a name for the friend first.");
+  if (name.toLowerCase() === "kavya") throw new Error("Guest keys cannot be bound to 'Kavya'.");
+
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "friend";
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const key = `${slug}${suffix}`;
+
+  addGuestKey(key, name);
+  return { key: key, studentName: name };
+}
+
+/**
+ * Returns every active guest key -> name pair so the admin page can show a
+ * "who already has a link" list without digging through Script Properties.
+ * PIN-gated (owner only) — guests never see other guests' links.
+ */
+function listGuestLinksFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const map = getGuestKeyMap_();
+  return Object.keys(map).map(key => ({ key: key, studentName: map[key] }));
+}
+
+/**
+ * Revokes a guest key so its link stops working. PIN-gated (owner only).
+ */
+function removeGuestLinkFromWebApp(parentPin, key) {
+  assertOwner_(parentPin);
+  const map = getGuestKeyMap_();
+  delete map[String(key || "").trim()];
+  PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
+}
+
+/**
  * Logs EVERY generation — yours and guests' — (date, who, model, token usage)
  * to a "Usage Log" sheet. The soft weekly cap/counter only tracks GUEST
  * generations (your own runs never count against it or inflate it). Never
