@@ -376,6 +376,22 @@
         <span class="badge" id="metaBadge"></span>
       </div>
 
+      <!-- Approve buttons live right here, directly below Generate, so you
+           never have to scroll past the full question list just to publish.
+           The result link (via showStatus) lands in the banner at the very
+           top of the page, right above this card — scroll down once to
+           approve, then up once to grab the link. -->
+      <div class="grid-2" style="margin-bottom: 16px;">
+        <button id="shareBtn" class="btn btn-secondary" onclick="handlePublish(true)">
+          🔗 Approve and Share
+        </button>
+        <? if (mode === "owner") { ?>
+        <button id="classroomBtn" class="btn btn-success" onclick="handlePublish(false)">
+          🚀 Approve and Assign to Google Classroom
+        </button>
+        <? } ?>
+      </div>
+
       <div style="margin-bottom: 12px;">
         <label for="editTitle">Mission Title (A# for Primary Student / G# for Guest added automatically)</label>
         <input type="text" id="editTitle" />
@@ -387,17 +403,6 @@
       </div>
 
       <div id="questionsList"></div>
-
-      <div class="grid-2" style="margin-top: 14px;">
-        <button id="shareBtn" class="btn btn-secondary" onclick="handlePublish(true)">
-          🔗 Approve and Share
-        </button>
-        <? if (mode === "owner") { ?>
-        <button id="classroomBtn" class="btn btn-success" onclick="handlePublish(false)">
-          🚀 Approve and Assign to Google Classroom
-        </button>
-        <? } ?>
-      </div>
     </div>
 
     <? if (mode === "owner") { ?>
