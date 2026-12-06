@@ -233,6 +233,14 @@
     <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
 
     <? if (mode === "owner") { ?>
+    <!-- QUICK LINKS CARD (Admin Only) -->
+    <div class="card">
+      <h2 style="font-size: 1rem; margin: 0 0 10px;">🔗 Quick Links</h2>
+      <div id="quickLinksList" style="display:flex; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:0.82rem; color:var(--muted);">Loading…</span>
+      </div>
+    </div>
+
     <!-- GUEST ACCESS CARD (Admin Only) -->
     <div class="card">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
@@ -242,10 +250,20 @@
           <input type="text" id="newGuestName" placeholder="e.g., Naissa" />
         </div>
         <div>
-          <button type="button" class="btn btn-secondary" style="margin: 0;" onclick="createGuestLink()">➕ Create Link</button>
+          <label for="newGuestGrade">Default Grade</label>
+          <select id="newGuestGrade">
+            <option value="1st Grade">1st Grade</option>
+            <option value="2nd Grade">2nd Grade</option>
+            <option value="3rd Grade" selected>3rd Grade</option>
+            <option value="4th Grade">4th Grade</option>
+            <option value="5th Grade">5th Grade</option>
+            <option value="6th Grade">6th Grade</option>
+            <option value="7th Grade">7th Grade</option>
+            <option value="8th Grade">8th Grade</option>
+          </select>
         </div>
       </div>
-      <div id="guestLinkResult" class="link-box hidden"></div>
+      <button type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()">➕ Create Link</button>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
     </div>
     <? } ?>
@@ -264,15 +282,16 @@
         </div>
         <div>
           <label for="gradeLevel">Grade Level</label>
+          <? var gl = (mode === "owner") ? "3rd Grade" : lockedGrade; ?>
           <select id="gradeLevel">
-            <option value="1st Grade">1st Grade</option>
-            <option value="2nd Grade">2nd Grade</option>
-            <option value="3rd Grade" selected>3rd Grade (Kavya Default)</option>
-            <option value="4th Grade">4th Grade</option>
-            <option value="5th Grade">5th Grade</option>
-            <option value="6th Grade">6th Grade</option>
-            <option value="7th Grade">7th Grade</option>
-            <option value="8th Grade">8th Grade</option>
+            <option value="1st Grade" <?= gl === "1st Grade" ? "selected" : "" ?>>1st Grade</option>
+            <option value="2nd Grade" <?= gl === "2nd Grade" ? "selected" : "" ?>>2nd Grade</option>
+            <option value="3rd Grade" <?= gl === "3rd Grade" ? "selected" : "" ?>>3rd Grade<?= mode === "owner" ? " (Kavya Default)" : "" ?></option>
+            <option value="4th Grade" <?= gl === "4th Grade" ? "selected" : "" ?>>4th Grade</option>
+            <option value="5th Grade" <?= gl === "5th Grade" ? "selected" : "" ?>>5th Grade</option>
+            <option value="6th Grade" <?= gl === "6th Grade" ? "selected" : "" ?>>6th Grade</option>
+            <option value="7th Grade" <?= gl === "7th Grade" ? "selected" : "" ?>>7th Grade</option>
+            <option value="8th Grade" <?= gl === "8th Grade" ? "selected" : "" ?>>8th Grade</option>
           </select>
         </div>
       </div>
@@ -308,38 +327,42 @@
         </select>
       </div>
 
-      <div class="toggle-row" id="rsmToggleRow" style="margin-top: 14px;">
-        <div>
-          <strong style="font-size: 0.9rem;">RSM / AoPS Competition Rigor</strong>
-          <div style="font-size: 0.78rem; color: var(--muted);">Adds bar-model logic, working backwards & non-routine puzzles (Math only)</div>
+      <div class="grid-2" style="margin-top: 14px; gap: 10px;">
+        <div class="toggle-row" id="rsmToggleRow" style="margin-top: 0;">
+          <div>
+            <strong style="font-size: 0.85rem;">🧠 RSM / AoPS Rigor</strong>
+            <div style="font-size: 0.74rem; color: var(--muted);">Bar-models, working backwards, non-routine puzzles (Math only)</div>
+          </div>
+          <input type="checkbox" id="rsmMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary); flex-shrink: 0;" onchange="if (this.checked) document.getElementById('speedMode').checked = false;" />
         </div>
-        <input type="checkbox" id="rsmMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary);" onchange="if (this.checked) document.getElementById('speedMode').checked = false;" />
-      </div>
 
-      <div class="toggle-row" id="speedToggleRow">
-        <div>
-          <strong style="font-size: 0.9rem;">⚡ Speed Mode (Kumon / Kangaroo Style)</strong>
-          <div style="font-size: 0.78rem; color: var(--muted);">Drops the story — short, standalone, rapid-fire drills with an overall quest timer. Mutually exclusive with RSM Rigor.</div>
+        <div class="toggle-row" id="speedToggleRow" style="margin-top: 0;">
+          <div>
+            <strong style="font-size: 0.85rem;">⚡ Speed Mode</strong>
+            <div style="font-size: 0.74rem; color: var(--muted);">Kumon/Kangaroo-style timed drills, no story. Exclusive with RSM.</div>
+          </div>
+          <input type="checkbox" id="speedMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary); flex-shrink: 0;" onchange="if (this.checked) document.getElementById('rsmMode').checked = false;" />
         </div>
-        <input type="checkbox" id="speedMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary);" onchange="if (this.checked) document.getElementById('rsmMode').checked = false;" />
       </div>
 
-      <div style="margin-top: 14px;">
-        <label for="questionCount">Question Count</label>
-        <select id="questionCount">
-          <option value="5">5 Questions (Quick Sprint)</option>
-          <option value="10" selected>10 Questions (Full Quest)</option>
-          <option value="20">20 Questions (Marathon Quest)</option>
-        </select>
-      </div>
+      <div class="grid-2" style="margin-top: 14px;">
+        <div>
+          <label for="questionCount">Question Count</label>
+          <select id="questionCount">
+            <option value="5">5 Questions (Quick Sprint)</option>
+            <option value="10" selected>10 Questions (Full Quest)</option>
+            <option value="20">20 Questions (Marathon Quest)</option>
+          </select>
+        </div>
 
-      <div style="margin-top: 14px;">
-        <label for="questionMode">Question Format & Grading</label>
-        <select id="questionMode">
-          <option value="mcq_only" selected>All Multiple Choice (Instant Grading)</option>
-          <option value="hybrid">Mix: MCQ + Written (AI Evaluation)</option>
-          <option value="written_only">All Written Answers (AI Evaluation)</option>
-        </select>
+        <div>
+          <label for="questionMode">Question Format & Grading</label>
+          <select id="questionMode">
+            <option value="mcq_only" selected>All Multiple Choice (Instant Grading)</option>
+            <option value="hybrid">Mix: MCQ + Written (AI Evaluation)</option>
+            <option value="written_only">All Written Answers (AI Evaluation)</option>
+          </select>
+        </div>
       </div>
 
       <div style="margin-top: 14px;">
@@ -546,6 +569,7 @@
         return `
           <div class="link-box" style="margin-top: 8px;">
             <strong style="font-size:0.85rem; min-width: 70px;">${escapeHtml(l.studentName)}</strong>
+            <span style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">${escapeHtml(l.gradeLevel || "3rd Grade")}</span>
             <input type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" />
             <button type="button" class="copy-btn" onclick="copyText(this, '${url.replace(/'/g, "\\'")}')">Copy</button>
             <button type="button" class="copy-btn" style="background:#fff; border-color:#fca5a5; color:#b91c1c;" onclick="removeGuestLink('${l.key.replace(/'/g, "\\'")}', '${escapeHtml(l.studentName).replace(/'/g, "\\'")}')">Revoke</button>
@@ -564,18 +588,33 @@
       const nameInput = document.getElementById("newGuestName");
       const name = (nameInput.value || "").trim();
       if (!name) { nameInput.focus(); return; }
+      const grade = document.getElementById("newGuestGrade").value;
 
       google.script.run
         .withSuccessHandler(res => {
           nameInput.value = "";
-          const url = baseAppUrl() + "?build=" + encodeURIComponent(res.key);
-          const box = document.getElementById("guestLinkResult");
-          box.classList.remove("hidden");
-          box.innerHTML = `<input type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" /><button type="button" class="copy-btn" onclick="copyText(this, '${url.replace(/'/g, "\\'")}')">Copy</button>`;
           loadGuestLinks();
         })
         .withFailureHandler(err => showStatus("❌ " + escapeHtml(err.message), true))
-        .createGuestLinkFromWebApp(getPinValue(), name);
+        .createGuestLinkFromWebApp(getPinValue(), name, grade);
+    }
+
+    function renderQuickLinks(links) {
+      const el = document.getElementById("quickLinksList");
+      if (!links || !links.length) {
+        el.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">No links available.</span>';
+        return;
+      }
+      el.innerHTML = links.map(l =>
+        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" style="font-size:0.82rem; color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:5px 12px; background:#fff;">${escapeHtml(l.label)}</a>`
+      ).join("");
+    }
+
+    function loadQuickLinks() {
+      google.script.run
+        .withSuccessHandler(renderQuickLinks)
+        .withFailureHandler(err => { document.getElementById("quickLinksList").innerHTML = '<span style="font-size:0.82rem; color:#b91c1c;">Could not load: ' + escapeHtml(err.message) + '</span>'; })
+        .getAdminQuickLinksFromWebApp(getPinValue());
     }
 
     function removeGuestLink(key, name) {
@@ -768,6 +807,7 @@
       const savedPin = localStorage.getItem("kqa_pin");
       if (savedPin) document.getElementById("parentPin").value = savedPin;
       loadGuestLinks();
+      loadQuickLinks();
     }
     const savedRouting = localStorage.getItem("kqa_routing");
     if (savedRouting) document.getElementById("aiRouting").value = savedRouting;

@@ -83,6 +83,20 @@ function getGuestKeyMap_() {
 }
 
 /**
+ * Guest key map values used to be plain strings (just the name). Reading
+ * through this helper means older keys (e.g. Naissa's, created before grade
+ * support existed) keep working without a migration step.
+ */
+function resolveGuestEntry_(map, key) {
+  const entry = map[String(key || "").trim()];
+  if (!entry) return null;
+  if (typeof entry === "string") {
+    return { studentName: entry, gradeLevel: "3rd Grade" };
+  }
+  return { studentName: entry.studentName, gradeLevel: entry.gradeLevel || "3rd Grade" };
+}
+
+/**
  * The bare web app URL (no params) used to mean "owner" — so stripping a
  * guest's ?build= key off their link handed them your whole admin console.
  * Now owner access needs its OWN secret token, generated once and stored in
@@ -126,13 +140,16 @@ function rotateAdminKey() {
  * Example: addGuestKey("naissa2026", "Naissa")
  * Then share: <web app URL>?build=naissa2026
  */
-function addGuestKey(key, studentName) {
+function addGuestKey(key, studentName, gradeLevel) {
   if (!key || !studentName) throw new Error("addGuestKey(key, studentName) needs both arguments.");
   if (String(studentName).trim().toLowerCase() === "kavya") {
     throw new Error("Guest keys cannot be bound to 'Kavya'.");
   }
   const map = getGuestKeyMap_();
-  map[String(key).trim()] = String(studentName).trim();
+  map[String(key).trim()] = {
+    studentName: String(studentName).trim(),
+    gradeLevel: (gradeLevel && String(gradeLevel).trim()) || "3rd Grade"
+  };
   PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
   Logger.log(`✅ Guest key "${key}" -> "${studentName}" registered.`);
 }
@@ -148,11 +165,11 @@ function setupNaissaKey() {
 }
 
 function assertGuestKey_(guestKey) {
-  const name = getGuestKeyMap_()[String(guestKey || "").trim()];
-  if (!name) {
+  const entry = resolveGuestEntry_(getGuestKeyMap_(), guestKey);
+  if (!entry) {
     throw new Error("This practice link isn't recognized. Ask Kavya's dad for a fresh one.");
   }
-  return name;
+  return entry.studentName;
 }
 
 /**
@@ -161,7 +178,7 @@ function assertGuestKey_(guestKey) {
  * Auto-generates a short, URL-safe key from the name + a random suffix so
  * two friends with the same first name never collide.
  */
-function createGuestLinkFromWebApp(parentPin, studentName) {
+function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
   assertOwner_(parentPin);
   const name = String(studentName || "").trim();
   if (!name) throw new Error("Enter a name for the friend first.");
@@ -170,9 +187,10 @@ function createGuestLinkFromWebApp(parentPin, studentName) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "friend";
   const suffix = Math.random().toString(36).slice(2, 6);
   const key = `${slug}${suffix}`;
+  const grade = (gradeLevel && String(gradeLevel).trim()) || "3rd Grade";
 
-  addGuestKey(key, name);
-  return { key: key, studentName: name };
+  addGuestKey(key, name, grade);
+  return { key: key, studentName: name, gradeLevel: grade };
 }
 
 /**
@@ -183,7 +201,47 @@ function createGuestLinkFromWebApp(parentPin, studentName) {
 function listGuestLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
   const map = getGuestKeyMap_();
-  return Object.keys(map).map(key => ({ key: key, studentName: map[key] }));
+  return Object.keys(map).map(key => {
+    const entry = resolveGuestEntry_(map, key);
+    return { key: key, studentName: entry.studentName, gradeLevel: entry.gradeLevel };
+  });
+}
+
+/**
+ * ADMIN QUICK LINKS — resolves the Drive quest-archive folder and the key
+ * tabs inside the tracking spreadsheet to real URLs at call time (so this
+ * never goes stale if the spreadsheet/folder is ever recreated). PIN-gated.
+ */
+function getAdminQuickLinksFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+  const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
+
+  const links = [
+    { label: "📁 Quest Archive (Drive)", url: `https://drive.google.com/drive/folders/${folderId}` }
+  ];
+
+  try {
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    links.push({ label: "📊 Full Spreadsheet", url: ss.getUrl() });
+
+    [
+      ["Assignments Tracker", "📝 Assignments Tracker"],
+      ["Usage Log", "📈 Usage Log"],
+      ["Guest Tracker", "👥 Guest Tracker"],
+      ["MasteryState", "🎯 Mastery State"]
+    ].forEach(function(pair) {
+      const sheet = ss.getSheetByName(pair[0]);
+      if (sheet) {
+        links.push({ label: pair[1], url: `${ss.getUrl()}#gid=${sheet.getSheetId()}` });
+      }
+    });
+  } catch (e) {
+    Logger.log("⚠️ Could not resolve spreadsheet quick links: " + e.message);
+  }
+
+  return links;
 }
 
 /**
@@ -299,7 +357,9 @@ function doGet(e) {
   const buildKey = e && e.parameter && e.parameter.build ? String(e.parameter.build).trim() : "";
   const adminKey = e && e.parameter && e.parameter.admin ? String(e.parameter.admin).trim() : "";
   const isOwner = adminKey && adminKey === getAdminKey_();
-  const boundName = buildKey ? (getGuestKeyMap_()[buildKey] || "") : "";
+  const boundEntry = buildKey ? resolveGuestEntry_(getGuestKeyMap_(), buildKey) : null;
+  const boundName = boundEntry ? boundEntry.studentName : "";
+  const boundGrade = boundEntry ? boundEntry.gradeLevel : "3rd Grade";
 
   // Bare URL (no admin token, no guest key — including a guest link with its
   // ?build= stripped off) now lands on the locked screen, NOT the console.
@@ -319,6 +379,7 @@ function doGet(e) {
   template.mode = mode;
   template.guestKey = buildKey;
   template.lockedName = boundName;
+  template.lockedGrade = boundGrade;
 
   return template.evaluate()
     .setTitle(mode === "owner" ? "Kids Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
