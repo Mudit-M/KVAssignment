@@ -217,12 +217,12 @@ function getAdminQuickLinksFromWebApp(parentPin) {
   const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
 
   const links = [
-    { label: "📁 Quest Archive (Drive)", url: `https://drive.google.com/drive/folders/${folderId}` }
+    { label: "📁 Quest Archive", url: `https://drive.google.com/drive/folders/${folderId}` }
   ];
 
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
-    links.push({ label: "📊 Full Spreadsheet", url: ss.getUrl() });
+    links.push({ label: "📊 Spreadsheet", url: ss.getUrl() });
 
     [
       ["Assignments Tracker", "📝 Assignments Tracker"],
@@ -335,13 +335,15 @@ function setParentPin(newPin) {
  * - ?page=about -> About.html (Architecture & how-it-works page)
  * - ?quest=A15  -> QuestPlayer.html (Student/Guest standalone page)
  * - ?about=1    -> About.html (static, no-auth info page for any viewer)
- * - (no param)  -> Index.html (Parent Architect creator page)
+ * - ?admin=key  -> Index.html (owner quest builder)
+ * - ?build=key  -> Index.html (guest quest builder)
  */
 function doGet(e) {
-  const page = e && e.parameter && e.parameter.page ? String(e.parameter.page).trim().toLowerCase() : "";
-  if (page === "about") {
+  const params = (e && e.parameter) || {};
+  const page = String(params.page || "").trim().toLowerCase();
+  if (page === "about" || params.about === "1") {
     return HtmlService.createHtmlOutputFromFile("About")
-      .setTitle("KAVYA QUEST STUDIO — How It Works ✨")
+      .setTitle("About Kids Quest Studio")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
@@ -352,15 +354,6 @@ function doGet(e) {
     template.questId = questId;
     return template.evaluate()
       .setTitle("Agent Mission Briefing 🚀")
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-      .addMetaTag("viewport", "width=device-width, initial-scale=1");
-  }
-
-  if (e && e.parameter && e.parameter.about) {
-    const aboutTemplate = HtmlService.createTemplateFromFile("About");
-    aboutTemplate.appUrl = ScriptApp.getService().getUrl();
-    return aboutTemplate.evaluate()
-      .setTitle("About Kids Quest Studio 🧭")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
@@ -393,9 +386,7 @@ function doGet(e) {
   template.lockedGrade = boundGrade;
   // Apps Script's web app is actually served from an internal redirect URL
   // (script.googleusercontent.com) — window.location.href inside the page
-  // reflects THAT, not the stable public link. Every internal link (About,
-  // guest links, quest links) must be built from this server-side URL
-  // instead, or they silently break for anyone who isn't the current session.
+  // reflects that URL. Use the service URL to construct shareable links.
   template.appUrl = ScriptApp.getService().getUrl();
 
   return template.evaluate()
@@ -899,8 +890,6 @@ function generateQuestDraft(params) {
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
   const focus = params.focus || CURRICULUM_NODES["G3-MATH-BAR-01"].label;
-  const rsmMode = Boolean(params.rsmMode) && subject === "Math";
-  const isSeededBar01 = rsmMode && subject === "Math" && focus.indexOf("G3-MATH-BAR-01") !== -1;
 
   const validModes = ["mcq_only", "hybrid", "written_only"];
   let questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
@@ -942,20 +931,6 @@ function generateQuestDraft(params) {
 
   if (rsmMode) {
     questionMode = "numeric_only";
-  }
-
-  if (isSeededBar01) {
-    return generateSeededBar01Quest_({
-      studentName: studentName,
-      gradeLevel: gradeLevel,
-      subject: subject,
-      focus: focus,
-      aiRouting: aiRouting,
-      theme: theme,
-      difficultyNum: difficultyNum,
-      questionCount: questionCount,
-      rsmMode: rsmMode
-    });
   }
 
   // Standard multi-subject fallback
@@ -1091,16 +1066,9 @@ function generateQuestDraft(params) {
 }
 
 /**
- * Fast, low-cost G3-MATH-BAR-01 generator:
- * - Math & answer computed in JS (0ms, $0)
- * - Light-tier LLM writes narrative + hints (~1.5s)
- * - Option 2: Deterministic JS QA check first; calls LLM repair ONLY if an item fails
+ * Publishes an approved quest draft and stores it for the student player.
  */
-function generateSeededBar01Quest_(cfg) {
-  const seeds = [];
-  for (let i = 0; i < cfg.questionCount; i++) {
-    seeds.push(generateBar01Seed_(i, cfg.questionCount));
-  }
+function publishQuestFromWebApp(data) {
   let studentName;
   if (data.guestKey) {
     studentName = assertGuestKey_(data.guestKey); // re-validated + re-locked at publish time too
@@ -1192,14 +1160,9 @@ function generateSeededBar01Quest_(cfg) {
     };
   } finally {
     lock.releaseLock();
-  };
+  }
 }
 
-/**
- * =========================================================================
- * 5. PARENT PUBLISH (WITH DRIVE ARCHIVE & LOCKSERVICE)
- * =========================================================================
- */
 function getQuestForStudent(questId) {
   const cleanId = String(questId || "").trim();
   const loaded = loadArchivedQuest_(cleanId);

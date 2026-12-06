@@ -204,6 +204,60 @@
     .q-options { margin: 8px 0 0 18px; padding: 0; font-size: 0.9rem; }
     .q-answer { margin-top: 8px; font-size: 0.85rem; color: var(--success); font-weight: 600; }
     .hidden { display: none; }
+
+    /* Shared studio palette and typography. */
+    body {
+      background: radial-gradient(ellipse at 85% 0%, #dfedf2, transparent 42rem), #faf7ef;
+      font-family: "Trebuchet MS", system-ui, sans-serif;
+      color: #17283c;
+      padding: clamp(16px, 4vw, 48px) clamp(14px, 4vw, 32px) 60px;
+    }
+    .container { max-width: 940px; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #007b79;
+      outline-offset: 3px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    :root {
+      --primary: #086b64;
+      --primary-hover: #07544f;
+      --text: #17283c;
+      --muted: #4e6273;
+      --border: #d8e1df;
+      --radius: 20px;
+    }
+    header {
+      background: #19324d;
+      color: #fff;
+      border-radius: 24px;
+      padding: clamp(18px, 4vw, 32px);
+      gap: 14px;
+    }
+    header h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); line-height: 1.14; }
+    header p { color: #deebf5; }
+    .card { padding: clamp(16px, 4vw, 28px); box-shadow: 0 10px 26px #19324d0a; }
+
+    .header-right { flex-wrap: wrap; }
+    .btn { min-height: 46px; border-radius: 12px; }
+    .badge:not(.badge-guest) { background: #e5f4ef; }
+    .pin-pill:focus-within { outline: 3px solid #7cddd3; outline-offset: 3px; }
+    .header-action {
+      min-height: 38px; padding: 5px 12px; border: 1px solid var(--border);
+      border-radius: 999px; background: white; color: var(--navy, #19324d);
+      font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .pin-pill { min-height: 38px; padding-inline: 12px; white-space: nowrap; margin: 0; font-size: 0.82rem; line-height: 1.2; }
+    .header-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.2; margin: 0; }
+    .about-button { text-decoration: none; }
+    .pin-help { margin: -8px 0 16px; color: var(--muted); font-size: 0.88rem; }
+    .quick-links { display: flex; gap: 6px; overflow-x: auto; padding: 4px; }
+    .quick-link {
+      display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
+      border-radius: 999px; font-size: 0.8rem; color: var(--primary); text-decoration: none;
+    }
   </style>
 </head>
 <body>
@@ -218,16 +272,22 @@
     <header>
       <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
-        <span id="modeBadge" class="badge">v5.3 • Primary Mode</span>
-        <a href="<?= appUrl ?>?about=1" title="How Difficulty Level, RSM Rigor and Speed Mode work" style="font-size:0.78rem; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:4px 10px; background:#fff;">ℹ️ About</a>
+        <span id="modeBadge" class="badge badge-guest hidden"></span>
+        <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
         <? if (mode === "owner") { ?>
-        <label class="pin-pill" title="Parent PIN (defaults to 2026)">
-          🔐 PIN:
-          <input type="password" id="parentPin" value="2026" autocomplete="off" oninput="localStorage.setItem('kqa_pin', this.value)" />
+        <label class="pin-pill">
+          Parent PIN
+          <input type="password" id="parentPin" value="2026" autocomplete="off"
+            aria-describedby="pinHelp" onchange="saveParentPin(this.value)" />
         </label>
         <? } ?>
       </div>
     </header>
+    <? if (mode === "owner") { ?>
+    <p id="pinHelp" class="pin-help">Use your Parent PIN to create and publish quests and manage guest access. Children open their quest links directly.</p>
+    <? } ?>
+
+
 
     <div id="statusBanner" class="status-banner"></div>
     <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
@@ -410,7 +470,7 @@
     <!-- QUICK LINKS CARD (Admin Only) -->
     <div class="card">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">🔗 Quick Links</h2>
-      <div id="quickLinksList" style="display:flex; flex-wrap:wrap; gap:8px;">
+      <div id="quickLinksList" class="quick-links">
         <span style="font-size:0.82rem; color:var(--muted);">Loading…</span>
       </div>
     </div>
@@ -491,13 +551,12 @@
       const classBtn = document.getElementById("classroomBtn");
 
       if (guest) {
-        badge.textContent = `v5.3 • Guest (${name})`;
-        badge.classList.add("badge-guest");
+        badge.textContent = `Guest (${name})`;
+        badge.classList.remove("hidden");
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
-        badge.textContent = "v5.3 • Primary Mode";
-        badge.classList.remove("badge-guest");
+        badge.classList.add("hidden");
         note.style.display = "none";
         if (classBtn) classBtn.disabled = false;
       }
@@ -523,6 +582,12 @@
     }
 
     function setTheme(val) { document.getElementById("theme").value = val; }
+
+    function saveParentPin(pin) {
+      localStorage.setItem("kqa_pin", pin);
+      loadGuestLinks();
+      loadQuickLinks();
+    }
 
     function getPinValue() {
       const el = document.getElementById("parentPin");
@@ -622,7 +687,7 @@
         return;
       }
       el.innerHTML = links.map(l =>
-        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" style="font-size:0.82rem; color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:5px 12px; background:#fff;">${escapeHtml(l.label)}</a>`
+        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link">${(() => { const label = String(l.label || "").replace(/^[^A-Za-z]+/, ""); const icons = {"Quest Archive":"📁","Spreadsheet":"📊","Assignments Tracker":"📝","Usage Log":"📈","Guest Tracker":"👥","Mastery State":"🎯"}; return `<span aria-hidden="true">${icons[label] || "🔗"}</span><span>${escapeHtml(label)}</span>`; })()}</a>`
       ).join("");
     }
 
