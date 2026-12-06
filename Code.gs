@@ -169,6 +169,7 @@ function setParentPin(newPin) {
 /**
  * DUAL-PAGE ROUTER
  * - ?quest=A15  -> QuestPlayer.html (Student/Guest standalone page)
+ * - ?about=1    -> About.html (static, no-auth info page for any viewer)
  * - (no param)  -> Index.html (Parent Architect creator page)
  */
 function doGet(e) {
@@ -179,6 +180,13 @@ function doGet(e) {
     template.questId = questId;
     return template.evaluate()
       .setTitle("Agent Mission Briefing 🚀")
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+      .addMetaTag("viewport", "width=device-width, initial-scale=1");
+  }
+
+  if (e && e.parameter && e.parameter.about) {
+    return HtmlService.createHtmlOutputFromFile("About")
+      .setTitle("About Kids Quest Studio 🧭")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }

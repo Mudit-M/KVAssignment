@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>About Kids Quest Studio 🧭</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --primary: #4f46e5;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 14px 60px;
+      line-height: 1.5;
+    }
+    .container { max-width: 680px; margin: 0 auto; }
+    header { margin-bottom: 18px; }
+    header h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    header p { color: var(--muted); margin: 0; font-size: 0.92rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .card h2 { font-size: 1.02rem; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+    .card p, .card li { font-size: 0.9rem; color: var(--text); }
+    .card p { margin: 0 0 10px; }
+    .card ul { margin: 0; padding-left: 20px; }
+    .card li { margin-bottom: 8px; }
+    .mode-label { font-weight: 700; color: var(--primary); }
+    .pill {
+      display: inline-block;
+      background: #eef2ff;
+      color: var(--primary);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    footer { text-align: center; margin-top: 10px; }
+    footer button {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    footer button:hover { background: #f1f5f9; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🧭 About Kids Quest Studio</h1>
+      <p>How the difficulty level and the three practice modes fit together.</p>
+    </header>
+
+    <div class="card">
+      <h2>📈 The idea: grow difficulty gradually, keep the story fun</h2>
+      <p>
+        Quests are built so a child can move up in challenge one notch at a time,
+        without the practice stopping feeling like a game. <strong>Difficulty Level</strong>
+        (1–10) controls how hard each problem is — start around the standard setting,
+        and only raise it once the current level starts feeling easy. Difficulty is
+        completely separate from the practice mode below it: any mode can be played
+        at any difficulty.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>🧩 Three ways to practice</h2>
+      <ul>
+        <li>
+          <span class="mode-label">Standard</span> — the default, when neither
+          checkbox below Difficulty is on. One continuous story/mission runs across
+          every question, so it reads like an adventure rather than a worksheet.
+        </li>
+        <li>
+          <span class="mode-label">RSM / AoPS Competition Rigor</span>
+          <span class="pill">depth</span> — keeps the story, but layers in harder
+          reasoning: working backwards, bar-model logic, non-routine puzzles. For
+          competition-style thinking, not just harder arithmetic.
+        </li>
+        <li>
+          <span class="mode-label">⚡ Speed Mode (Kumon / Kangaroo)</span>
+          <span class="pill">speed</span> — drops the story on purpose. Short,
+          standalone, rapid-fire questions against one overall timer for the whole
+          set — built for fluency and repetition, not depth.
+        </li>
+      </ul>
+      <p style="margin-top: 10px;">
+        RSM Rigor and Speed Mode pull in opposite directions (depth vs. speed), so
+        only one can be on at a time. Picking neither just means Standard.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>🗓️ A simple way to mix them</h2>
+      <p>
+        Most days, Standard at a comfortable difficulty keeps things engaging. Bring
+        in RSM Rigor when working toward competition-style problem solving, and
+        switch to Speed Mode once a difficulty level feels easy, to build quick,
+        confident recall. There's no fixed schedule — adjust based on how each quest
+        goes.
+      </p>
+    </div>
+
+    <footer>
+      <button type="button" onclick="window.close(); setTimeout(function(){ document.getElementById('closeNote').style.display='block'; }, 150);">
+        ✕ Close this tab
+      </button>
+      <p id="closeNote" style="display:none; color: var(--muted); font-size: 0.8rem; margin-top: 8px;">
+        You can close this tab from your browser if the button didn't.
+      </p>
+    </footer>
+  </div>
+</body>
+</html>
