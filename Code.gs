@@ -73,6 +73,16 @@ function addGuestKey(key, studentName) {
   Logger.log(`✅ Guest key "${key}" -> "${studentName}" registered.`);
 }
 
+/**
+ * ADMIN ONLY — one-time setup wrapper. The editor's Run button always calls
+ * the selected function with zero arguments, so addGuestKey(key, name) can't
+ * be run directly from the picker. Select THIS function and Run instead.
+ * Safe to delete after running once — it's not used anywhere else.
+ */
+function setupNaissaKey() {
+  addGuestKey("naissa2026", "Naissa");
+}
+
 function assertGuestKey_(guestKey) {
   const name = getGuestKeyMap_()[String(guestKey || "").trim()];
   if (!name) {
