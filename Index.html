@@ -218,7 +218,7 @@
     <header>
       <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
-        <span id="modeBadge" class="badge">v5.1 • Primary Mode</span>
+        <span id="modeBadge" class="badge">v5.2 • Primary Mode</span>
         <a href="?about=1" target="_blank" rel="noopener" title="How Difficulty Level, RSM Rigor and Speed Mode work" style="font-size:0.78rem; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:4px 10px; background:#fff;">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
@@ -457,12 +457,12 @@
       const classBtn = document.getElementById("classroomBtn");
 
       if (guest) {
-        badge.textContent = `v5.1 • Guest (${name})`;
+        badge.textContent = `v5.2 • Guest (${name})`;
         badge.classList.add("badge-guest");
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
-        badge.textContent = "v5.1 • Primary Mode";
+        badge.textContent = "v5.2 • Primary Mode";
         badge.classList.remove("badge-guest");
         note.style.display = "none";
         if (classBtn) classBtn.disabled = false;

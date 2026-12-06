@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * KAVYA QUEST ARCHITECT — v5.1 (Connected Story Arcs + Guest Builder)
+ * KIDS QUEST STUDIO — v5.2 (Stable)
  * =========================================================================
  * - Single Source of Truth: Update model IDs strictly in MODEL_CONFIG below.
  * - Parameter-Safe Payloads: Omits deprecated sampling/thinking parameters
@@ -10,6 +10,14 @@
  *   (Index.html shared between parent and guest views, admin controls
  *   hidden by mode); guest feedback capture; non-blocking guest usage/
  *   token logging; AI routing reorganized by cost tier.
+ * - v5.2: Speed Mode (Kumon/Kangaroo-style, orthogonal to RSM Rigor);
+ *   About page explaining difficulty + the three modes; admin access now
+ *   requires its own secret ?admin= token (a bare/stripped URL no longer
+ *   means "owner"); web-based Guest Access panel (create/list/revoke
+ *   guest links without touching the Apps Script editor); unified Usage
+ *   Log covering owner AND guest generations; per-question structured
+ *   diagrams (bar/number-line/icon/array) and a themed mission
+ *   illustration, both rendered client-side with no added API cost.
  * =========================================================================
  */
 
