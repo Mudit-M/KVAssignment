@@ -40,15 +40,13 @@ const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
 const DEFAULT_PARENT_PIN = "2026";
 
 /**
- * =========================================================================
- * CENTRAL MODEL REGISTRY (Update model names here only)
- * =========================================================================
+ * 1. CENTRAL MODEL REGISTRY
  */
 const MODEL_CONFIG = {
   gemini: {
-    light: "gemini-3.5-flash-lite", // Standard quests & open-ended grading
-    heavy: "gemini-3.8-flash",      // RSM/AoPS, Difficulty 7+, or 20-Q quests
-    backup: "gemini-3.1-flash-lite" // Secondary free-tier fallback
+    light: "gemini-3.5-flash-lite",
+    heavy: "gemini-3.8-flash",
+    backup: "gemini-3.1-flash-lite"
   },
   openai: {
     light: "gpt-6-luna",            // Standard quests & open-ended grading
@@ -331,13 +329,24 @@ function setParentPin(newPin) {
 
 /**
  * DUAL-PAGE ROUTER
+ */
+/**
+ * DUAL-PAGE ROUTER
+ * - ?page=about -> About.html (Architecture & how-it-works page)
  * - ?quest=A15  -> QuestPlayer.html (Student/Guest standalone page)
  * - ?about=1    -> About.html (static, no-auth info page for any viewer)
  * - (no param)  -> Index.html (Parent Architect creator page)
  */
 function doGet(e) {
-  const questId = e && e.parameter && e.parameter.quest ? String(e.parameter.quest).trim() : "";
+  const page = e && e.parameter && e.parameter.page ? String(e.parameter.page).trim().toLowerCase() : "";
+  if (page === "about") {
+    return HtmlService.createHtmlOutputFromFile("About")
+      .setTitle("KAVYA QUEST STUDIO — How It Works ✨")
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+      .addMetaTag("viewport", "width=device-width, initial-scale=1");
+  }
 
+  const questId = e && e.parameter && e.parameter.quest ? String(e.parameter.quest).trim() : "";
   if (questId) {
     const template = HtmlService.createTemplateFromFile("QuestPlayer");
     template.questId = questId;
@@ -396,9 +405,213 @@ function doGet(e) {
 }
 
 /**
+ * =========================================================================
+ * 2. DETERMINISTIC SEED GENERATORS & 1,000-RUN INVARIANT UNIT TEST
+ * =========================================================================
+ */
+function randInt_(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function randChoice_(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/**
+ * Deterministic generator for G3-MATH-BAR-01:
+ * B = k * u + d (k in {2,3,4}, u in [6,15], d in {0,4,5,6,8,9,10,12})
+ * T = (k + 1) * u + d (always given)
+ * targetType in {"B", "diff"}
+ */
+function generateBar01Seed_(stageIndex, totalCount) {
+  const ratio = totalCount > 1 ? stageIndex / (totalCount - 1) : 0.5;
+  let stage = "Core Challenge";
+  if (ratio < 0.3) stage = "Warm-up";
+  else if (ratio >= 0.7) stage = "Boss Level";
+
+  let u, k, d;
+  if (stage === "Warm-up") {
+    u = randInt_(6, 10);
+    k = randChoice_([2, 3]);
+    d = 0;
+  } else if (stage === "Core Challenge") {
+    u = randInt_(7, 13);
+    k = randChoice_([2, 3]);
+    d = randChoice_([4, 5, 6, 8]);
+  } else {
+    u = randInt_(9, 15);
+    k = randChoice_([3, 4]);
+    d = randChoice_([6, 8, 9, 10, 12]);
+  }
+
+  const A = u;
+  const B = k * u + d;
+  const T = A + B;
+  const targetType = (stage === "Warm-up") ? "B" : randChoice_(["B", "diff"]);
+  const answer = (targetType === "B") ? B : (B - A);
+
+  const visualSpec = {
+    type: "bar_model",
+    bars: [
+      { label: "Smaller (A)", units: 1, unitValue: "?", offset: 0, offsetLabel: "" },
+      { label: "Larger (B)", units: k, unitValue: "?", offset: d, offsetLabel: d > 0 ? ("+" + d) : "" }
+    ],
+    totalBracket: { value: String(T) },
+    targetLabel: targetType === "B" ? "Find Larger (B)" : "Find Difference (B − A)"
+  };
+
+  return {
+    subskillId: "G3-MATH-BAR-01",
+    archetype: "multiplicative_comparison_known_total",
+    stage: stage,
+    params: { u: u, k: k, d: d, T: T, A: A, B: B, targetType: targetType },
+    answer: String(answer),
+    visualSpec: visualSpec
+  };
+}
+
+/**
+ * Run ONCE in Apps Script Editor to prove 1,000 BAR-01 generations pass every bound.
+ */
+function test_bar01Seed1000() {
+  for (let i = 0; i < 1000; i++) {
+    const seed = generateBar01Seed_(i % 10, 10);
+    const p = seed.params;
+    const ans = Number(seed.answer);
+
+    if (!Number.isInteger(p.u) || p.u < 6 || p.u > 15) {
+      throw new Error("Run " + i + ": u out of bounds -> " + p.u);
+    }
+    if ([2, 3, 4].indexOf(p.k) === -1) {
+      throw new Error("Run " + i + ": k out of bounds -> " + p.k);
+    }
+    if (p.d < 0 || !Number.isInteger(p.d)) {
+      throw new Error("Run " + i + ": d invalid -> " + p.d);
+    }
+    if (p.B <= p.A) {
+      throw new Error("Run " + i + ": B must be > A -> A=" + p.A + ", B=" + p.B);
+    }
+    if (p.A + p.B !== p.T) {
+      throw new Error("Run " + i + ": A + B != T");
+    }
+    if (!Number.isInteger(ans) || ans <= 0) {
+      throw new Error("Run " + i + ": answer invalid -> " + ans);
+    }
+    if (p.targetType === "B" && ans !== p.B) {
+      throw new Error("Run " + i + ": target B mismatch");
+    }
+    if (p.targetType === "diff" && ans !== (p.B - p.A)) {
+      throw new Error("Run " + i + ": target diff mismatch");
+    }
+  }
+  Logger.log("✅ PASS: All 1,000 G3-MATH-BAR-01 seed generations passed every integer & bound invariant.");
+  return "PASS: 1,000 runs verified.";
+}
+
+/**
+ * =========================================================================
+ * 3. OPTION 2: CODE-FIRST GATE + CONDITIONAL LLM REPAIR VERIFIER
+ * =========================================================================
+ */
+function containsBannedPhrasing_(text) {
+  const bannedPatterns = [
+    /\btimes\s+more\s+than\b/i,
+    /\btimes\s+greater\s+than\b/i,
+    /\btimes\s+fewer\s+than\b/i,
+    /\btimes\s+less\s+than\b/i,
+    /\bgave\s+away\s+a\s+third\b/i
+  ];
+  for (let i = 0; i < bannedPatterns.length; i++) {
+    if (bannedPatterns[i].test(text)) {
+      return bannedPatterns[i].toString();
+    }
+  }
+  return null;
+}
+
+/**
+ * Zero-cost, 0ms deterministic QA check for G3-MATH-BAR-01 stories.
+ */
+function verifyBar01StoryDeterministic_(seed, questionText) {
+  const q = String(questionText || "");
+  if (!q || q.indexOf("?") === -1) return "Missing question mark";
+
+  const banned = containsBannedPhrasing_(q);
+  if (banned) return "Banned phrasing (" + banned + ")";
+
+  const totalRegex = new RegExp("\\b" + seed.params.T + "\\b");
+  if (!totalRegex.test(q)) return "Missing total T=" + seed.params.T;
+
+  if (seed.params.d > 0) {
+    const offsetRegex = new RegExp("\\b" + seed.params.d + "\\b");
+    if (!offsetRegex.test(q)) return "Missing offset d=" + seed.params.d;
+  }
+
+  const kWords = {
+    2: ["2", "twice", "two times", "double"],
+    3: ["3", "three times", "triple"],
+    4: ["4", "four times"]
+  };
+  const allowedK = kWords[seed.params.k] || [String(seed.params.k)];
+  const hasK = allowedK.some(function(w) {
+    return new RegExp("\\b" + w + "\\b", "i").test(q);
+  });
+  if (!hasK) return "Missing multiplier k=" + seed.params.k;
+
+  return null;
+}
+
+/**
+ * Batched LLM repair called ONLY for the subset of items that failed deterministic check.
+ */
+function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries) {
+  const systemInstruction = [
+    `You are rewriting defective Grade 3 math word problems for ${studentName}.`,
+    "Fix ONLY the listed failed items so each problem strictly satisfies its exact (k, d, T, targetType) parameters:",
+    "- Use '<k> times as many <items> as' (NEVER 'times more than').",
+    "- Include exact integer T and (if d > 0) exact integer d.",
+    "- If targetType == 'B', ask for the larger entity's total. If targetType == 'diff', ask how many more the larger entity has than the smaller entity."
+  ].join("\n");
+
+  const promptText = `Theme: ${theme}\nRewrite these failed items:\n` + failedEntries.map(function(entry) {
+    return JSON.stringify({
+      index: entry.index,
+      reasonItFailed: entry.reason,
+      requiredParams: entry.seed.params,
+      previousDraft: entry.item.question
+    });
+  }).join("\n");
+
+  const schema = {
+    type: "OBJECT",
+    properties: {
+      repaired: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            index: { type: "INTEGER" },
+            entityA: { type: "STRING" },
+            entityB: { type: "STRING" },
+            question: { type: "STRING" },
+            hints: { type: "ARRAY", items: { type: "STRING" } },
+            explanation: { type: "STRING" }
+          },
+          required: ["index", "entityA", "entityB", "question", "hints", "explanation"]
+        }
+      }
+    },
+    required: ["repaired"]
+  };
+
+  const res = callLlmJson_(routingMode, systemInstruction, promptText, schema, false);
+  return res.data.repaired || [];
+}
+
+/**
+ * =========================================================================
  * UNIFIED ADAPTIVE LIGHT-FIRST MULTI-PROVIDER LLM ROUTER
- * routingMode: "gemini_only" | "openai_only" | "claude_only" | "gemini_openai" | "gemini_claude" | "all"
- * isComplex  : boolean (true when RSM ON, Difficulty >= 7, or 20 questions)
+ * =========================================================================
  */
 function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema, isComplex) {
   const mode = routingMode || "gemini_only";
@@ -424,7 +637,6 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
 
   const errors = [];
 
-  // 1. Gemini stage
   if (usesGemini) {
     const primaryGemini = complex ? MODEL_CONFIG.gemini.heavy : MODEL_CONFIG.gemini.light;
     const geminiModels = (mode === "gemini_only")
@@ -443,7 +655,6 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
     }
   }
 
-  // 2. OpenAI stage
   if (usesOpenAi && openaiKey) {
     const openaiModel = complex ? MODEL_CONFIG.openai.heavy : MODEL_CONFIG.openai.light;
     try {
@@ -453,7 +664,6 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
     }
   }
 
-  // 3. Anthropic Claude stage
   if (usesClaude && claudeKey) {
     const claudeModel = complex ? MODEL_CONFIG.claude.heavy : MODEL_CONFIG.claude.light;
     try {
@@ -483,9 +693,7 @@ function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSche
   });
   const code = res.getResponseCode();
   const body = res.getContentText();
-  if (code !== 200) {
-    throw new Error(`Gemini (${code}) on ${model}: ${body}`);
-  }
+  if (code !== 200) throw new Error(`Gemini (${code}) on ${model}: ${body}`);
   const parsed = JSON.parse(body);
   const um = parsed.usageMetadata || {};
   return {
@@ -513,9 +721,7 @@ function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSche
   });
   const code = res.getResponseCode();
   const body = res.getContentText();
-  if (code !== 200) {
-    throw new Error(`OpenAI (${code}) on ${model}: ${body}`);
-  }
+  if (code !== 200) throw new Error(`OpenAI (${code}) on ${model}: ${body}`);
   const parsed = JSON.parse(body);
   const u = parsed.usage || {};
   return {
@@ -544,15 +750,11 @@ function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSche
   });
   const code = res.getResponseCode();
   const body = res.getContentText();
-  if (code !== 200) {
-    throw new Error(`Claude (${code}) on ${model}: ${body}`);
-  }
+  if (code !== 200) throw new Error(`Claude (${code}) on ${model}: ${body}`);
   const parsed = JSON.parse(body);
   const blocks = Array.isArray(parsed.content) ? parsed.content : [];
   const textBlock = blocks.find(function(b) { return b && b.type === "text" && typeof b.text === "string"; });
-  if (!textBlock) {
-    throw new Error(`Claude returned no text block (stop_reason: ${parsed.stop_reason}). Raw: ${body.slice(0, 300)}`);
-  }
+  if (!textBlock) throw new Error(`Claude returned no text block (stop_reason: ${parsed.stop_reason}).`);
   const rawText = textBlock.text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
   const u = parsed.usage || {};
   return {
@@ -563,7 +765,125 @@ function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSche
 }
 
 /**
- * PARENT STEP 1: Generates structured quest JSON directly.
+ * =========================================================================
+ * 4. OPTION 4: OVERNIGHT PRE-BUILDER & INSTANT LOADER
+ * =========================================================================
+ */
+function setupNightlyPrebuildTrigger() {
+  const fnName = "nightlyPrebuildKavyaQuest";
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === fnName) {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+
+  ScriptApp.newTrigger(fnName)
+    .timeBased()
+    .everyDays(1)
+    .atHour(3)
+    .inTimezone("America/New_York")
+    .create();
+
+  Logger.log("✅ Scheduled nightlyPrebuildKavyaQuest at 3:00 AM America/New_York.");
+}
+
+function nightlyPrebuildKavyaQuest() {
+  const props = PropertiesService.getScriptProperties();
+  const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
+  const savedPin = props.getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
+
+  const plan = getPlannerRecommendation(savedPin);
+  const draft = generateQuestDraft({
+    parentPin: savedPin,
+    studentName: "Kavya",
+    gradeLevel: "3rd Grade",
+    subject: plan.recommendedSubject || "Math",
+    focus: plan.recommendedFocus,
+    difficulty: "5",
+    questionCount: plan.recommendedCount || "5",
+    questionMode: "numeric_only",
+    aiRouting: "gemini_only",
+    theme: "",
+    rsmMode: true
+  });
+
+  draft.prebuiltAt = new Date().toISOString();
+  const folder = DriveApp.getFolderById(folderId);
+  const file = folder.createFile("PREBUILT_KAVYA_NEXT.json", JSON.stringify(draft, null, 2), MimeType.PLAIN_TEXT);
+  props.setProperty("PREBUILT_NEXT_FILE_ID", file.getId());
+  Logger.log("✅ Pre-built overnight quest: " + draft.title);
+}
+
+function getPrebuiltQuestDraft(pin) {
+  assertOwner_(pin);
+  const props = PropertiesService.getScriptProperties();
+  const fileId = props.getProperty("PREBUILT_NEXT_FILE_ID");
+  if (!fileId) return null;
+
+  try {
+    const raw = DriveApp.getFileById(fileId).getBlob().getDataAsString();
+    const draft = JSON.parse(raw);
+    draft.verifierStatus = (draft.verifierStatus || "Code QA") + " • Pre-Built Overnight ⚡";
+    return draft;
+  } catch (e) {
+    props.deleteProperty("PREBUILT_NEXT_FILE_ID");
+    return null;
+  }
+}
+
+/**
+ * DETERMINISTIC RULE-BASED PLANNER
+ */
+function getPlannerRecommendation(pin) {
+  assertOwner_(pin);
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+  const node = CURRICULUM_NODES["G3-MATH-BAR-01"];
+
+  let stats = {
+    subskillId: node.subskillId,
+    label: node.label,
+    unassistedItems: 0,
+    unassistedCorrect: 0,
+    unassistedPct: null,
+    sessionsCount: 0,
+    status: "Active Vertical Slice",
+    rationale: "Start or continue the verified G3-MATH-BAR-01 slice (target: >= 80% unassisted across >= 8 items over >= 2 sessions)."
+  };
+
+  try {
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    const mSheet = ss.getSheetByName("MasteryState");
+    if (mSheet) {
+      const rows = mSheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]) === "Kavya" && String(rows[i][1]) === node.subskillId) {
+          stats.unassistedItems = Number(rows[i][2]) || 0;
+          stats.unassistedCorrect = Number(rows[i][3]) || 0;
+          stats.unassistedPct = Number(rows[i][4]) || 0;
+          stats.sessionsCount = Number(rows[i][5]) || 0;
+          stats.status = String(rows[i][6] || "In Progress");
+          stats.rationale = `${stats.unassistedCorrect}/${stats.unassistedItems} unassisted correct (${stats.unassistedPct}%) across ${stats.sessionsCount} session(s). Status: ${stats.status}.`;
+          break;
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log("Planner read fallback: " + e.message);
+  }
+
+  return {
+    recommendedSubject: "Math",
+    recommendedFocus: node.label,
+    recommendedSubskillId: node.subskillId,
+    recommendedRsmMode: true,
+    recommendedCount: "5",
+    stats: stats
+  };
+}
+
+/**
+ * PARENT STEP 1: Generates structured quest JSON.
  */
 function generateQuestDraft(params) {
   params = params || {};
@@ -578,13 +898,16 @@ function generateQuestDraft(params) {
 
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
-  const focus = params.focus || "Multi-step word problems & money math";
-const validModes = ["mcq_only", "hybrid", "written_only"];
-  const questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
+  const focus = params.focus || CURRICULUM_NODES["G3-MATH-BAR-01"].label;
+  const rsmMode = Boolean(params.rsmMode) && subject === "Math";
+  const isSeededBar01 = rsmMode && subject === "Math" && focus.indexOf("G3-MATH-BAR-01") !== -1;
+
+  const validModes = ["mcq_only", "hybrid", "written_only"];
+  let questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
   const aiRouting = params.aiRouting || "gemini_only";
   const theme = (params.theme && params.theme.trim())
     ? params.theme.trim()
-    : `Invent a fresh, colorful ${gradeLevel} adventure theme (dolphins, fantasy, sci-fi, animals, bakery, gymnastics, or ocean mystery)`;
+    : `Invent a fresh, colorful ${gradeLevel} adventure theme (dolphins, gymnastics, bakery, time-train, or chess kingdom)`;
   const difficultyNum = parseInt(params.difficulty || "5", 10);
   const questionCount = parseInt(params.questionCount || "10", 10);
   const rsmMode = Boolean(params.rsmMode) && subject === "Math";
@@ -617,16 +940,33 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
     return seededData;
   }
 
-  // Automatically step up from light to heavy tier on RSM, Difficulty >= 7, or 20-question runs
-  const isComplex = rsmMode || difficultyNum >= 7 || questionCount >= 20;
+  if (rsmMode) {
+    questionMode = "numeric_only";
+  }
 
+  if (isSeededBar01) {
+    return generateSeededBar01Quest_({
+      studentName: studentName,
+      gradeLevel: gradeLevel,
+      subject: subject,
+      focus: focus,
+      aiRouting: aiRouting,
+      theme: theme,
+      difficultyNum: difficultyNum,
+      questionCount: questionCount,
+      rsmMode: rsmMode
+    });
+  }
+
+  // Standard multi-subject fallback
+  const isComplex = rsmMode || difficultyNum >= 7 || questionCount >= 20;
   let diffLabel = "medium";
   if (difficultyNum <= 3) diffLabel = "easy";
   else if (difficultyNum >= 7) diffLabel = "hard";
 
   const rigorInstruction = rsmMode
-    ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, parity/invariants, and bar-model logic calibrated to ${gradeLevel}—never rote drill.`
-    : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving.`;
+    ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, and bar-model logic calibrated to ${gradeLevel}. Provide 3 progressive hints per question.`
+    : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving. Provide 3 progressive hints per question.`;
 
   const storyArcInstruction = speedMode
     ? [
@@ -642,29 +982,20 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
       ].join("\n");
 
   let formatInstruction;
-  if (questionMode === "hybrid") {
-    formatInstruction = [
-      `QUESTION FORMAT (HYBRID): Generate ~60% 'mcq' (for Warm-up and early Core Challenge) and ~40% 'open_ended' short-answer questions (for late Core Challenge and Boss Level).`,
-      `For 'mcq': provide 4 distinct choices in 'options', with exactly ONE matching 'answer' verbatim.`,
-      `For 'open_ended': set 'options' to an empty array [], ask a focused short-answer question requiring 1-2 sentences or a clear numeric/step explanation, and put the model reference answer + key rubric points in 'answer'.`
-    ].join("\n");
+  if (rsmMode) {
+    formatInstruction = "QUESTION FORMAT (RSM ZERO-MCQ MODE): Every question MUST have type = 'numeric' (exact number/value, options = []).";
+  } else if (questionMode === "hybrid") {
+    formatInstruction = "QUESTION FORMAT (HYBRID): Generate ~60% 'mcq' (4 options) and ~40% 'open_ended' (options = []).";
   } else if (questionMode === "written_only") {
-    formatInstruction = [
-      `QUESTION FORMAT (100% WRITTEN / OPEN-ENDED): Every single question MUST have type = 'open_ended'.`,
-      `Set 'options' to an empty array [] for every question, ask a focused short-answer question requiring 1-2 sentences or a clear numeric/step explanation, and put the model reference answer + key rubric points in 'answer'.`
-    ].join("\n");
+    formatInstruction = "QUESTION FORMAT (100% WRITTEN): Every question MUST have type = 'open_ended', options = [].";
   } else {
-    formatInstruction = [
-      `QUESTION FORMAT (100% MULTIPLE CHOICE): Every single question MUST have type = 'mcq'.`,
-      `Provide 4 distinct choices in 'options' for every question, with exactly ONE matching 'answer' verbatim. Realistic distractors only.`
-    ].join("\n");
+    formatInstruction = "QUESTION FORMAT (100% MULTIPLE CHOICE): Every question MUST have type = 'mcq' with 4 distinct choices in 'options' and ONE matching 'answer' verbatim.";
   }
 
   const systemInstruction = [
     `You are The Quest Architect building an interactive ${gradeLevel} mission for ${studentName}.`,
-    `GRADE CALIBRATION: Strictly match vocabulary, sentence complexity, number ranges, and curriculum standards to ${gradeLevel}.`,
-    `PERSONALIZATION: Address "Agent ${studentName}" or "${studentName}" naturally in the story and problems. Never mention "Kavya" unless the student's name is Kavya.`,
-    "ACCURACY RULE: Double-check every arithmetic step and factual detail before writing the question and answer.",
+    `GRADE CALIBRATION: Strictly match vocabulary, sentence complexity, and standards to ${gradeLevel}.`,
+    `PERSONALIZATION: Address "Agent ${studentName}" or "${studentName}". Never mention "Kavya" unless the student's name is Kavya.`,
     `PACING across ${questionCount} questions: first ~30% Warm-up, middle ~40% Core Challenge, final ~30% Boss Level.`,
     rigorInstruction,
     storyArcInstruction,
@@ -747,7 +1078,9 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
   questData.studentName = studentName;
   questData.gradeLevel = gradeLevel;
   questData.subject = subject;
+  questData.subskillId = "";
   questData.questionMode = questionMode;
+  questData.rsmMode = rsmMode;
   questData.difficultyRating = difficultyNum;
   questData.speedMode = speedMode;
   questData.timeLimitSeconds = timeLimitSeconds;
@@ -758,11 +1091,15 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
 }
 
 /**
- * PARENT STEP 2: Saves Quest for QuestPlayer.html & returns student URL.
+ * Fast, low-cost G3-MATH-BAR-01 generator:
+ * - Math & answer computed in JS (0ms, $0)
+ * - Light-tier LLM writes narrative + hints (~1.5s)
+ * - Option 2: Deterministic JS QA check first; calls LLM repair ONLY if an item fails
  */
-function publishQuestFromWebApp(data) {
-  if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
-    throw new Error("Cannot publish an empty quest.");
+function generateSeededBar01Quest_(cfg) {
+  const seeds = [];
+  for (let i = 0; i < cfg.questionCount; i++) {
+    seeds.push(generateBar01Seed_(i, cfg.questionCount));
   }
   let studentName;
   if (data.guestKey) {
@@ -859,7 +1196,9 @@ function publishQuestFromWebApp(data) {
 }
 
 /**
- * STUDENT PLAYER ENDPOINT 1: Fetches sanitized quest (WITHOUT answers/explanations).
+ * =========================================================================
+ * 5. PARENT PUBLISH (WITH DRIVE ARCHIVE & LOCKSERVICE)
+ * =========================================================================
  */
 function getQuestForStudent(questId) {
   const cleanId = String(questId || "").trim();
@@ -901,10 +1240,19 @@ function getQuestForStudent(questId) {
   };
 }
 
-/**
- * Batched LLM Evaluator for 'open_ended' responses with 0 / 5 / 10 partial credit.
- * Uses the light tier (isComplex = false) for fast, low-cost grading.
- */
+function isNumericEquivalent_(studentRaw, expectedRaw) {
+  const s = String(studentRaw || "").trim().toLowerCase();
+  const e = String(expectedRaw || "").trim().toLowerCase();
+  if (s === e) return true;
+
+  const sMatch = s.match(/-?\d+(\.\d+)?/);
+  const eMatch = e.match(/-?\d+(\.\d+)?/);
+  if (sMatch && eMatch) {
+    return Math.abs(Number(sMatch[0]) - Number(eMatch[0])) < 1e-6;
+  }
+  return false;
+}
+
 function evaluateOpenEndedBatch_(quest, openItems) {
   if (!openItems || openItems.length === 0) return {};
 
@@ -1056,7 +1404,7 @@ function submitStudentQuest(questId, submissionPayload) {
           status = "wrong";
         }
         const icon = points === 10 ? "✅" : (points === 5 ? "🌗" : "❌");
-        summaryLines.push(`${icon} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Reference: "${expected}"\n   AI Feedback: ${feedbackText}`);
+        summaryLines.push(`${icon} Q${idx + 1} (${points}/10 pts, ${timeSec}s, hints:${hintsUsed}): ${q.question}\n   Submitted: "${studentAns}" | Reference: "${expected}"`);
       }
     } else if (q.type === "numeric") {
       const isMatch = isNumericEquivalent_(studentAns, expected);
@@ -1069,7 +1417,7 @@ function submitStudentQuest(questId, submissionPayload) {
       points = isMatch ? 10 : 0;
       status = isMatch ? "correct" : "wrong";
       if (isMatch) fullCorrectCount++;
-      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
+      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts, ${timeSec}s, hints:${hintsUsed}): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
     }
 
     totalScore += points;
@@ -1877,7 +2225,8 @@ function util_purgeEverythingExceptCore() {
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
     "PARENT_PIN",
-    "SPREADSHEET_ID"
+    "SPREADSHEET_ID",
+    "PREBUILT_NEXT_FILE_ID"
   ];
 
   let deleted = 0;
@@ -1889,3 +2238,24 @@ function util_purgeEverythingExceptCore() {
   });
   Logger.log("✅ Done. Deleted " + deleted + " stale properties.");
 }
+/**
+ * Fetches a quest JSON payload from Google Drive by questId (e.g., "A12" or "G1").
+ * Returns the full object whether status is "ACTIVE" or "COMPLETED" so QuestPlayer
+ * can render a read-only scorecard for completed links.
+ */
+function getQuestPayload(questId) {
+  if (!questId) return null;
+  const cleanId = String(questId).trim().toUpperCase();
+  const folder = getOrCreateQuestFolder_();
+  const files = folder.getFilesByName(cleanId + ".json");
+  if (!files.hasNext()) return null;
+
+  try {
+    const raw = files.next().getBlob().getDataAsString();
+    const payload = JSON.parse(raw);
+    return payload;
+  } catch (err) {
+    Logger.log("Error parsing quest JSON for " + cleanId + ": " + err);
+    return null;
+  }
+}     
