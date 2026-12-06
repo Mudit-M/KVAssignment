@@ -218,7 +218,7 @@
     <header>
       <h1>🧭 <?= mode === "owner" ? "Kavya Quest Architect" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
-        <span id="modeBadge" class="badge">v3.8 • Kavya Mode</span>
+        <span id="modeBadge" class="badge">v4.0 • Kavya Mode</span>
         <? if (mode === "owner") { ?>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
           🔐 PIN:
@@ -432,12 +432,12 @@
       const classBtn = document.getElementById("classroomBtn");
 
       if (guest) {
-        badge.textContent = `v3.8 • Guest (${name})`;
+        badge.textContent = `v4.0 • Guest (${name})`;
         badge.classList.add("badge-guest");
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
-        badge.textContent = "v3.8 • Kavya Mode";
+        badge.textContent = "v4.0 • Kavya Mode";
         badge.classList.remove("badge-guest");
         note.style.display = "none";
         if (classBtn) classBtn.disabled = false;
