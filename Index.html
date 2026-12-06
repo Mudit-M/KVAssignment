@@ -264,7 +264,7 @@
 
       <div class="grid-2">
         <div>
-          <label for="subject">1. Subject</label>
+          <label for="subject">Subject</label>
           <select id="subject" onchange="updateFocusOptions()">
             <option value="Math" selected>Math (Reasoning)</option>
             <option value="Reading Comprehension">Reading Comprehension</option>
@@ -274,12 +274,12 @@
         </div>
 
         <div>
-          <label for="focus">2. Skill / Sub-Variant Focus</label>
+          <label for="focus">Skill / Sub-Variant Focus</label>
           <select id="focus"></select>
         </div>
 
         <div>
-          <label for="difficulty">3. Difficulty Level (1–10)</label>
+          <label for="difficulty">Difficulty Level (1–10)</label>
           <select id="difficulty">
             <option value="3">3 — Easy (Confidence Builder)</option>
             <option value="5" selected>5 — Standard Grade Level (Default)</option>
@@ -289,7 +289,7 @@
         </div>
 
         <div>
-          <label for="questionCount">4. Question Count</label>
+          <label for="questionCount">Question Count</label>
           <select id="questionCount">
             <option value="5">5 Questions (Quick Sprint)</option>
             <option value="10" selected>10 Questions (Full Quest)</option>
@@ -300,7 +300,7 @@
 
       <div class="grid-2">
         <div>
-          <label for="questionMode">5. Question Format & Grading</label>
+          <label for="questionMode">Question Format & Grading</label>
           <select id="questionMode">
             <option value="mcq_only" selected>All Multiple Choice (Instant Grading)</option>
             <option value="hybrid">Mix: MCQ + Written (AI Evaluation)</option>
@@ -309,7 +309,7 @@
         </div>
 
         <div>
-          <label for="aiRouting">6. AI Engine Routing (Adaptive Light)</label>
+          <label for="aiRouting">AI Engine Routing (Adaptive Light)</label>
           <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
             <option value="gemini_only" selected>[Light] Use Free Gemini Only</option>
             <option value="gemini_openai">[Light] Gemini → Failover to ChatGPT</option>
@@ -322,7 +322,7 @@
       </div>
 
       <div style="margin-top: 14px;">
-        <label for="theme">7. Mission Theme (Leave blank to auto-invent a fresh theme)</label>
+        <label for="theme">Mission Theme (Leave blank to auto-invent a fresh theme)</label>
         <input type="text" id="theme" placeholder="e.g., Dolphin Ocean Rescue, Gymnastics Gold Medal Mystery, or leave blank..." />
 <div class="theme-presets">
           <button type="button" class="chip" onclick="setTheme('')">✨ Surprise Me (Auto-Invent)</button>
