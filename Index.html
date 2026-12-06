@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Kavya Quest Architect 🧭✨</title>
+  <title>Kids Quest Studio 🧭✨</title>
   <style>
     :root {
       --bg: #f6f8fc;
@@ -208,48 +208,69 @@
 </head>
 <body>
   <div class="container">
+  <? if (mode === "guest_invalid") { ?>
+    <div class="center-msg" style="background:#fff; border-radius:16px; padding:32px 20px; text-align:center; box-shadow:0 4px 14px rgba(15,23,42,0.06);">
+      <div style="font-size: 2.2rem; margin-bottom: 8px;">🔒</div>
+      <h2>Link not recognized</h2>
+      <p style="color: var(--muted);">This practice-builder link isn't valid anymore. Please ask for a fresh one.</p>
+    </div>
+  <? } else { ?>
     <header>
-      <h1>🧭 Kavya Quest Architect</h1>
+      <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
-        <span id="modeBadge" class="badge">v3.8 • Kavya Mode</span>
+        <span id="modeBadge" class="badge">v5.3 • Primary Mode</span>
+        <a href="<?= appUrl ?>?about=1" title="How Difficulty Level, RSM Rigor and Speed Mode work" style="font-size:0.78rem; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:4px 10px; background:#fff;">ℹ️ About</a>
+        <? if (mode === "owner") { ?>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
           🔐 PIN:
           <input type="password" id="parentPin" value="2026" autocomplete="off" oninput="localStorage.setItem('kqa_pin', this.value)" />
         </label>
+        <? } ?>
       </div>
     </header>
 
     <div id="statusBanner" class="status-banner"></div>
+    <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
+
+    <? if (mode === "owner") { ?>
+    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
+    <? } ?>
 
     <!-- STEP 1: CONFIGURATION CARD -->
     <div class="card">
       <div class="grid-2" style="margin-bottom: 14px;">
         <div>
-          <label for="studentName">0. Student / Agent Name (Guest Mode if not Kavya)</label>
+          <? if (mode === "owner") { ?>
+          <label for="studentName">Student / Agent Name (Guest Mode if not Kavya)</label>
           <input type="text" id="studentName" value="Kavya" oninput="handleStudentNameChange()" placeholder="Kavya" />
+          <? } else { ?>
+          <label for="studentName">Student / Agent Name</label>
+          <input type="text" id="studentName" value="<?= lockedName ?>" readonly style="background:#f1f5f9; cursor:not-allowed;" />
+          <? } ?>
         </div>
         <div>
           <label for="gradeLevel">Grade Level</label>
+          <? var gl = (mode === "owner") ? "3rd Grade" : lockedGrade; ?>
           <select id="gradeLevel">
-            <option value="1st Grade">1st Grade</option>
-            <option value="2nd Grade">2nd Grade</option>
-            <option value="3rd Grade" selected>3rd Grade (Kavya Default)</option>
-            <option value="4th Grade">4th Grade</option>
-            <option value="5th Grade">5th Grade</option>
-            <option value="6th Grade">6th Grade</option>
-            <option value="7th Grade">7th Grade</option>
-            <option value="8th Grade">8th Grade</option>
+            <option value="1st Grade" <?= gl === "1st Grade" ? "selected" : "" ?>>1st Grade</option>
+            <option value="2nd Grade" <?= gl === "2nd Grade" ? "selected" : "" ?>>2nd Grade</option>
+            <option value="3rd Grade" <?= gl === "3rd Grade" ? "selected" : "" ?>>3rd Grade<?= mode === "owner" ? " (Kavya Default)" : "" ?></option>
+            <option value="4th Grade" <?= gl === "4th Grade" ? "selected" : "" ?>>4th Grade</option>
+            <option value="5th Grade" <?= gl === "5th Grade" ? "selected" : "" ?>>5th Grade</option>
+            <option value="6th Grade" <?= gl === "6th Grade" ? "selected" : "" ?>>6th Grade</option>
+            <option value="7th Grade" <?= gl === "7th Grade" ? "selected" : "" ?>>7th Grade</option>
+            <option value="8th Grade" <?= gl === "8th Grade" ? "selected" : "" ?>>8th Grade</option>
           </select>
         </div>
       </div>
 
       <div id="guestNote" class="guest-note">
-        🛡️ <strong>Guest Mode Active:</strong> Quest will address this friend by name, use a <code>G#</code> code, skip Google Classroom, and exclude scores from Kavya's tracking sheet.
+        🛡️ <strong>Guest Mode Active:</strong> Uses this friend's name, skips Google Classroom, and stays off the main tracking sheet.
       </div>
 
       <div class="grid-2">
         <div>
-          <label for="subject">1. Subject</label>
+          <label for="subject">Subject</label>
           <select id="subject" onchange="updateFocusOptions()">
             <option value="Math" selected>Math (Reasoning)</option>
             <option value="Reading Comprehension">Reading Comprehension</option>
@@ -259,54 +280,61 @@
         </div>
 
         <div>
-          <label for="focus">2. Skill / Sub-Variant Focus</label>
+          <label for="focus">Skill / Sub-Variant Focus</label>
           <select id="focus"></select>
         </div>
+      </div>
 
-        <div>
-          <label for="difficulty">3. Difficulty Level (1–10)</label>
-          <select id="difficulty">
-            <option value="3">3 — Easy (Confidence Builder)</option>
-            <option value="5" selected>5 — Standard Grade Level (Default)</option>
-            <option value="7">7 — Advanced Challenge (Multi-Step)</option>
-            <option value="9">9 — Genius / Boss Mode (Complex Logic)</option>
-          </select>
+      <div style="margin-top: 14px;">
+        <label for="difficulty">Difficulty Level (1–10)</label>
+        <select id="difficulty">
+          <option value="3">3 — Easy (Confidence Builder)</option>
+          <option value="5" selected>5 — Standard Grade Level (Default)</option>
+          <option value="7">7 — Advanced Challenge (Multi-Step)</option>
+          <option value="9">9 — Genius / Boss Mode (Complex Logic)</option>
+        </select>
+      </div>
+
+      <div class="grid-2" style="margin-top: 14px; gap: 10px;">
+        <div class="toggle-row" id="rsmToggleRow" style="margin-top: 0;">
+          <div>
+            <strong style="font-size: 0.85rem;">🧠 RSM / AoPS Rigor</strong>
+            <div style="font-size: 0.74rem; color: var(--muted);">Bar-models, working backwards, non-routine puzzles (Math only)</div>
+          </div>
+          <input type="checkbox" id="rsmMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary); flex-shrink: 0;" onchange="if (this.checked) document.getElementById('speedMode').checked = false;" />
         </div>
 
+        <div class="toggle-row" id="speedToggleRow" style="margin-top: 0;">
+          <div>
+            <strong style="font-size: 0.85rem;">⚡ Speed Mode</strong>
+            <div style="font-size: 0.74rem; color: var(--muted);">Kumon/Kangaroo-style timed drills, no story. Exclusive with RSM.</div>
+          </div>
+          <input type="checkbox" id="speedMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary); flex-shrink: 0;" onchange="if (this.checked) document.getElementById('rsmMode').checked = false;" />
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 14px;">
         <div>
-          <label for="questionCount">4. Question Count</label>
+          <label for="questionCount">Question Count</label>
           <select id="questionCount">
             <option value="5">5 Questions (Quick Sprint)</option>
             <option value="10" selected>10 Questions (Full Quest)</option>
             <option value="20">20 Questions (Marathon Quest)</option>
           </select>
         </div>
-      </div>
 
-<div>
-          <label for="questionMode">5. Question Format & Grading</label>
+        <div>
+          <label for="questionMode">Question Format & Grading</label>
           <select id="questionMode">
             <option value="mcq_only" selected>All Multiple Choice (Instant Grading)</option>
             <option value="hybrid">Mix: MCQ + Written (AI Evaluation)</option>
             <option value="written_only">All Written Answers (AI Evaluation)</option>
           </select>
         </div>
-
-        <div>
-          <label for="aiRouting">6. AI Engine Routing (Adaptive Light)</label>
-          <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
-            <option value="gemini_only" selected>Use Free Gemini Only</option>
-            <option value="openai_only">OpenAI Only (Adaptive Light)</option>
-            <option value="claude_only">Claude Only (Adaptive Light)</option>
-            <option value="gemini_openai">Gemini → Failover to OpenAI</option>
-            <option value="gemini_claude">Gemini → Failover to Claude</option>
-            <option value="all">Full Cascade: Gemini → OpenAI → Claude</option>
-          </select>
-        </div>
       </div>
 
       <div style="margin-top: 14px;">
-        <label for="theme">7. Mission Theme (Leave blank to auto-invent a fresh theme)</label>
+        <label for="theme">Mission Theme (Leave blank to auto-invent a fresh theme)</label>
         <input type="text" id="theme" placeholder="e.g., Dolphin Ocean Rescue, Gymnastics Gold Medal Mystery, or leave blank..." />
 <div class="theme-presets">
           <button type="button" class="chip" onclick="setTheme('')">✨ Surprise Me (Auto-Invent)</button>
@@ -324,12 +352,16 @@
         </div>
       </div>
 
-      <div class="toggle-row" id="rsmToggleRow">
-        <div>
-          <strong style="font-size: 0.9rem;">RSM / AoPS Competition Rigor</strong>
-          <div style="font-size: 0.78rem; color: var(--muted);">Adds bar-model logic, working backwards & non-routine puzzles (Math only)</div>
-        </div>
-        <input type="checkbox" id="rsmMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary);" />
+      <div style="margin-top: 14px;">
+        <label for="aiRouting">AI Engine Routing</label>
+        <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
+          <option value="gemini_only" selected>Use Gemini Only [Free]</option>
+          <option value="gemini_openai">Gemini → Failover to ChatGPT [Usually Free]</option>
+          <option value="gemini_claude">Gemini → Failover to Claude [Usually Free]</option>
+          <option value="openai_only">ChatGPT (High Performance) [Medium]</option>
+          <option value="claude_only">Claude (High Performance) [Medium]</option>
+          <option value="all">Gemini → ChatGPT → Claude [Expensive]</option>
+        </select>
       </div>
 
       <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate()">
@@ -344,8 +376,24 @@
         <span class="badge" id="metaBadge"></span>
       </div>
 
+      <!-- Approve buttons live right here, directly below Generate, so you
+           never have to scroll past the full question list just to publish.
+           The result link (via showStatus) lands in the banner at the very
+           top of the page, right above this card — scroll down once to
+           approve, then up once to grab the link. -->
+      <div class="grid-2" style="margin-bottom: 16px;">
+        <button id="shareBtn" class="btn btn-secondary" onclick="handlePublish(true)">
+          🔗 Approve and Share
+        </button>
+        <? if (mode === "owner") { ?>
+        <button id="classroomBtn" class="btn btn-success" onclick="handlePublish(false)">
+          🚀 Approve and Assign to Google Classroom
+        </button>
+        <? } ?>
+      </div>
+
       <div style="margin-bottom: 12px;">
-        <label for="editTitle">Mission Title (A# for Kavya / G# for Guest added automatically)</label>
+        <label for="editTitle">Mission Title (A# for Primary Student / G# for Guest added automatically)</label>
         <input type="text" id="editTitle" />
       </div>
 
@@ -355,19 +403,52 @@
       </div>
 
       <div id="questionsList"></div>
+    </div>
 
-      <div class="grid-2" style="margin-top: 14px;">
-        <button id="shareBtn" class="btn btn-secondary" onclick="handlePublish(true)">
-          🔗 Approve and Share
-        </button>
-        <button id="classroomBtn" class="btn btn-success" onclick="handlePublish(false)">
-          🚀 Approve and Assign to Google Classroom
-        </button>
+    <? if (mode === "owner") { ?>
+    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">🔐 Admin</h2>
+    <!-- QUICK LINKS CARD (Admin Only) -->
+    <div class="card">
+      <h2 style="font-size: 1rem; margin: 0 0 10px;">🔗 Quick Links</h2>
+      <div id="quickLinksList" style="display:flex; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:0.82rem; color:var(--muted);">Loading…</span>
       </div>
     </div>
+
+    <!-- GUEST ACCESS CARD (Admin Only) -->
+    <div class="card" style="margin-top: 14px;">
+      <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
+      <div class="grid-2" style="align-items: end;">
+        <div>
+          <label for="newGuestName">Friend's Name</label>
+          <input type="text" id="newGuestName" placeholder="e.g., Naissa" />
+        </div>
+        <div>
+          <label for="newGuestGrade">Default Grade</label>
+          <select id="newGuestGrade">
+            <option value="1st Grade">1st Grade</option>
+            <option value="2nd Grade">2nd Grade</option>
+            <option value="3rd Grade" selected>3rd Grade</option>
+            <option value="4th Grade">4th Grade</option>
+            <option value="5th Grade">5th Grade</option>
+            <option value="6th Grade">6th Grade</option>
+            <option value="7th Grade">7th Grade</option>
+            <option value="8th Grade">8th Grade</option>
+          </select>
+        </div>
+      </div>
+      <button type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()">➕ Create Link</button>
+      <div id="guestLinkList" style="margin-top: 14px;"></div>
+    </div>
+    <? } ?>
+  <? } ?>
   </div>
 
   <script>
+    const MODE = "<?= mode ?>";
+    const GUEST_KEY = "<?= guestKey ?>";
+    const APP_URL = "<?= appUrl ?>";
+
     const FOCUS_MAP = {
       "Math": [
         "Multi-Step Word Problems & Bar Modeling",
@@ -410,12 +491,12 @@
       const classBtn = document.getElementById("classroomBtn");
 
       if (guest) {
-        badge.textContent = `v3.8 • Guest (${name})`;
+        badge.textContent = `v5.3 • Guest (${name})`;
         badge.classList.add("badge-guest");
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
-        badge.textContent = "v3.8 • Kavya Mode";
+        badge.textContent = "v5.3 • Primary Mode";
         badge.classList.remove("badge-guest");
         note.style.display = "none";
         if (classBtn) classBtn.disabled = false;
@@ -443,6 +524,18 @@
 
     function setTheme(val) { document.getElementById("theme").value = val; }
 
+    function getPinValue() {
+      const el = document.getElementById("parentPin");
+      return el ? ((el.value || "").trim() || "2026") : "";
+    }
+
+    function showUsageWarning(htmlContent) {
+      const el = document.getElementById("usageWarningBanner");
+      if (!el) return;
+      el.innerHTML = htmlContent;
+      el.style.display = "block";
+    }
+
     function showStatus(htmlContent, isError) {
       const el = document.getElementById("statusBanner");
       el.innerHTML = htmlContent;
@@ -464,6 +557,90 @@
       }
     }
 
+    function copyText(btn, text) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => {
+          const original = btn.textContent;
+          btn.textContent = "✅ Copied!";
+          setTimeout(() => { btn.textContent = original; }, 1500);
+        }).catch(() => {});
+      }
+    }
+
+    // NOT window.location.href — Apps Script serves the page from an internal
+    // redirect URL (script.googleusercontent.com) that's tied to the current
+    // viewer's own session. A link built from it can silently fail to work
+    // for anyone else it's shared with. APP_URL comes from the server
+    // (ScriptApp.getService().getUrl()) and is the one stable public address.
+    function baseAppUrl() { return APP_URL; }
+
+    function renderGuestLinkList(links) {
+      const el = document.getElementById("guestLinkList");
+      if (!links || !links.length) {
+        el.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">No guest links yet — add a friend\'s name above.</div>';
+        return;
+      }
+      el.innerHTML = links.map(l => {
+        const url = baseAppUrl() + "?build=" + encodeURIComponent(l.key);
+        return `
+          <div class="link-box" style="margin-top: 8px;">
+            <strong style="font-size:0.85rem; min-width: 70px;">${escapeHtml(l.studentName)}</strong>
+            <span style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">${escapeHtml(l.gradeLevel || "3rd Grade")}</span>
+            <input type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" />
+            <button type="button" class="copy-btn" onclick="copyText(this, '${url.replace(/'/g, "\\'")}')">Copy</button>
+            <button type="button" class="copy-btn" style="background:#fff; border-color:#fca5a5; color:#b91c1c;" onclick="removeGuestLink('${l.key.replace(/'/g, "\\'")}', '${escapeHtml(l.studentName).replace(/'/g, "\\'")}')">Revoke</button>
+          </div>`;
+      }).join("");
+    }
+
+    function loadGuestLinks() {
+      google.script.run
+        .withSuccessHandler(renderGuestLinkList)
+        .withFailureHandler(err => { document.getElementById("guestLinkList").innerHTML = '<div style="font-size:0.82rem; color:#b91c1c;">Could not load: ' + escapeHtml(err.message) + '</div>'; })
+        .listGuestLinksFromWebApp(getPinValue());
+    }
+
+    function createGuestLink() {
+      const nameInput = document.getElementById("newGuestName");
+      const name = (nameInput.value || "").trim();
+      if (!name) { nameInput.focus(); return; }
+      const grade = document.getElementById("newGuestGrade").value;
+
+      google.script.run
+        .withSuccessHandler(res => {
+          nameInput.value = "";
+          loadGuestLinks();
+        })
+        .withFailureHandler(err => showStatus("❌ " + escapeHtml(err.message), true))
+        .createGuestLinkFromWebApp(getPinValue(), name, grade);
+    }
+
+    function renderQuickLinks(links) {
+      const el = document.getElementById("quickLinksList");
+      if (!links || !links.length) {
+        el.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">No links available.</span>';
+        return;
+      }
+      el.innerHTML = links.map(l =>
+        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" style="font-size:0.82rem; color:var(--primary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:5px 12px; background:#fff;">${escapeHtml(l.label)}</a>`
+      ).join("");
+    }
+
+    function loadQuickLinks() {
+      google.script.run
+        .withSuccessHandler(renderQuickLinks)
+        .withFailureHandler(err => { document.getElementById("quickLinksList").innerHTML = '<span style="font-size:0.82rem; color:#b91c1c;">Could not load: ' + escapeHtml(err.message) + '</span>'; })
+        .getAdminQuickLinksFromWebApp(getPinValue());
+    }
+
+    function removeGuestLink(key, name) {
+      if (!confirm(`Revoke ${name}'s link? They won't be able to generate quests with it anymore.`)) return;
+      google.script.run
+        .withSuccessHandler(loadGuestLinks)
+        .withFailureHandler(err => showStatus("❌ " + escapeHtml(err.message), true))
+        .removeGuestLinkFromWebApp(getPinValue(), key);
+    }
+
     function handleGenerate() {
       clearStatus();
       const btn = document.getElementById("generateBtn");
@@ -473,9 +650,9 @@
       btn.textContent = "⏳ Generating Quest... (0s)";
       if (genTimerInterval) clearInterval(genTimerInterval);
 
-      const pinVal = (document.getElementById("parentPin").value || "").trim() || "2026";
       const params = {
-        parentPin: pinVal,
+        parentPin: getPinValue(),
+        guestKey: GUEST_KEY,
         studentName: (document.getElementById("studentName").value || "Kavya").trim() || "Kavya",
         gradeLevel: document.getElementById("gradeLevel").value,
         subject: document.getElementById("subject").value,
@@ -485,7 +662,8 @@
         questionMode: document.getElementById("questionMode").value,
         aiRouting: document.getElementById("aiRouting").value,
         theme: document.getElementById("theme").value,
-        rsmMode: document.getElementById("rsmMode").checked
+        rsmMode: document.getElementById("rsmMode").checked,
+        speedMode: document.getElementById("speedMode").checked
       };
 
       const watchdog = setTimeout(function() {
@@ -508,6 +686,9 @@
           btn.textContent = "⚡ Generate Quest Draft";
           currentDraft = draft;
           renderPreview(draft);
+          if (draft.guestUsage && draft.guestUsage.overCap) {
+            showUsageWarning(`⚠️ Soft weekly limit passed: ${draft.guestUsage.weekCount} quests generated this week (limit ${draft.guestUsage.capLimit}). Still generating — Kavya's dad is just keeping an eye on usage.`);
+          }
         })
         .withFailureHandler(function(err) {
           clearTimeout(watchdog);
@@ -567,7 +748,8 @@
       clearStatus();
 
       const guest = isGuestMode();
-      currentDraft.parentPin = (document.getElementById("parentPin").value || "").trim() || "2026";
+      currentDraft.parentPin = getPinValue();
+      currentDraft.guestKey = GUEST_KEY;
       currentDraft.studentName = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
       currentDraft.gradeLevel = document.getElementById("gradeLevel").value;
       currentDraft.aiRouting = document.getElementById("aiRouting").value;
@@ -576,13 +758,13 @@
       currentDraft.skipClassroom = Boolean(skipClassroom) || guest;
 
       const btnShare = document.getElementById("shareBtn");
-      const btnClass = document.getElementById("classroomBtn");
+      const btnClass = document.getElementById("classroomBtn"); // null in guest mode — not rendered
       btnShare.disabled = true;
-      btnClass.disabled = true;
+      if (btnClass) btnClass.disabled = true;
 
       if (currentDraft.skipClassroom) {
         btnShare.textContent = "⏳ Creating Quest Link...";
-      } else {
+      } else if (btnClass) {
         btnClass.textContent = "⏳ Assigning to Classroom...";
       }
 
@@ -590,13 +772,19 @@
         .withSuccessHandler(function(res) {
           btnShare.disabled = false;
           btnShare.textContent = "🔗 Approve and Share";
-          btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
+          if (btnClass) btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
           handleStudentNameChange();
           document.getElementById("previewCard").classList.add("hidden");
 
-          const modeText = res.skippedClassroom
-            ? `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from Kavya's metrics" : "Classroom skipped"}).`
-            : `✅ Assigned to Google Classroom for Kavya: <strong>"${escapeHtml(res.title)}"</strong>!`;
+          let modeText;
+          if (MODE === "guest") {
+            // Guest parent is looking at this screen themselves — plain, no admin/internal jargon.
+            modeText = `✅ Quest ready: <strong>"${escapeHtml(res.title)}"</strong>. Share the link below with ${escapeHtml(res.studentName)} to get started.`;
+          } else if (res.skippedClassroom) {
+            modeText = `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from the main tracking sheet" : "Classroom skipped"}).`;
+          } else {
+            modeText = `✅ Assigned to Google Classroom for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong>!`;
+          }
 
           showStatus(
             `${modeText}
@@ -615,7 +803,7 @@
         .withFailureHandler(function(err) {
           btnShare.disabled = false;
           btnShare.textContent = "🔗 Approve and Share";
-          btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
+          if (btnClass) btnClass.textContent = "🚀 Approve and Assign to Google Classroom";
           handleStudentNameChange();
           const msg = (err && err.message) ? err.message : JSON.stringify(err);
           showStatus("❌ Action failed: " + escapeHtml(msg), true);
@@ -631,11 +819,18 @@
         .replace(/"/g, "&quot;");
     }
 
-    const savedPin = localStorage.getItem("kqa_pin");
-    if (savedPin) document.getElementById("parentPin").value = savedPin;
+    if (MODE === "owner") {
+      const savedPin = localStorage.getItem("kqa_pin");
+      if (savedPin) document.getElementById("parentPin").value = savedPin;
+      loadGuestLinks();
+      loadQuickLinks();
+    }
     const savedRouting = localStorage.getItem("kqa_routing");
     if (savedRouting) document.getElementById("aiRouting").value = savedRouting;
-    updateFocusOptions();
+    if (MODE !== "guest_invalid") {
+      updateFocusOptions();
+      handleStudentNameChange();
+    }
   </script>
 </body>
 </html>

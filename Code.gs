@@ -1,12 +1,36 @@
 /**
  * =========================================================================
- * KAVYA QUEST STUDIO — v4.0-alpha (Verified Mastery Engine + BAR-01 Slice)
+ * KIDS QUEST STUDIO — v5.3 (Stable — Merged Edition)
  * =========================================================================
- * 1. CONFIG & CENTRAL MODEL REGISTRY
- * 2. DETERMINISTIC SEED GENERATORS & 1,000-RUN INVARIANT UNIT TEST
- * 3. OPTION 2: CODE-FIRST GATE + CONDITIONAL LLM REPAIR VERIFIER
- * 4. OPTION 4: OVERNIGHT PRE-BUILDER & INSTANT LOADER
- * 5. LOCKED SUBMISSION, HYBRID GRADING, MASTERY ENGINE & CLASSROOM SYNC
+ * - Single Source of Truth: Update model IDs strictly in MODEL_CONFIG below.
+ * - Parameter-Safe Payloads: Omits deprecated sampling/thinking parameters
+ *   (temperature, thinkingBudget, OpenAI max_tokens) to prevent HTTP 400s.
+ * - Direct synchronous execution with adaptive light-first routing.
+ * - v5.1: connected story-arc prompting; locked-identity guest builder
+ *   (Index.html shared between parent and guest views, admin controls
+ *   hidden by mode); guest feedback capture; non-blocking guest usage/
+ *   token logging; AI routing reorganized by cost tier.
+ * - v5.2: Speed Mode (Kumon/Kangaroo-style, orthogonal to RSM Rigor);
+ *   About page explaining difficulty + the three modes; admin access now
+ *   requires its own secret ?admin= token (a bare/stripped URL no longer
+ *   means "owner"); web-based Guest Access panel (create/list/revoke
+ *   guest links without touching the Apps Script editor); unified Usage
+ *   Log covering owner AND guest generations; per-question structured
+ *   diagrams (bar/number-line/icon/array) and a themed mission
+ *   illustration, both rendered client-side with no added API cost.
+ * - v5.3: reconciled with the parallel "main" branch's independently-built
+ *   mastery-tracking system — LockService around every publish/submit
+ *   (prevents code/ID race conditions); quests archived to Drive with a
+ *   lightweight Script-Property pointer (QUEST_PTR_, legacy ASSIGNMENT_
+ *   fallback preserved) instead of storing full quest JSON in Properties;
+ *   per-question hints + a numeric question type; a deterministic,
+ *   code-verified question generator for the seeded curriculum node
+ *   G3-MATH-BAR-01 (used by the nightly planner, not the manual UI);
+ *   real QuestionAttempts/MasteryState logging and a 3 AM nightly
+ *   pre-build trigger. webapp access changed to ANYONE_ANONYMOUS so guest
+ *   links actually work for parents without a Google account tied to this
+ *   project — the secret ?admin= token is now the only thing standing
+ *   between a visitor and the admin console, not account identity.
  * =========================================================================
  */
 
@@ -25,28 +49,12 @@ const MODEL_CONFIG = {
     backup: "gemini-3.1-flash-lite"
   },
   openai: {
-    light: "gpt-6-luna",
-    heavy: "gpt-6.1-terra"
+    light: "gpt-6-luna",            // Standard quests & open-ended grading
+    heavy: "gpt-6.2-astra"          // RSM/AoPS, Difficulty 7+, or 20-Q quests (upgraded from gpt-6.1-terra)
   },
   claude: {
-    light: "claude-haiku-5-5",
-    heavy: "claude-haiku-5-5"
-  }
-};
-
-const CURRICULUM_NODES = {
-  "G3-MATH-BAR-01": {
-    subskillId: "G3-MATH-BAR-01",
-    grade: "3rd Grade",
-    subject: "Math",
-    skill: "Bar Modeling",
-    subskill: "Multiplicative Comparison (Known Total)",
-    label: "G3-MATH-BAR-01 • Bar Modeling: Multiplicative Comparison (Seeded + Verified)",
-    prerequisites: ["G3-MATH-MUL-01"],
-    seeded: true,
-    masteryMinUnassistedPct: 80,
-    masteryMinItems: 8,
-    masteryMinSessions: 2
+    light: "claude-haiku-5-5",      // Standard quests & open-ended grading
+    heavy: "claude-opus-5-5"        // RSM/AoPS, Difficulty 7+, or 20-Q quests (upgraded from claude-haiku-5-5)
   }
 };
 
@@ -55,6 +63,236 @@ function assertOwner_(pin) {
   if (String(pin || "").trim() !== String(savedPin).trim()) {
     throw new Error("Invalid Parent PIN. Check the PIN box in the top-right header.");
   }
+}
+
+/**
+ * GUEST BUILDER AUTH (separate from the parent PIN — never exposed to guests).
+ * A guest key is a personal, hard-to-guess token bound to exactly one student
+ * name, minted ONLY from the Apps Script editor via addGuestKey(). Any web
+ * call carrying a guestKey has its studentName *derived from the key*, never
+ * trusted from the client — this is what stops a guest link from being used
+ * to spoof "Kavya" and reach Classroom posting or the master tracking sheet.
+ */
+const GUEST_WEEKLY_CAP = 3; // soft cap on guest-initiated generations per week, protects your free LLM quota
+
+function getGuestKeyMap_() {
+  const raw = PropertiesService.getScriptProperties().getProperty("GUEST_KEYS");
+  return raw ? JSON.parse(raw) : {};
+}
+
+/**
+ * Guest key map values used to be plain strings (just the name). Reading
+ * through this helper means older keys (e.g. Naissa's, created before grade
+ * support existed) keep working without a migration step.
+ */
+function resolveGuestEntry_(map, key) {
+  const entry = map[String(key || "").trim()];
+  if (!entry) return null;
+  if (typeof entry === "string") {
+    return { studentName: entry, gradeLevel: "3rd Grade" };
+  }
+  return { studentName: entry.studentName, gradeLevel: entry.gradeLevel || "3rd Grade" };
+}
+
+/**
+ * The bare web app URL (no params) used to mean "owner" — so stripping a
+ * guest's ?build= key off their link handed them your whole admin console.
+ * Now owner access needs its OWN secret token, generated once and stored in
+ * Script Properties, never guessable like a dropped query param would be.
+ */
+const ADMIN_KEY_PROP = "ADMIN_ACCESS_KEY";
+
+function getAdminKey_() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty(ADMIN_KEY_PROP);
+  if (!key) {
+    key = Utilities.getUuid().replace(/-/g, "").slice(0, 20);
+    props.setProperty(ADMIN_KEY_PROP, key);
+  }
+  return key;
+}
+
+/**
+ * ADMIN ONLY — run manually from the Apps Script editor once, then check
+ * View > Executions (or Logger) for the logged URL. That's your private
+ * admin link going forward — bookmark it instead of the bare /exec or /dev
+ * URL. Safe to run again any time; it won't change the token once it exists.
+ */
+function showAdminLink() {
+  const url = ScriptApp.getService().getUrl();
+  Logger.log(`🔐 Your private admin link:\n${url}?admin=${getAdminKey_()}`);
+}
+
+/**
+ * ADMIN ONLY — invalidates your current admin link (e.g. if you think it
+ * leaked) and generates a fresh one. Run this, then run showAdminLink()
+ * again to get the new URL.
+ */
+function rotateAdminKey() {
+  PropertiesService.getScriptProperties().deleteProperty(ADMIN_KEY_PROP);
+  Logger.log("🔄 Admin key rotated. Run showAdminLink() to get your new URL.");
+}
+
+/**
+ * ADMIN ONLY — run manually from the Apps Script editor, never from a web page.
+ * Example: addGuestKey("naissa2026", "Naissa")
+ * Then share: <web app URL>?build=naissa2026
+ */
+function addGuestKey(key, studentName, gradeLevel) {
+  if (!key || !studentName) throw new Error("addGuestKey(key, studentName) needs both arguments.");
+  if (String(studentName).trim().toLowerCase() === "kavya") {
+    throw new Error("Guest keys cannot be bound to 'Kavya'.");
+  }
+  const map = getGuestKeyMap_();
+  map[String(key).trim()] = {
+    studentName: String(studentName).trim(),
+    gradeLevel: (gradeLevel && String(gradeLevel).trim()) || "3rd Grade"
+  };
+  PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
+  Logger.log(`✅ Guest key "${key}" -> "${studentName}" registered.`);
+}
+
+/**
+ * ADMIN ONLY — one-time setup wrapper. The editor's Run button always calls
+ * the selected function with zero arguments, so addGuestKey(key, name) can't
+ * be run directly from the picker. Select THIS function and Run instead.
+ * Safe to delete after running once — it's not used anywhere else.
+ */
+function setupNaissaKey() {
+  addGuestKey("naissa2026", "Naissa");
+}
+
+function assertGuestKey_(guestKey) {
+  const entry = resolveGuestEntry_(getGuestKeyMap_(), guestKey);
+  if (!entry) {
+    throw new Error("This practice link isn't recognized. Ask Kavya's dad for a fresh one.");
+  }
+  return entry.studentName;
+}
+
+/**
+ * WEB-UI VERSION of addGuestKey — callable from the admin page's "Guest
+ * Access" box instead of the Apps Script editor. PIN-gated (owner only).
+ * Auto-generates a short, URL-safe key from the name + a random suffix so
+ * two friends with the same first name never collide.
+ */
+function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
+  assertOwner_(parentPin);
+  const name = String(studentName || "").trim();
+  if (!name) throw new Error("Enter a name for the friend first.");
+  if (name.toLowerCase() === "kavya") throw new Error("Guest keys cannot be bound to 'Kavya'.");
+
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "friend";
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const key = `${slug}${suffix}`;
+  const grade = (gradeLevel && String(gradeLevel).trim()) || "3rd Grade";
+
+  addGuestKey(key, name, grade);
+  return { key: key, studentName: name, gradeLevel: grade };
+}
+
+/**
+ * Returns every active guest key -> name pair so the admin page can show a
+ * "who already has a link" list without digging through Script Properties.
+ * PIN-gated (owner only) — guests never see other guests' links.
+ */
+function listGuestLinksFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const map = getGuestKeyMap_();
+  return Object.keys(map).map(key => {
+    const entry = resolveGuestEntry_(map, key);
+    return { key: key, studentName: entry.studentName, gradeLevel: entry.gradeLevel };
+  });
+}
+
+/**
+ * ADMIN QUICK LINKS — resolves the Drive quest-archive folder and the key
+ * tabs inside the tracking spreadsheet to real URLs at call time (so this
+ * never goes stale if the spreadsheet/folder is ever recreated). PIN-gated.
+ */
+function getAdminQuickLinksFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+  const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
+
+  const links = [
+    { label: "📁 Quest Archive (Drive)", url: `https://drive.google.com/drive/folders/${folderId}` }
+  ];
+
+  try {
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    links.push({ label: "📊 Full Spreadsheet", url: ss.getUrl() });
+
+    [
+      ["Assignments Tracker", "📝 Assignments Tracker"],
+      ["Usage Log", "📈 Usage Log"],
+      ["Guest Tracker", "👥 Guest Tracker"],
+      ["MasteryState", "🎯 Mastery State"]
+    ].forEach(function(pair) {
+      const sheet = ss.getSheetByName(pair[0]);
+      if (sheet) {
+        links.push({ label: pair[1], url: `${ss.getUrl()}#gid=${sheet.getSheetId()}` });
+      }
+    });
+  } catch (e) {
+    Logger.log("⚠️ Could not resolve spreadsheet quick links: " + e.message);
+  }
+
+  return links;
+}
+
+/**
+ * Revokes a guest key so its link stops working. PIN-gated (owner only).
+ */
+function removeGuestLinkFromWebApp(parentPin, key) {
+  assertOwner_(parentPin);
+  const map = getGuestKeyMap_();
+  delete map[String(key || "").trim()];
+  PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
+}
+
+/**
+ * Logs EVERY generation — yours and guests' — (date, who, model, token usage)
+ * to a "Usage Log" sheet. The soft weekly cap/counter only tracks GUEST
+ * generations (your own runs never count against it or inflate it). Never
+ * throws/blocks. Returns { weekCount, capLimit, overCap } for guest calls so
+ * the guest page can show a non-blocking warning once the soft cap is
+ * passed; returns null for owner calls (no cap applies to you).
+ */
+function logUsage_(guestKey, studentName, model, usage, isComplex) {
+  const props = PropertiesService.getScriptProperties();
+  const isGuest = Boolean(guestKey);
+  let weekCount = null;
+  if (isGuest) {
+    const weekKey = "GUEST_GEN_COUNT_" + Utilities.formatDate(new Date(), "America/New_York", "YYYY-ww");
+    weekCount = parseInt(props.getProperty(weekKey) || "0", 10) + 1;
+    props.setProperty(weekKey, String(weekCount));
+  }
+
+  try {
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    let sheet = ss.getSheetByName("Usage Log");
+    if (!sheet) {
+      sheet = ss.insertSheet("Usage Log");
+      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens", "Guest Week Count So Far"]);
+    }
+    // Leading apostrophe forces Sheets to store this as literal text instead
+    // of auto-detecting it as a date/time value and re-rendering it with the
+    // spreadsheet's own (non-zero-padded) date format — same idiom as typing
+    // '06:33 manually in the Sheets UI. The apostrophe itself is never shown.
+    const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
+    const u = usage || {};
+    sheet.appendRow([
+      date, isGuest ? "Guest" : "Owner", guestKey || "", studentName || "", model || "", Boolean(isComplex),
+      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0, weekCount === null ? "" : weekCount
+    ]);
+  } catch (e) {
+    Logger.log("⚠️ Could not log usage: " + e.message);
+  }
+
+  return isGuest ? { weekCount: weekCount, capLimit: GUEST_WEEKLY_CAP, overCap: weekCount > GUEST_WEEKLY_CAP } : null;
 }
 
 function setGeminiApiKey(apiKey) {
@@ -96,6 +334,7 @@ function setParentPin(newPin) {
  * DUAL-PAGE ROUTER
  * - ?page=about -> About.html (Architecture & how-it-works page)
  * - ?quest=A15  -> QuestPlayer.html (Student/Guest standalone page)
+ * - ?about=1    -> About.html (static, no-auth info page for any viewer)
  * - (no param)  -> Index.html (Parent Architect creator page)
  */
 function doGet(e) {
@@ -117,11 +356,50 @@ function doGet(e) {
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
 
-  // <-- IT GOES RIGHT HERE (replaces the old HtmlService.createHtmlOutputFromFile("Index") block):
+  if (e && e.parameter && e.parameter.about) {
+    const aboutTemplate = HtmlService.createTemplateFromFile("About");
+    aboutTemplate.appUrl = ScriptApp.getService().getUrl();
+    return aboutTemplate.evaluate()
+      .setTitle("About Kids Quest Studio 🧭")
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+      .addMetaTag("viewport", "width=device-width, initial-scale=1");
+  }
+
+  const buildKey = e && e.parameter && e.parameter.build ? String(e.parameter.build).trim() : "";
+  const adminKey = e && e.parameter && e.parameter.admin ? String(e.parameter.admin).trim() : "";
+  const isOwner = adminKey && adminKey === getAdminKey_();
+  const boundEntry = buildKey ? resolveGuestEntry_(getGuestKeyMap_(), buildKey) : null;
+  const boundName = boundEntry ? boundEntry.studentName : "";
+  const boundGrade = boundEntry ? boundEntry.gradeLevel : "3rd Grade";
+
+  // Bare URL (no admin token, no guest key — including a guest link with its
+  // ?build= stripped off) now lands on the locked screen, NOT the console.
+  let mode;
+  if (isOwner) {
+    mode = "owner";
+  } else if (buildKey) {
+    mode = boundName ? "guest" : "guest_invalid";
+  } else {
+    mode = "guest_invalid";
+  }
+
+  // Single shared template (Index.html) for both the parent and the guest
+  // builder — same generation options maintained in one place; mode just
+  // controls which admin-only controls (PIN, Classroom button) render.
   const template = HtmlService.createTemplateFromFile("Index");
+  template.mode = mode;
+  template.guestKey = buildKey;
+  template.lockedName = boundName;
+  template.lockedGrade = boundGrade;
+  // Apps Script's web app is actually served from an internal redirect URL
+  // (script.googleusercontent.com) — window.location.href inside the page
+  // reflects THAT, not the stable public link. Every internal link (About,
+  // guest links, quest links) must be built from this server-side URL
+  // instead, or they silently break for anyone who isn't the current session.
   template.appUrl = ScriptApp.getService().getUrl();
+
   return template.evaluate()
-    .setTitle("KAVYA QUEST STUDIO 🧭✨")
+    .setTitle(mode === "owner" ? "Kids Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
@@ -417,7 +695,12 @@ function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSche
   const body = res.getContentText();
   if (code !== 200) throw new Error(`Gemini (${code}) on ${model}: ${body}`);
   const parsed = JSON.parse(body);
-  return { data: JSON.parse(parsed.candidates[0].content.parts[0].text), model: model };
+  const um = parsed.usageMetadata || {};
+  return {
+    data: JSON.parse(parsed.candidates[0].content.parts[0].text),
+    model: model,
+    usage: { promptTokens: um.promptTokenCount || 0, completionTokens: um.candidatesTokenCount || 0, totalTokens: um.totalTokenCount || 0 }
+  };
 }
 
 function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSchema) {
@@ -440,7 +723,12 @@ function fetchOpenAi_(apiKey, model, systemInstruction, userPrompt, responseSche
   const body = res.getContentText();
   if (code !== 200) throw new Error(`OpenAI (${code}) on ${model}: ${body}`);
   const parsed = JSON.parse(body);
-  return { data: JSON.parse(parsed.choices[0].message.content), model: model };
+  const u = parsed.usage || {};
+  return {
+    data: JSON.parse(parsed.choices[0].message.content),
+    model: model,
+    usage: { promptTokens: u.prompt_tokens || 0, completionTokens: u.completion_tokens || 0, totalTokens: u.total_tokens || 0 }
+  };
 }
 
 function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSchema) {
@@ -468,7 +756,12 @@ function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSche
   const textBlock = blocks.find(function(b) { return b && b.type === "text" && typeof b.text === "string"; });
   if (!textBlock) throw new Error(`Claude returned no text block (stop_reason: ${parsed.stop_reason}).`);
   const rawText = textBlock.text.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
-  return { data: JSON.parse(rawText), model: model };
+  const u = parsed.usage || {};
+  return {
+    data: JSON.parse(rawText),
+    model: model,
+    usage: { promptTokens: u.input_tokens || 0, completionTokens: u.output_tokens || 0, totalTokens: (u.input_tokens || 0) + (u.output_tokens || 0) }
+  };
 }
 
 /**
@@ -594,9 +887,15 @@ function getPlannerRecommendation(pin) {
  */
 function generateQuestDraft(params) {
   params = params || {};
-  assertOwner_(params.parentPin);
 
-  const studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
+  let studentName;
+  if (params.guestKey) {
+    studentName = assertGuestKey_(params.guestKey);
+  } else {
+    assertOwner_(params.parentPin);
+    studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
+  }
+
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
   const focus = params.focus || CURRICULUM_NODES["G3-MATH-BAR-01"].label;
@@ -610,7 +909,36 @@ function generateQuestDraft(params) {
     ? params.theme.trim()
     : `Invent a fresh, colorful ${gradeLevel} adventure theme (dolphins, gymnastics, bakery, time-train, or chess kingdom)`;
   const difficultyNum = parseInt(params.difficulty || "5", 10);
-  const questionCount = parseInt(params.questionCount || "5", 10);
+  const questionCount = parseInt(params.questionCount || "10", 10);
+  const rsmMode = Boolean(params.rsmMode) && subject === "Math";
+  // Speed Mode (Kumon/Kangaroo-style drills) and RSM Rigor (deep multi-step reasoning)
+  // are contradictory instructions to give the model — mutually exclusive, RSM wins
+  // defensively if somehow both arrive true.
+  const speedMode = Boolean(params.speedMode) && !rsmMode;
+  const timeLimitSeconds = speedMode ? Math.max(60, questionCount * 20) : null;
+
+  // Deterministic, code-verified generator for the one seeded curriculum node
+  // (G3-MATH-BAR-01). Only the nightly planner currently supplies this exact
+  // focus string, so this never fires from the ordinary UI dropdowns — but
+  // when it does, math correctness is checked in code, not trusted to the LLM.
+  const isSeededBar01 = rsmMode && subject === "Math" && focus.indexOf("G3-MATH-BAR-01") !== -1;
+  if (isSeededBar01) {
+    const seededData = generateSeededBar01Quest_({
+      studentName: studentName,
+      gradeLevel: gradeLevel,
+      subject: subject,
+      focus: focus,
+      aiRouting: aiRouting,
+      theme: theme,
+      difficultyNum: difficultyNum,
+      questionCount: questionCount
+    });
+    seededData.guestKey = params.guestKey || null;
+    seededData.speedMode = false;
+    seededData.timeLimitSeconds = null;
+    seededData.guestUsage = logUsage_(params.guestKey || "", studentName, seededData.source, {}, true);
+    return seededData;
+  }
 
   if (rsmMode) {
     questionMode = "numeric_only";
@@ -640,6 +968,19 @@ function generateQuestDraft(params) {
     ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, and bar-model logic calibrated to ${gradeLevel}. Provide 3 progressive hints per question.`
     : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving. Provide 3 progressive hints per question.`;
 
+  const storyArcInstruction = speedMode
+    ? [
+        `SPEED DRILL MODE (Kumon/Kangaroo style): Do NOT write a story, characters, setting, or any narrative continuity whatsoever.`,
+        `'story' = exactly ONE short, energizing sentence introducing a timed practice round (e.g. "Ready, set, solve as many as you can!") — no characters, no plot, no setting, no mention of ${studentName} doing anything beyond solving.`,
+        `Each question's 'question' text must be a short, completely standalone, self-contained prompt — no connecting sentence, no reference to any other question. Favor quick mental-math, pattern-recognition, and fluency-building problems appropriate to ${gradeLevel}. Prioritize speed and repetition over multi-step depth.`
+      ].join("\n")
+    : [
+        `CONNECTED STORY ARC (CRITICAL): Do not write ${questionCount} disconnected word problems. Write ONE continuous mission with a single cast of characters and setting from start to finish.`,
+        `'story' = the opening scene that sets up the whole mission (who ${studentName} is helping, where they are, what the goal is).`,
+        `Each question's 'question' text is the NEXT scene/beat of that same mission — open it with 1 short connecting sentence referencing what just happened narratively (e.g. "With the hatch sealed, Agent ${studentName} moves toward the engine room...") before posing the math.`,
+        `STRICT BOUNDARY: Continue the STORY (setting, characters, situation) across questions, but NEVER reference, reuse, or imply a numeric result, count, or answer from a previous question. Each question's math must stand alone and be independently correct — only the narrative connects, never the numbers. Do not write phrases like "using the X you found earlier" or "with the remaining Y".`
+      ].join("\n");
+
   let formatInstruction;
   if (rsmMode) {
     formatInstruction = "QUESTION FORMAT (RSM ZERO-MCQ MODE): Every question MUST have type = 'numeric' (exact number/value, options = []).";
@@ -657,8 +998,17 @@ function generateQuestDraft(params) {
     `PERSONALIZATION: Address "Agent ${studentName}" or "${studentName}". Never mention "Kavya" unless the student's name is Kavya.`,
     `PACING across ${questionCount} questions: first ~30% Warm-up, middle ~40% Core Challenge, final ~30% Boss Level.`,
     rigorInstruction,
+    storyArcInstruction,
     formatInstruction,
-    "HINTS RULE: Provide an array 'hints' of 3 progressive hints per question (Hint 1 = gentle nudge, Hint 2 = structural strategy, Hint 3 = first calculation step)."
+    "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right.",
+    "HINTS RULE: Provide an array 'hints' of exactly 3 progressive hints per question (Hint 1 = gentle nudge, Hint 2 = structural strategy, Hint 3 = the first concrete calculation step) — never the final answer.",
+    `VISUAL DIAGRAMS: For each question, decide if a simple diagram would help a ${gradeLevel} student picture the problem — comparisons, parts of a whole, differences, counting, multiplication/area, or a sequence of values almost always benefit. Set 'diagram.kind' to exactly ONE of:`,
+    `  - "bar_model": comparing or combining quantities. Give 2-4 'bars' as {label, value}, using the SAME units as the problem (no invented numbers).`,
+    `  - "icon_group": counting a small concrete set. Give 'iconEmoji' (a single emoji matching the theme, e.g. 🐬 or 🍎) and 'iconCount' (the actual quantity, max 20).`,
+    `  - "array_grid": multiplication, area, or rows/columns. Give 'gridRows' and 'gridCols' matching the actual factors (max 12 each).`,
+    `  - "number_line": ordering, sequencing, or a range of values. Give 'lineMin', 'lineMax', and 'linePoints' (the key values to mark).`,
+    `  - "none": the problem is abstract, reading/science/social-science text, or a diagram would add clutter rather than clarity — this is a valid and common choice, do not force one.`,
+    `Every diagram's numbers must exactly match the numbers in that question's text — never invent placeholder figures. Set 'diagram.label' to a short caption (or omit for icon/array if obvious).`
   ].join("\n");
 
   const userPrompt = [
@@ -680,12 +1030,35 @@ function generateQuestDraft(params) {
           type: "OBJECT",
           properties: {
             stage: { type: "STRING", enum: ["Warm-up", "Core Challenge", "Boss Level"] },
-            type: { type: "STRING", enum: ["mcq", "numeric", "open_ended"] },
+            type: { type: "STRING", enum: ["mcq", "open_ended", "numeric"] },
             question: { type: "STRING" },
             options: { type: "ARRAY", items: { type: "STRING" } },
             answer: { type: "STRING" },
+            explanation: { type: "STRING" },
             hints: { type: "ARRAY", items: { type: "STRING" } },
-            explanation: { type: "STRING" }
+            diagram: {
+              type: "OBJECT",
+              properties: {
+                kind: { type: "STRING", enum: ["none", "bar_model", "icon_group", "array_grid", "number_line"] },
+                label: { type: "STRING" },
+                bars: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: { label: { type: "STRING" }, value: { type: "NUMBER" } },
+                    required: ["label", "value"]
+                  }
+                },
+                iconEmoji: { type: "STRING" },
+                iconCount: { type: "NUMBER" },
+                gridRows: { type: "NUMBER" },
+                gridCols: { type: "NUMBER" },
+                lineMin: { type: "NUMBER" },
+                lineMax: { type: "NUMBER" },
+                linePoints: { type: "ARRAY", items: { type: "NUMBER" } }
+              },
+              required: ["kind"]
+            }
           },
           required: ["stage", "type", "question", "options", "answer", "hints", "explanation"]
         }
@@ -698,7 +1071,9 @@ function generateQuestDraft(params) {
   const questData = result.data;
 
   questData.source = result.model;
-  questData.verifierStatus = "Standard LLM";
+  questData.verifierStatus = questData.verifierStatus || "Standard LLM";
+  questData.subskillId = questData.subskillId || "";
+  questData.rsmMode = rsmMode;
   questData.aiRouting = aiRouting;
   questData.studentName = studentName;
   questData.gradeLevel = gradeLevel;
@@ -707,6 +1082,10 @@ function generateQuestDraft(params) {
   questData.questionMode = questionMode;
   questData.rsmMode = rsmMode;
   questData.difficultyRating = difficultyNum;
+  questData.speedMode = speedMode;
+  questData.timeLimitSeconds = timeLimitSeconds;
+  questData.guestKey = params.guestKey || null;
+  questData.guestUsage = logUsage_(params.guestKey || "", studentName, result.model, result.usage, isComplex);
 
   return questData;
 }
@@ -722,188 +1101,13 @@ function generateSeededBar01Quest_(cfg) {
   for (let i = 0; i < cfg.questionCount; i++) {
     seeds.push(generateBar01Seed_(i, cfg.questionCount));
   }
-
-  const systemInstruction = [
-    `You are The Quest Architect writing a Grade 3 narrative wrapper for ${cfg.studentName}.`,
-    "CRITICAL MATH INTEGRITY RULES:",
-    "1. You are given exact pre-computed parameters (k, d, T, targetType) for each item. NEVER change any number.",
-    "2. Express multiplication strictly as '<k> times as many <items> as' (or 'twice as many'). NEVER write 'times more than' or 'times greater than'.",
-    "3. If d > 0, express it as '<d> more <items> than <k> times as many...'. If d == 0, omit any additive offset.",
-    "4. Always state the combined total T clearly (e.g., 'Together they have <T> <items>.').",
-    "5. Use countable whole discrete items (stickers, shells, star-gems, lap tokens, pastries).",
-    "6. Match targetType strictly: if targetType == 'B', ask for the larger entity's amount. If targetType == 'diff', ask 'How many more <items> does <Entity B> have than <Entity A>?'",
-    "7. Provide 3 concise progressive hints per item (Hint 1 = box-drawing nudge, Hint 2 = subtract d from T before dividing by k+1, Hint 3 = worked first step without stating the final answer)."
-  ].join("\n");
-
-  const seedSpecsText = seeds.map(function(s, idx) {
-    return JSON.stringify({
-      index: idx,
-      stage: s.stage,
-      k: s.params.k,
-      d: s.params.d,
-      T: s.params.T,
-      targetType: s.params.targetType,
-      referenceSolutionForHintsOnly: { u: s.params.u, B: s.params.B, answer: s.answer }
-    });
-  }).join("\n");
-
-  const userPrompt = [
-    `Theme: ${cfg.theme}`,
-    `Student: Agent ${cfg.studentName} (${cfg.gradeLevel})`,
-    `Write a mission title, a 2-3 sentence opening story, and ${seeds.length} word problems matching these exact parameter specs:`,
-    seedSpecsText
-  ].join("\n\n");
-
-  const responseSchema = {
-    type: "OBJECT",
-    properties: {
-      title: { type: "STRING" },
-      story: { type: "STRING" },
-      items: {
-        type: "ARRAY",
-        items: {
-          type: "OBJECT",
-          properties: {
-            index: { type: "INTEGER" },
-            entityA: { type: "STRING" },
-            entityB: { type: "STRING" },
-            question: { type: "STRING" },
-            hints: { type: "ARRAY", items: { type: "STRING" } },
-            explanation: { type: "STRING" }
-          },
-          required: ["index", "entityA", "entityB", "question", "hints", "explanation"]
-        }
-      }
-    },
-    required: ["title", "story", "items"]
-  };
-
-  // Single light-tier generation call
-  const genRes = callLlmJson_(cfg.aiRouting, systemInstruction, userPrompt, responseSchema, false);
-  const generatorModel = genRes.model;
-  const draftMeta = genRes.data;
-  const rawItems = draftMeta.items || [];
-
-  // Option 2: Check deterministically in code first
-  const failedEntries = [];
-  seeds.forEach(function(seed, idx) {
-    const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
-    const err = verifyBar01StoryDeterministic_(seed, item.question);
-    if (err) {
-      failedEntries.push({ index: idx, seed: seed, item: item, reason: err });
-    }
-  });
-
-  let verifierStatus = "Code-Computed + 0ms Code QA";
-  if (failedEntries.length > 0) {
-    // Only failed items hit the LLM repair pass
-    const repairedList = repairFailedBar01Items_(cfg.aiRouting, cfg.theme, cfg.studentName, failedEntries);
-    repairedList.forEach(function(rep) {
-      const targetSlot = rawItems.findIndex(function(x) { return x.index === rep.index; });
-      if (targetSlot !== -1) rawItems[targetSlot] = rep;
-      else rawItems[rep.index] = rep;
-    });
-
-    // Re-check deterministically after repair
-    const stillBroken = [];
-    seeds.forEach(function(seed, idx) {
-      const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
-      const err = verifyBar01StoryDeterministic_(seed, item.question);
-      if (err) stillBroken.push(`Q${idx + 1}: ${err}`);
-    });
-    if (stillBroken.length > 0) {
-      throw new Error("Story verification failed after repair: " + stillBroken.join("; "));
-    }
-    verifierStatus = `Code-Computed + Repaired (${failedEntries.length} item)`;
+  let studentName;
+  if (data.guestKey) {
+    studentName = assertGuestKey_(data.guestKey); // re-validated + re-locked at publish time too
+  } else {
+    assertOwner_(data.parentPin);
+    studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
   }
-
-  const finalQuestions = seeds.map(function(seed, idx) {
-    const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
-    const vis = JSON.parse(JSON.stringify(seed.visualSpec));
-    if (item.entityA) vis.bars[0].label = item.entityA;
-    if (item.entityB) vis.bars[1].label = item.entityB;
-
-    return {
-      stage: seed.stage,
-      subskillId: seed.subskillId,
-      archetype: seed.archetype,
-      type: "numeric",
-      question: item.question || "",
-      options: [],
-      answer: seed.answer,
-      seedParams: seed.params,
-      visualSpec: vis,
-      hints: Array.isArray(item.hints) && item.hints.length >= 3
-        ? item.hints.slice(0, 3)
-        : [
-            "Draw 1 equal box for the smaller amount, and " + seed.params.k + " equal boxes" + (seed.params.d > 0 ? (" plus " + seed.params.d) : "") + " for the larger amount.",
-            "Look at the bar model above! Subtract " + seed.params.d + " from the total " + seed.params.T + " so only equal-sized boxes remain.",
-            seed.params.T + " - " + seed.params.d + " = " + (seed.params.T - seed.params.d) + ". Split equally across " + (seed.params.k + 1) + " boxes to get 1 box = " + seed.params.u + "."
-          ],
-      explanation: item.explanation || `1 unit = ${seed.params.u}, Larger = ${seed.params.B}, Answer = ${seed.answer}.`
-    };
-  });
-
-  return {
-    title: draftMeta.title || "Bar-Model Reasoning Mission",
-    topic: "G3-MATH-BAR-01 • Multiplicative Comparison",
-    style: "puzzle",
-    difficulty: cfg.difficultyNum >= 7 ? "hard" : "medium",
-    story: draftMeta.story || `Welcome, Agent ${cfg.studentName}! Solve each bar-model puzzle to unlock the vault.`,
-    questions: finalQuestions,
-    source: generatorModel,
-    verifierStatus: verifierStatus,
-    aiRouting: cfg.aiRouting,
-    studentName: cfg.studentName,
-    gradeLevel: cfg.gradeLevel,
-    subject: cfg.subject,
-    subskillId: "G3-MATH-BAR-01",
-    questionMode: "numeric_only",
-    rsmMode: true,
-    difficultyRating: cfg.difficultyNum
-  };
-}
-
-/**
- * =========================================================================
- * 5. PARENT PUBLISH (WITH DRIVE ARCHIVE & LOCKSERVICE)
- * =========================================================================
- */
-function archiveQuestToDrive_(folderId, questObj) {
-  try {
-    const folder = DriveApp.getFolderById(folderId);
-    const fileName = `${questObj.questId}_${questObj.studentName.replace(/[^a-zA-Z0-9]/g, "")}.json`;
-    const file = folder.createFile(fileName, JSON.stringify(questObj, null, 2), MimeType.PLAIN_TEXT);
-    return file.getId();
-  } catch (e) {
-    Logger.log("⚠️ Drive archive warning: " + e.message);
-    return "";
-  }
-}
-
-function loadArchivedQuest_(questId) {
-  const props = PropertiesService.getScriptProperties();
-  const pointerRaw = props.getProperty("QUEST_PTR_" + questId);
-  if (pointerRaw) {
-    const ptr = JSON.parse(pointerRaw);
-    if (ptr.status === "completed") return null;
-    if (ptr.driveFileId) {
-      const content = DriveApp.getFileById(ptr.driveFileId).getBlob().getDataAsString();
-      return { quest: JSON.parse(content), pointer: ptr };
-    }
-  }
-  const legacyRaw = props.getProperty("ASSIGNMENT_" + questId);
-  if (legacyRaw) {
-    return { quest: JSON.parse(legacyRaw), pointer: { legacy: true } };
-  }
-  return null;
-}
-
-function publishQuestFromWebApp(data) {
-  if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
-    throw new Error("Cannot publish an empty quest.");
-  }
-  assertOwner_(data.parentPin);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -914,7 +1118,6 @@ function publishQuestFromWebApp(data) {
     const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
     const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
 
-    const studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
     const isGuest = studentName.toLowerCase() !== "kavya";
     const skipClassroom = Boolean(data.skipClassroom) || isGuest;
 
@@ -948,6 +1151,8 @@ function publishQuestFromWebApp(data) {
       rsmMode: Boolean(data.rsmMode),
       difficulty: data.difficulty || "medium",
       difficultyRating: data.difficultyRating || 5,
+      speedMode: Boolean(data.speedMode),
+      timeLimitSeconds: data.timeLimitSeconds || null,
       story: data.story || "",
       questions: data.questions,
       courseWorkId: courseWorkId,
@@ -987,9 +1192,14 @@ function publishQuestFromWebApp(data) {
     };
   } finally {
     lock.releaseLock();
-  }
+  };
 }
 
+/**
+ * =========================================================================
+ * 5. PARENT PUBLISH (WITH DRIVE ARCHIVE & LOCKSERVICE)
+ * =========================================================================
+ */
 function getQuestForStudent(questId) {
   const cleanId = String(questId || "").trim();
   const loaded = loadArchivedQuest_(cleanId);
@@ -1007,6 +1217,7 @@ function getQuestForStudent(questId) {
       question: q.question,
       options: q.type === "mcq" ? (q.options || []) : [],
       hints: Array.isArray(q.hints) ? q.hints : [],
+      diagram: q.diagram || null,
       visualSpec: q.visualSpec || null
     };
   });
@@ -1022,6 +1233,8 @@ function getQuestForStudent(questId) {
     rsmMode: Boolean(quest.rsmMode),
     topic: quest.topic,
     difficulty: quest.difficulty,
+    speedMode: Boolean(quest.speedMode),
+    timeLimitSeconds: quest.timeLimitSeconds || null,
     story: quest.story,
     questions: safeQuestions
   };
@@ -1092,6 +1305,10 @@ function evaluateOpenEndedBatch_(quest, openItems) {
   return map;
 }
 
+/**
+ * STUDENT PLAYER ENDPOINT 2: Grades MCQ deterministically + Open-Ended via batched LLM
+ * with 0 / 5 / 10 partial credit and graceful fallback.
+ */
 function submitStudentQuest(questId, submissionPayload) {
   const cleanId = String(questId || "").trim();
   const lock = LockService.getScriptLock();
@@ -1118,6 +1335,8 @@ function submitStudentQuest(questId, submissionPayload) {
     lock.releaseLock();
   }
 
+  // Back-compat: QuestPlayer.html currently sends a plain array of responses
+  // (no per-question hint/time tracking yet) — both shapes are accepted.
   const studentResponses = Array.isArray(submissionPayload)
     ? submissionPayload
     : (submissionPayload && submissionPayload.responses) || [];
@@ -1192,7 +1411,7 @@ function submitStudentQuest(questId, submissionPayload) {
       points = isMatch ? 10 : 0;
       status = isMatch ? "correct" : "wrong";
       if (isMatch) fullCorrectCount++;
-      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts, ${timeSec}s, hints:${hintsUsed}): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
+      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
     } else {
       const isMatch = studentAns.toLowerCase() === expected.toLowerCase();
       points = isMatch ? 10 : 0;
@@ -1243,6 +1462,7 @@ function submitStudentQuest(questId, submissionPayload) {
     success: true,
     studentName: quest.studentName,
     title: quest.title,
+    isGuest: Boolean(quest.isGuest),
     totalScore: totalScore,
     maxScore: maxScore,
     fullCorrectCount: fullCorrectCount,
@@ -1255,104 +1475,28 @@ function submitStudentQuest(questId, submissionPayload) {
   };
 }
 
-function logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate) {
+/**
+ * GUEST FEEDBACK: Lightweight 1-click "how fun was this?" capture, logged to its
+ * own sheet. Additive only — does not touch Guest Tracker or any existing row.
+ * Best-effort: never throws back to the student-facing client on failure.
+ */
+function submitGuestFeedback(questId, title, studentName, rating, comment) {
   try {
+    const props = PropertiesService.getScriptProperties();
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
     const ss = SpreadsheetApp.openById(spreadsheetId);
-    let qSheet = ss.getSheetByName("QuestionAttempts");
-    if (!qSheet) {
-      qSheet = ss.insertSheet("QuestionAttempts");
-      qSheet.appendRow([
-        "Timestamp", "QuestId", "Student", "SubskillId", "QuestionIdx",
-        "Type", "Points", "Status", "HintsUsed", "Assisted", "TimeSpentSec", "StudentAnswer", "ExpectedAnswer"
-      ]);
+    let sheet = ss.getSheetByName("Guest Feedback");
+    if (!sheet) {
+      sheet = ss.insertSheet("Guest Feedback");
+      sheet.appendRow(["Date", "Guest Name", "Quest ID", "Quest Title", "Fun Rating", "Comment"]);
     }
-
-    results.forEach(function(r) {
-      qSheet.appendRow([
-        completedDate,
-        quest.questId,
-        quest.studentName,
-        r.subskillId || "UNSPECIFIED",
-        r.index + 1,
-        r.type,
-        r.points,
-        r.status,
-        r.hintsUsed,
-        r.assisted ? "YES" : "NO",
-        r.timeSpentSec,
-        r.studentAnswer,
-        r.expectedAnswer
-      ]);
-    });
-
-    const allRows = qSheet.getDataRange().getValues();
-    const agg = {};
-    for (let i = 1; i < allRows.length; i++) {
-      const stu = String(allRows[i][2]);
-      const sub = String(allRows[i][3]);
-      if (!sub || sub === "UNSPECIFIED") continue;
-      const key = stu + "||" + sub;
-      if (!agg[key]) {
-        agg[key] = {
-          student: stu,
-          subskillId: sub,
-          totalItems: 0,
-          unassistedItems: 0,
-          unassistedCorrect: 0,
-          totalTimeUnassisted: 0,
-          sessions: {}
-        };
-      }
-      const rec = agg[key];
-      rec.totalItems++;
-      rec.sessions[String(allRows[i][1])] = true;
-      const isAssisted = String(allRows[i][9]) === "YES";
-      const pts = Number(allRows[i][6]) || 0;
-      const sec = Number(allRows[i][10]) || 0;
-
-      if (!isAssisted) {
-        rec.unassistedItems++;
-        if (pts === 10) rec.unassistedCorrect++;
-        rec.totalTimeUnassisted += sec;
-      }
-    }
-
-    let mSheet = ss.getSheetByName("MasteryState");
-    if (!mSheet) {
-      mSheet = ss.insertSheet("MasteryState");
-    } else {
-      mSheet.clearContents();
-    }
-    mSheet.appendRow([
-      "Student", "SubskillId", "UnassistedItems", "UnassistedCorrect",
-      "UnassistedPct", "SessionsCount", "Status", "AvgUnassistedSec", "LastUpdated"
-    ]);
-
-    Object.keys(agg).forEach(function(key) {
-      const rec = agg[key];
-      const node = CURRICULUM_NODES[rec.subskillId] || { masteryMinUnassistedPct: 80, masteryMinItems: 8, masteryMinSessions: 2 };
-      const pct = rec.unassistedItems > 0 ? Math.round((rec.unassistedCorrect / rec.unassistedItems) * 100) : 0;
-      const sessCount = Object.keys(rec.sessions).length;
-      const avgSec = rec.unassistedItems > 0 ? Math.round(rec.totalTimeUnassisted / rec.unassistedItems) : 0;
-      const isMastered = (
-        rec.unassistedItems >= node.masteryMinItems &&
-        sessCount >= node.masteryMinSessions &&
-        pct >= node.masteryMinUnassistedPct
-      );
-      mSheet.appendRow([
-        rec.student,
-        rec.subskillId,
-        rec.unassistedItems,
-        rec.unassistedCorrect,
-        pct,
-        sessCount,
-        isMastered ? "MASTERED" : "IN_PROGRESS",
-        avgSec,
-        completedDate
-      ]);
-    });
+    const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
+    const safeComment = String(comment || "").trim().slice(0, 500);
+    sheet.appendRow([date, studentName || "", questId || "", title || "", rating || "", safeComment]);
+    return { success: true };
   } catch (e) {
-    Logger.log("⚠️ Could not log QuestionAttempts/MasteryState: " + e.message);
+    Logger.log("⚠️ Could not log guest feedback: " + e.message);
+    return { success: false };
   }
 }
 
@@ -1501,6 +1645,565 @@ function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct,
   } catch (e) {
     Logger.log("❌ Error updating Master Spreadsheet: " + e.message);
   }
+}
+
+/**
+ * ===== MASTERY TRACKING / CURRICULUM / NIGHTLY PRE-BUILD (merged from main) =====
+ */
+const CURRICULUM_NODES = {
+  "G3-MATH-BAR-01": {
+    subskillId: "G3-MATH-BAR-01",
+    grade: "3rd Grade",
+    subject: "Math",
+    skill: "Bar Modeling",
+    subskill: "Multiplicative Comparison (Known Total)",
+    label: "G3-MATH-BAR-01 • Bar Modeling: Multiplicative Comparison (Seeded + Verified)",
+    prerequisites: ["G3-MATH-MUL-01"],
+    seeded: true,
+    masteryMinUnassistedPct: 80,
+    masteryMinItems: 8,
+    masteryMinSessions: 2
+  }
+};
+
+function randChoice_(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function randInt_(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function containsBannedPhrasing_(text) {
+  const bannedPatterns = [
+    /\btimes\s+more\s+than\b/i,
+    /\btimes\s+greater\s+than\b/i,
+    /\btimes\s+fewer\s+than\b/i,
+    /\btimes\s+less\s+than\b/i,
+    /\bgave\s+away\s+a\s+third\b/i
+  ];
+  for (let i = 0; i < bannedPatterns.length; i++) {
+    if (bannedPatterns[i].test(text)) {
+      return bannedPatterns[i].toString();
+    }
+  }
+  return null;
+}
+
+function isNumericEquivalent_(studentRaw, expectedRaw) {
+  const s = String(studentRaw || "").trim().toLowerCase();
+  const e = String(expectedRaw || "").trim().toLowerCase();
+  if (s === e) return true;
+
+  const sMatch = s.match(/-?\d+(\.\d+)?/);
+  const eMatch = e.match(/-?\d+(\.\d+)?/);
+  if (sMatch && eMatch) {
+    return Math.abs(Number(sMatch[0]) - Number(eMatch[0])) < 1e-6;
+  }
+  return false;
+}
+
+function generateBar01Seed_(stageIndex, totalCount) {
+  const ratio = totalCount > 1 ? stageIndex / (totalCount - 1) : 0.5;
+  let stage = "Core Challenge";
+  if (ratio < 0.3) stage = "Warm-up";
+  else if (ratio >= 0.7) stage = "Boss Level";
+
+  let u, k, d;
+  if (stage === "Warm-up") {
+    u = randInt_(6, 10);
+    k = randChoice_([2, 3]);
+    d = 0;
+  } else if (stage === "Core Challenge") {
+    u = randInt_(7, 13);
+    k = randChoice_([2, 3]);
+    d = randChoice_([4, 5, 6, 8]);
+  } else {
+    u = randInt_(9, 15);
+    k = randChoice_([3, 4]);
+    d = randChoice_([6, 8, 9, 10, 12]);
+  }
+
+  const A = u;
+  const B = k * u + d;
+  const T = A + B;
+  const targetType = (stage === "Warm-up") ? "B" : randChoice_(["B", "diff"]);
+  const answer = (targetType === "B") ? B : (B - A);
+
+  const visualSpec = {
+    type: "bar_model",
+    bars: [
+      { label: "Smaller (A)", units: 1, unitValue: "?", offset: 0, offsetLabel: "" },
+      { label: "Larger (B)", units: k, unitValue: "?", offset: d, offsetLabel: d > 0 ? ("+" + d) : "" }
+    ],
+    totalBracket: { value: String(T) },
+    targetLabel: targetType === "B" ? "Find Larger (B)" : "Find Difference (B − A)"
+  };
+
+  return {
+    subskillId: "G3-MATH-BAR-01",
+    archetype: "multiplicative_comparison_known_total",
+    stage: stage,
+    params: { u: u, k: k, d: d, T: T, A: A, B: B, targetType: targetType },
+    answer: String(answer),
+    visualSpec: visualSpec
+  };
+}
+
+function verifyBar01StoryDeterministic_(seed, questionText) {
+  const q = String(questionText || "");
+  if (!q || q.indexOf("?") === -1) return "Missing question mark";
+
+  const banned = containsBannedPhrasing_(q);
+  if (banned) return "Banned phrasing (" + banned + ")";
+
+  const totalRegex = new RegExp("\\b" + seed.params.T + "\\b");
+  if (!totalRegex.test(q)) return "Missing total T=" + seed.params.T;
+
+  if (seed.params.d > 0) {
+    const offsetRegex = new RegExp("\\b" + seed.params.d + "\\b");
+    if (!offsetRegex.test(q)) return "Missing offset d=" + seed.params.d;
+  }
+
+  const kWords = {
+    2: ["2", "twice", "two times", "double"],
+    3: ["3", "three times", "triple"],
+    4: ["4", "four times"]
+  };
+  const allowedK = kWords[seed.params.k] || [String(seed.params.k)];
+  const hasK = allowedK.some(function(w) {
+    return new RegExp("\\b" + w + "\\b", "i").test(q);
+  });
+  if (!hasK) return "Missing multiplier k=" + seed.params.k;
+
+  return null;
+}
+
+function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries) {
+  const systemInstruction = [
+    `You are rewriting defective Grade 3 math word problems for ${studentName}.`,
+    "Fix ONLY the listed failed items so each problem strictly satisfies its exact (k, d, T, targetType) parameters:",
+    "- Use '<k> times as many <items> as' (NEVER 'times more than').",
+    "- Include exact integer T and (if d > 0) exact integer d.",
+    "- If targetType == 'B', ask for the larger entity's total. If targetType == 'diff', ask how many more the larger entity has than the smaller entity."
+  ].join("\n");
+
+  const promptText = `Theme: ${theme}\nRewrite these failed items:\n` + failedEntries.map(function(entry) {
+    return JSON.stringify({
+      index: entry.index,
+      reasonItFailed: entry.reason,
+      requiredParams: entry.seed.params,
+      previousDraft: entry.item.question
+    });
+  }).join("\n");
+
+  const schema = {
+    type: "OBJECT",
+    properties: {
+      repaired: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            index: { type: "INTEGER" },
+            entityA: { type: "STRING" },
+            entityB: { type: "STRING" },
+            question: { type: "STRING" },
+            hints: { type: "ARRAY", items: { type: "STRING" } },
+            explanation: { type: "STRING" }
+          },
+          required: ["index", "entityA", "entityB", "question", "hints", "explanation"]
+        }
+      }
+    },
+    required: ["repaired"]
+  };
+
+  const res = callLlmJson_(routingMode, systemInstruction, promptText, schema, false);
+  return res.data.repaired || [];
+}
+
+function generateSeededBar01Quest_(cfg) {
+  const seeds = [];
+  for (let i = 0; i < cfg.questionCount; i++) {
+    seeds.push(generateBar01Seed_(i, cfg.questionCount));
+  }
+
+  const systemInstruction = [
+    `You are The Quest Architect writing a Grade 3 narrative wrapper for ${cfg.studentName}.`,
+    "CRITICAL MATH INTEGRITY RULES:",
+    "1. You are given exact pre-computed parameters (k, d, T, targetType) for each item. NEVER change any number.",
+    "2. Express multiplication strictly as '<k> times as many <items> as' (or 'twice as many'). NEVER write 'times more than' or 'times greater than'.",
+    "3. If d > 0, express it as '<d> more <items> than <k> times as many...'. If d == 0, omit any additive offset.",
+    "4. Always state the combined total T clearly (e.g., 'Together they have <T> <items>.').",
+    "5. Use countable whole discrete items (stickers, shells, star-gems, lap tokens, pastries).",
+    "6. Match targetType strictly: if targetType == 'B', ask for the larger entity's amount. If targetType == 'diff', ask 'How many more <items> does <Entity B> have than <Entity A>?'",
+    "7. Provide 3 concise progressive hints per item (Hint 1 = box-drawing nudge, Hint 2 = subtract d from T before dividing by k+1, Hint 3 = worked first step without stating the final answer)."
+  ].join("\n");
+
+  const seedSpecsText = seeds.map(function(s, idx) {
+    return JSON.stringify({
+      index: idx,
+      stage: s.stage,
+      k: s.params.k,
+      d: s.params.d,
+      T: s.params.T,
+      targetType: s.params.targetType,
+      referenceSolutionForHintsOnly: { u: s.params.u, B: s.params.B, answer: s.answer }
+    });
+  }).join("\n");
+
+  const userPrompt = [
+    `Theme: ${cfg.theme}`,
+    `Student: Agent ${cfg.studentName} (${cfg.gradeLevel})`,
+    `Write a mission title, a 2-3 sentence opening story, and ${seeds.length} word problems matching these exact parameter specs:`,
+    seedSpecsText
+  ].join("\n\n");
+
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      title: { type: "STRING" },
+      story: { type: "STRING" },
+      items: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            index: { type: "INTEGER" },
+            entityA: { type: "STRING" },
+            entityB: { type: "STRING" },
+            question: { type: "STRING" },
+            hints: { type: "ARRAY", items: { type: "STRING" } },
+            explanation: { type: "STRING" }
+          },
+          required: ["index", "entityA", "entityB", "question", "hints", "explanation"]
+        }
+      }
+    },
+    required: ["title", "story", "items"]
+  };
+
+  const genRes = callLlmJson_(cfg.aiRouting, systemInstruction, userPrompt, responseSchema, false);
+  const generatorModel = genRes.model;
+  const draftMeta = genRes.data;
+  const rawItems = draftMeta.items || [];
+
+  const failedEntries = [];
+  seeds.forEach(function(seed, idx) {
+    const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
+    const err = verifyBar01StoryDeterministic_(seed, item.question);
+    if (err) {
+      failedEntries.push({ index: idx, seed: seed, item: item, reason: err });
+    }
+  });
+
+  let verifierStatus = "Code-Computed + 0ms Code QA";
+  if (failedEntries.length > 0) {
+    const repairedList = repairFailedBar01Items_(cfg.aiRouting, cfg.theme, cfg.studentName, failedEntries);
+    repairedList.forEach(function(rep) {
+      const targetSlot = rawItems.findIndex(function(x) { return x.index === rep.index; });
+      if (targetSlot !== -1) rawItems[targetSlot] = rep;
+      else rawItems[rep.index] = rep;
+    });
+
+    const stillBroken = [];
+    seeds.forEach(function(seed, idx) {
+      const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
+      const err = verifyBar01StoryDeterministic_(seed, item.question);
+      if (err) stillBroken.push(`Q${idx + 1}: ${err}`);
+    });
+    if (stillBroken.length > 0) {
+      throw new Error("Story verification failed after repair: " + stillBroken.join("; "));
+    }
+    verifierStatus = `Code-Computed + Repaired (${failedEntries.length} item)`;
+  }
+
+  const finalQuestions = seeds.map(function(seed, idx) {
+    const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
+    const vis = JSON.parse(JSON.stringify(seed.visualSpec));
+    if (item.entityA) vis.bars[0].label = item.entityA;
+    if (item.entityB) vis.bars[1].label = item.entityB;
+
+    return {
+      stage: seed.stage,
+      subskillId: seed.subskillId,
+      archetype: seed.archetype,
+      type: "numeric",
+      question: item.question || "",
+      options: [],
+      answer: seed.answer,
+      seedParams: seed.params,
+      visualSpec: vis,
+      hints: Array.isArray(item.hints) && item.hints.length >= 3
+        ? item.hints.slice(0, 3)
+        : [
+            "Draw 1 equal box for the smaller amount, and " + seed.params.k + " equal boxes" + (seed.params.d > 0 ? (" plus " + seed.params.d) : "") + " for the larger amount.",
+            "Look at the bar model above! Subtract " + seed.params.d + " from the total " + seed.params.T + " so only equal-sized boxes remain.",
+            seed.params.T + " - " + seed.params.d + " = " + (seed.params.T - seed.params.d) + ". Split equally across " + (seed.params.k + 1) + " boxes to get 1 box = " + seed.params.u + "."
+          ],
+      explanation: item.explanation || `1 unit = ${seed.params.u}, Larger = ${seed.params.B}, Answer = ${seed.answer}.`
+    };
+  });
+
+  return {
+    title: draftMeta.title || "Bar-Model Reasoning Mission",
+    topic: "G3-MATH-BAR-01 • Multiplicative Comparison",
+    style: "puzzle",
+    difficulty: cfg.difficultyNum >= 7 ? "hard" : "medium",
+    story: draftMeta.story || `Welcome, Agent ${cfg.studentName}! Solve each bar-model puzzle to unlock the vault.`,
+    questions: finalQuestions,
+    source: generatorModel,
+    verifierStatus: verifierStatus,
+    aiRouting: cfg.aiRouting,
+    studentName: cfg.studentName,
+    gradeLevel: cfg.gradeLevel,
+    subject: cfg.subject,
+    subskillId: "G3-MATH-BAR-01",
+    questionMode: "numeric_only",
+    rsmMode: true,
+    difficultyRating: cfg.difficultyNum
+  };
+}
+
+function archiveQuestToDrive_(folderId, questObj) {
+  try {
+    const folder = DriveApp.getFolderById(folderId);
+    const safeName = String(questObj.studentName || "student").replace(/[^a-zA-Z0-9]/g, "");
+    const fileName = `${questObj.questId}_${safeName}.json`;
+    const file = folder.createFile(fileName, JSON.stringify(questObj), MimeType.PLAIN_TEXT);
+    return file.getId();
+  } catch (e) {
+    Logger.log("⚠️ Could not archive quest to Drive: " + e.message);
+    return "";
+  }
+}
+
+function loadArchivedQuest_(questId) {
+  const props = PropertiesService.getScriptProperties();
+  const ptrRaw = props.getProperty("QUEST_PTR_" + questId);
+  if (ptrRaw) {
+    const pointer = JSON.parse(ptrRaw);
+    if (pointer.status === "completed") return null;
+    try {
+      const file = DriveApp.getFileById(pointer.driveFileId);
+      const quest = JSON.parse(file.getBlob().getDataAsString());
+      return { quest: quest, pointer: pointer };
+    } catch (e) {
+      Logger.log("⚠️ Could not load archived quest from Drive: " + e.message);
+      return null;
+    }
+  }
+  const legacyRaw = props.getProperty("ASSIGNMENT_" + questId);
+  if (!legacyRaw) return null;
+  return { quest: JSON.parse(legacyRaw), pointer: { legacy: true } };
+}
+
+function logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate) {
+  try {
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    let qSheet = ss.getSheetByName("QuestionAttempts");
+    if (!qSheet) {
+      qSheet = ss.insertSheet("QuestionAttempts");
+      qSheet.appendRow([
+        "Timestamp", "QuestId", "Student", "SubskillId", "QuestionIdx",
+        "Type", "Points", "Status", "HintsUsed", "Assisted", "TimeSpentSec", "StudentAnswer", "ExpectedAnswer"
+      ]);
+    }
+
+    results.forEach(function(r) {
+      qSheet.appendRow([
+        completedDate,
+        quest.questId,
+        quest.studentName,
+        r.subskillId || "UNSPECIFIED",
+        r.index + 1,
+        r.type,
+        r.points,
+        r.status,
+        r.hintsUsed,
+        r.assisted ? "YES" : "NO",
+        r.timeSpentSec,
+        r.studentAnswer,
+        r.expectedAnswer
+      ]);
+    });
+
+    const allRows = qSheet.getDataRange().getValues();
+    const agg = {};
+    for (let i = 1; i < allRows.length; i++) {
+      const stu = String(allRows[i][2]);
+      const sub = String(allRows[i][3]);
+      if (!sub || sub === "UNSPECIFIED") continue;
+      const key = stu + "||" + sub;
+      if (!agg[key]) {
+        agg[key] = {
+          student: stu,
+          subskillId: sub,
+          totalItems: 0,
+          unassistedItems: 0,
+          unassistedCorrect: 0,
+          totalTimeUnassisted: 0,
+          sessions: {}
+        };
+      }
+      const rec = agg[key];
+      rec.totalItems++;
+      rec.sessions[String(allRows[i][1])] = true;
+      const isAssisted = String(allRows[i][9]) === "YES";
+      const pts = Number(allRows[i][6]) || 0;
+      const sec = Number(allRows[i][10]) || 0;
+
+      if (!isAssisted) {
+        rec.unassistedItems++;
+        if (pts === 10) rec.unassistedCorrect++;
+        rec.totalTimeUnassisted += sec;
+      }
+    }
+
+    let mSheet = ss.getSheetByName("MasteryState");
+    if (!mSheet) {
+      mSheet = ss.insertSheet("MasteryState");
+    } else {
+      mSheet.clearContents();
+    }
+    mSheet.appendRow([
+      "Student", "SubskillId", "UnassistedItems", "UnassistedCorrect",
+      "UnassistedPct", "SessionsCount", "Status", "AvgUnassistedSec", "LastUpdated"
+    ]);
+
+    Object.keys(agg).forEach(function(key) {
+      const rec = agg[key];
+      const node = CURRICULUM_NODES[rec.subskillId] || { masteryMinUnassistedPct: 80, masteryMinItems: 8, masteryMinSessions: 2 };
+      const pct = rec.unassistedItems > 0 ? Math.round((rec.unassistedCorrect / rec.unassistedItems) * 100) : 0;
+      const sessCount = Object.keys(rec.sessions).length;
+      const avgSec = rec.unassistedItems > 0 ? Math.round(rec.totalTimeUnassisted / rec.unassistedItems) : 0;
+      const isMastered = (
+        rec.unassistedItems >= node.masteryMinItems &&
+        sessCount >= node.masteryMinSessions &&
+        pct >= node.masteryMinUnassistedPct
+      );
+      mSheet.appendRow([
+        rec.student,
+        rec.subskillId,
+        rec.unassistedItems,
+        rec.unassistedCorrect,
+        pct,
+        sessCount,
+        isMastered ? "MASTERED" : "IN_PROGRESS",
+        avgSec,
+        completedDate
+      ]);
+    });
+  } catch (e) {
+    Logger.log("⚠️ Could not log QuestionAttempts/MasteryState: " + e.message);
+  }
+}
+
+function getPlannerRecommendation(pin) {
+  assertOwner_(pin);
+  const node = CURRICULUM_NODES["G3-MATH-BAR-01"];
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+  const stats = {
+    unassistedItems: 0,
+    unassistedCorrect: 0,
+    unassistedPct: 0,
+    sessionsCount: 0,
+    status: "IN_PROGRESS",
+    rationale: "No attempts logged yet."
+  };
+  try {
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    const mSheet = ss.getSheetByName("MasteryState");
+    if (mSheet) {
+      const rows = mSheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]) === "Kavya" && String(rows[i][1]) === node.subskillId) {
+          stats.unassistedItems = Number(rows[i][2]) || 0;
+          stats.unassistedCorrect = Number(rows[i][3]) || 0;
+          stats.unassistedPct = Number(rows[i][4]) || 0;
+          stats.sessionsCount = Number(rows[i][5]) || 0;
+          stats.status = rows[i][6] || "IN_PROGRESS";
+          stats.rationale = `${stats.unassistedItems} unassisted items, ${stats.unassistedPct}% correct across ${stats.sessionsCount} sessions.`;
+          break;
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log("⚠️ Could not read MasteryState: " + e.message);
+  }
+  return {
+    recommendedSubject: "Math",
+    recommendedFocus: node.label,
+    recommendedSubskillId: node.subskillId,
+    recommendedRsmMode: true,
+    recommendedCount: "5",
+    stats: stats
+  };
+}
+
+function getPrebuiltQuestDraft(pin) {
+  assertOwner_(pin);
+  const props = PropertiesService.getScriptProperties();
+  const fileId = props.getProperty("PREBUILT_NEXT_FILE_ID");
+  if (!fileId) return null;
+  try {
+    const file = DriveApp.getFileById(fileId);
+    const draft = JSON.parse(file.getBlob().getDataAsString());
+    draft.verifierStatus = (draft.verifierStatus || "") + " • Pre-Built Overnight ⚡";
+    props.deleteProperty("PREBUILT_NEXT_FILE_ID");
+    return draft;
+  } catch (e) {
+    Logger.log("⚠️ Could not load pre-built quest draft: " + e.message);
+    props.deleteProperty("PREBUILT_NEXT_FILE_ID");
+    return null;
+  }
+}
+
+function nightlyPrebuildKavyaQuest() {
+  const props = PropertiesService.getScriptProperties();
+  const savedPin = props.getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
+  const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
+  try {
+    const plan = getPlannerRecommendation(savedPin);
+    const draft = generateQuestDraft({
+      parentPin: savedPin,
+      studentName: "Kavya",
+      gradeLevel: "3rd Grade",
+      subject: plan.recommendedSubject || "Math",
+      focus: plan.recommendedFocus,
+      difficulty: "5",
+      questionCount: plan.recommendedCount || "5",
+      questionMode: "numeric_only",
+      aiRouting: "gemini_only",
+      theme: "",
+      rsmMode: true
+    });
+    draft.prebuiltAt = new Date().toISOString();
+    const folder = DriveApp.getFolderById(folderId);
+    const file = folder.createFile("PREBUILT_KAVYA_NEXT.json", JSON.stringify(draft), MimeType.PLAIN_TEXT);
+    props.setProperty("PREBUILT_NEXT_FILE_ID", file.getId());
+    Logger.log("✅ Nightly pre-build complete: " + file.getId());
+  } catch (e) {
+    Logger.log("❌ Nightly pre-build failed: " + e.message);
+  }
+}
+
+function setupNightlyPrebuildTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function(t) {
+    if (t.getHandlerFunction() === "nightlyPrebuildKavyaQuest") {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger("nightlyPrebuildKavyaQuest")
+    .timeBased()
+    .atHour(3)
+    .everyDays(1)
+    .inTimezone("America/New_York")
+    .create();
+  Logger.log("✅ Nightly pre-build trigger set for 3:00 AM America/New_York.");
 }
 
 function util_deleteAllTriggers() {

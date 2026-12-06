@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>About Kids Quest Studio 🧭</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --primary: #4f46e5;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 14px 60px;
+      line-height: 1.5;
+    }
+    .container { max-width: 680px; margin: 0 auto; }
+    header { margin-bottom: 18px; }
+    header h1 { font-size: 1.4rem; margin: 0 0 4px; }
+    header p { color: var(--muted); margin: 0; font-size: 0.92rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .card h2 { font-size: 1.02rem; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+    .card p, .card li { font-size: 0.9rem; color: var(--text); }
+    .card p { margin: 0 0 10px; }
+    .card ul { margin: 0; padding-left: 20px; }
+    .card li { margin-bottom: 8px; }
+    .mode-label { font-weight: 700; color: var(--primary); }
+    .pill {
+      display: inline-block;
+      background: #eef2ff;
+      color: var(--primary);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .diff-chart { display: flex; align-items: flex-end; gap: 14px; height: 110px; margin: 14px 0 6px; }
+    .diff-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+    .diff-bar { width: 100%; border-radius: 8px 8px 0 0; background: linear-gradient(180deg, #818cf8, #4f46e5); }
+    .diff-bar-label { font-size: 0.74rem; color: var(--muted); margin-top: 6px; text-align: center; }
+    .mode-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .mode-card {
+      flex: 1;
+      min-width: 150px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 12px;
+      text-align: center;
+      background: #fafbff;
+    }
+    .mode-card svg { width: 40px; height: 40px; margin-bottom: 8px; }
+    .mode-card .mode-label { display: block; font-size: 0.85rem; margin-bottom: 4px; }
+    .mode-card p { font-size: 0.8rem; color: var(--muted); margin: 0; }
+    footer { text-align: center; margin-top: 10px; }
+    footer button {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    footer button:hover { background: #f1f5f9; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🧭 About Kids Quest Studio</h1>
+      <p>How the difficulty level and the three practice modes fit together.</p>
+    </header>
+
+    <div class="card">
+      <h2>📈 The idea: grow difficulty gradually, keep the story fun</h2>
+      <p>
+        Quests are built so a child can move up in challenge one notch at a time,
+        without the practice stopping feeling like a game. <strong>Difficulty Level</strong>
+        (1–10) controls how hard each problem is — start around the standard setting,
+        and only raise it once the current level starts feeling easy. Difficulty is
+        completely separate from the practice mode below it: any mode can be played
+        at any difficulty.
+      </p>
+      <div class="diff-chart">
+        <div class="diff-bar-wrap"><div class="diff-bar" style="height:30%;"></div><div class="diff-bar-label">3<br>Easy</div></div>
+        <div class="diff-bar-wrap"><div class="diff-bar" style="height:50%;"></div><div class="diff-bar-label">5<br>Standard</div></div>
+        <div class="diff-bar-wrap"><div class="diff-bar" style="height:70%;"></div><div class="diff-bar-label">7<br>Advanced</div></div>
+        <div class="diff-bar-wrap"><div class="diff-bar" style="height:95%;"></div><div class="diff-bar-label">9<br>Genius</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🧩 Three ways to practice</h2>
+      <div class="mode-row">
+        <div class="mode-card">
+          <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M24 12c-4-3-10-4-16-3v24c6-1 12 0 16 3 4-3 10-4 16-3V9c-6-1-12 0-16 3z" stroke="#4f46e5" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M24 12v24" stroke="#4f46e5" stroke-width="2.5"/>
+          </svg>
+          <span class="mode-label">Standard</span>
+          <p>One ongoing story across every question.</p>
+        </div>
+        <div class="mode-card">
+          <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="14" height="14" rx="2" stroke="#4f46e5" stroke-width="2.5"/>
+            <rect x="26" y="8" width="14" height="14" rx="2" stroke="#4f46e5" stroke-width="2.5"/>
+            <rect x="8" y="26" width="14" height="14" rx="2" stroke="#4f46e5" stroke-width="2.5"/>
+            <circle cx="33" cy="33" r="7" stroke="#4f46e5" stroke-width="2.5"/>
+          </svg>
+          <span class="mode-label">RSM / AoPS Rigor <span class="pill">depth</span></span>
+          <p>Keeps the story, adds harder reasoning: working backwards, bar models, non-routine puzzles.</p>
+        </div>
+        <div class="mode-card">
+          <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="24" cy="26" r="16" stroke="#4f46e5" stroke-width="2.5"/>
+            <path d="M24 26V16" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M24 26l7 4" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M19 6h10M24 6v4" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span class="mode-label">⚡ Speed Mode <span class="pill">speed</span></span>
+          <p>Drops the story — short, standalone drills against one overall timer.</p>
+        </div>
+      </div>
+      <p style="margin-top: 12px;">
+        RSM Rigor and Speed Mode pull in opposite directions (depth vs. speed), so
+        only one can be on at a time. Picking neither just means Standard.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>🗓️ A simple way to mix them</h2>
+      <p>
+        Most days, Standard at a comfortable difficulty keeps things engaging. Bring
+        in RSM Rigor when working toward competition-style problem solving, and
+        switch to Speed Mode once a difficulty level feels easy, to build quick,
+        confident recall. There's no fixed schedule — adjust based on how each quest
+        goes.
+      </p>
+    </div>
+
+    <footer>
+      <a href="<?= appUrl ?>" style="display:inline-block; text-decoration:none;">
+        <button type="button">← Back to Kids Quest Studio</button>
+      </a>
+    </footer>
+  </div>
+</body>
+</html>
