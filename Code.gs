@@ -899,8 +899,6 @@ function generateQuestDraft(params) {
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
   const focus = params.focus || CURRICULUM_NODES["G3-MATH-BAR-01"].label;
-  const rsmMode = Boolean(params.rsmMode) && subject === "Math";
-  const isSeededBar01 = rsmMode && subject === "Math" && focus.indexOf("G3-MATH-BAR-01") !== -1;
 
   const validModes = ["mcq_only", "hybrid", "written_only"];
   let questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
@@ -942,20 +940,6 @@ function generateQuestDraft(params) {
 
   if (rsmMode) {
     questionMode = "numeric_only";
-  }
-
-  if (isSeededBar01) {
-    return generateSeededBar01Quest_({
-      studentName: studentName,
-      gradeLevel: gradeLevel,
-      subject: subject,
-      focus: focus,
-      aiRouting: aiRouting,
-      theme: theme,
-      difficultyNum: difficultyNum,
-      questionCount: questionCount,
-      rsmMode: rsmMode
-    });
   }
 
   // Standard multi-subject fallback
@@ -1091,16 +1075,9 @@ function generateQuestDraft(params) {
 }
 
 /**
- * Fast, low-cost G3-MATH-BAR-01 generator:
- * - Math & answer computed in JS (0ms, $0)
- * - Light-tier LLM writes narrative + hints (~1.5s)
- * - Option 2: Deterministic JS QA check first; calls LLM repair ONLY if an item fails
+ * Publishes an approved quest draft and stores it for the student player.
  */
-function generateSeededBar01Quest_(cfg) {
-  const seeds = [];
-  for (let i = 0; i < cfg.questionCount; i++) {
-    seeds.push(generateBar01Seed_(i, cfg.questionCount));
-  }
+function publishQuestFromWebApp(data) {
   let studentName;
   if (data.guestKey) {
     studentName = assertGuestKey_(data.guestKey); // re-validated + re-locked at publish time too
@@ -1192,14 +1169,9 @@ function generateSeededBar01Quest_(cfg) {
     };
   } finally {
     lock.releaseLock();
-  };
+  }
 }
 
-/**
- * =========================================================================
- * 5. PARENT PUBLISH (WITH DRIVE ARCHIVE & LOCKSERVICE)
- * =========================================================================
- */
 function getQuestForStudent(questId) {
   const cleanId = String(questId || "").trim();
   const loaded = loadArchivedQuest_(cleanId);
