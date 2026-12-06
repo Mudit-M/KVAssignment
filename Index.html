@@ -219,7 +219,7 @@
       <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge">v5.3 • Primary Mode</span>
-        <a href="?about=1" title="How Difficulty Level, RSM Rigor and Speed Mode work" style="font-size:0.78rem; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:4px 10px; background:#fff;">ℹ️ About</a>
+        <a href="<?= appUrl ?>?about=1" title="How Difficulty Level, RSM Rigor and Speed Mode work" style="font-size:0.78rem; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:4px 10px; background:#fff;">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
           🔐 PIN:
@@ -442,6 +442,7 @@
   <script>
     const MODE = "<?= mode ?>";
     const GUEST_KEY = "<?= guestKey ?>";
+    const APP_URL = "<?= appUrl ?>";
 
     const FOCUS_MAP = {
       "Math": [
@@ -561,7 +562,12 @@
       }
     }
 
-    function baseAppUrl() { return window.location.href.split("?")[0]; }
+    // NOT window.location.href — Apps Script serves the page from an internal
+    // redirect URL (script.googleusercontent.com) that's tied to the current
+    // viewer's own session. A link built from it can silently fail to work
+    // for anyone else it's shared with. APP_URL comes from the server
+    // (ScriptApp.getService().getUrl()) and is the one stable public address.
+    function baseAppUrl() { return APP_URL; }
 
     function renderGuestLinkList(links) {
       const el = document.getElementById("guestLinkList");

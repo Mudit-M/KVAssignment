@@ -348,7 +348,9 @@ function doGet(e) {
   }
 
   if (e && e.parameter && e.parameter.about) {
-    return HtmlService.createHtmlOutputFromFile("About")
+    const aboutTemplate = HtmlService.createTemplateFromFile("About");
+    aboutTemplate.appUrl = ScriptApp.getService().getUrl();
+    return aboutTemplate.evaluate()
       .setTitle("About Kids Quest Studio 🧭")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
@@ -380,6 +382,12 @@ function doGet(e) {
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
+  // Apps Script's web app is actually served from an internal redirect URL
+  // (script.googleusercontent.com) — window.location.href inside the page
+  // reflects THAT, not the stable public link. Every internal link (About,
+  // guest links, quest links) must be built from this server-side URL
+  // instead, or they silently break for anyone who isn't the current session.
+  template.appUrl = ScriptApp.getService().getUrl();
 
   return template.evaluate()
     .setTitle(mode === "owner" ? "Kids Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
