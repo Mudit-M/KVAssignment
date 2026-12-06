@@ -249,22 +249,15 @@
       border-radius: 999px; background: white; color: var(--navy, #19324d);
       font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer;
     }
-    .pin-pill { min-height: 38px; padding-inline: 12px; white-space: nowrap; }
+    .pin-pill { min-height: 38px; padding-inline: 12px; white-space: nowrap; margin: 0; font-size: 0.82rem; line-height: 1.2; }
+    .header-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.2; margin: 0; }
+    .about-button { text-decoration: none; }
     .pin-help { margin: -8px 0 16px; color: var(--muted); font-size: 0.88rem; }
     .quick-links { display: flex; gap: 6px; overflow-x: auto; padding: 4px; }
     .quick-link {
-      flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
       border-radius: 999px; font-size: 0.8rem; color: var(--primary); text-decoration: none;
     }
-    #aboutDialog {
-      width: min(920px, calc(100% - 24px)); max-height: 94vh; padding: 0;
-      border: 1px solid var(--border); border-radius: 18px; color: var(--text);
-    }
-    #aboutDialog::backdrop { background: #17283cbf; }
-    .about-dialog-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
-    .about-dialog-bar h2 { margin: 0; font-size: 1rem; }
-    #aboutStatus { padding: 8px 16px; }
-    #aboutFrame { display: block; width: 100%; height: min(76vh, 760px); border: 0; }
   </style>
 </head>
 <body>
@@ -280,7 +273,7 @@
       <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
-        <button id="aboutButton" class="header-action" type="button" onclick="openAbout()">About</button>
+        <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill">
           Parent PIN
@@ -294,14 +287,7 @@
     <p id="pinHelp" class="pin-help">Use your Parent PIN to create and publish quests and manage guest access. Children open their quest links directly.</p>
     <? } ?>
 
-    <dialog id="aboutDialog" aria-labelledby="aboutDialogTitle">
-      <div class="about-dialog-bar">
-        <h2 id="aboutDialogTitle">About Kids Quest Studio</h2>
-        <form method="dialog"><button class="header-action" autofocus>Close</button></form>
-      </div>
-      <p id="aboutStatus" role="status">Loading About…</p>
-      <iframe id="aboutFrame" title="About Kids Quest Studio" sandbox class="hidden"></iframe>
-    </dialog>
+
 
     <div id="statusBanner" class="status-banner"></div>
     <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
@@ -597,25 +583,6 @@
 
     function setTheme(val) { document.getElementById("theme").value = val; }
 
-    function openAbout() {
-      const dialog = document.getElementById("aboutDialog");
-      const frame = document.getElementById("aboutFrame");
-      const status = document.getElementById("aboutStatus");
-      dialog.showModal();
-      if (frame.hasAttribute("srcdoc")) return;
-      status.textContent = "Loading About…";
-      google.script.run
-        .withSuccessHandler(function(html) {
-          frame.srcdoc = html;
-          frame.classList.remove("hidden");
-          status.classList.add("hidden");
-        })
-        .withFailureHandler(function() {
-          status.textContent = "The About page couldn’t load. Close it and try again.";
-        })
-        .getAboutPageHtml();
-    }
-
     function saveParentPin(pin) {
       localStorage.setItem("kqa_pin", pin);
       loadGuestLinks();
@@ -720,7 +687,7 @@
         return;
       }
       el.innerHTML = links.map(l =>
-        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link">${escapeHtml(l.label)}</a>`
+        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link">${(() => { const label = String(l.label || "").replace(/^[^A-Za-z]+/, ""); const icons = {"Quest Archive":"📁","Spreadsheet":"📊","Assignments Tracker":"📝","Usage Log":"📈","Guest Tracker":"👥","Mastery State":"🎯"}; return `<span aria-hidden="true">${icons[label] || "🔗"}</span><span>${escapeHtml(label)}</span>`; })()}</a>`
       ).join("");
     }
 
