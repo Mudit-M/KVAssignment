@@ -1,115 +1,24 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>About Kids Quest Studio</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --ink: #17283c;
-      --navy: #19324d;
-      --teal: #086b64;
-      --muted: #435a6d;
-      --border: #d8e1df;
-      --paper: #faf7ef;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: radial-gradient(ellipse at 85% 0%, #dfedf2, transparent 42rem), var(--paper);
-      color: var(--ink);
-      font: 1rem/1.6 "Trebuchet MS", system-ui, sans-serif;
-    }
-    main { max-width: 880px; margin: auto; padding: clamp(14px, 4vw, 40px); }
-    header, section { border-radius: 22px; padding: clamp(20px, 4vw, 36px); }
-    header { background: var(--navy); color: #fff; }
-    header p { max-width: 60ch; color: #deebf5; }
-    .brand { color: #fff1c7; font-weight: 700; }
-    h1, h2, h3 { line-height: 1.18; margin: 0; }
-    h1 { max-width: 19ch; font-size: clamp(2rem, 6vw, 3.45rem); }
-    h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); }
-    h3 { font-size: 1.08rem; }
-    p { margin: 0.65rem 0 0; }
-    section { background: #fff; border: 1px solid var(--border); margin-top: 16px; }
-    .jump {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      margin-top: 20px;
-      padding: 8px 15px;
-      border-radius: 10px;
-      background: #fff1c7;
-      color: var(--navy);
-      font-weight: 700;
-      text-decoration: none;
-    }
-    a:focus-visible, summary:focus-visible { outline: 3px solid #37a99c; outline-offset: 4px; }
-    .example { background: #eef7f3; border-color: #cde5dc; }
-    .example details { margin-top: 16px; }
-    summary { min-height: 44px; padding-block: 8px; cursor: pointer; font-weight: 700; color: var(--teal); }
-    .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-top: 16px; }
-    .mode { padding: 16px; border: 1px solid var(--border); border-radius: 14px; }
-    .mode p { color: var(--muted); }
-    .trust details { border-top: 1px solid var(--border); padding-block: 8px; }
-    .trust details:first-of-type { margin-top: 14px; }
-    .trust details p { margin: 0 0 10px; }
-    ol { padding-inline-start: 1.35rem; margin-bottom: 0; }
-    li + li { margin-top: 8px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kids Quest Studio — Engineering Notes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 18px 48px;background:#f6f8fc;color:#19324d;font:16px/1.55 system-ui,sans-serif}main{max-width:720px;margin:auto}h1{font-size:1.6rem;line-height:1.3;margin:0}h2{font-size:1.12rem;margin:24px 0 8px}p,ul{margin:8px 0}li{margin:6px 0}.intro{border-bottom:1px solid #cbd5e1;padding-bottom:16px}.muted{color:#475569}.flow{padding:12px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;overflow-wrap:anywhere}
+</style>
 </head>
-<body>
-  <main>
-    <header>
-      <p class="brand">Kids Quest Studio</p>
-      <h1>Turn a little practice into an adventure</h1>
-      <p>Give your child a short quest built around a skill they’re working on and a world they’d like to explore. You choose the level and preview the questions. They solve the clues, try their own approach, and see how the answers work.</p>
-      <a class="jump" href="#first-quest" target="_self">Plan a first quest</a>
-    </header>
-
-    <section class="example" aria-labelledby="example-title">
-      <h2 id="example-title">A question you can try together</h2>
-      <p>At a wildlife rescue, a keeper sets aside one third of a basket of apples for the rabbits and one quarter for the goats. There are 24 apples in the basket. How many are left?</p>
-      <p>Ask your child how they pictured it. They might draw groups, find each share separately, or add the fractions first.</p>
-      <details>
-        <summary>See one way to solve it</summary>
-        <p>One third of 24 is 8 and one quarter is 6. The keeper sets aside 14 apples, leaving <strong>10 apples</strong>. A useful follow-up is to ask what fraction of the basket is left.</p>
-      </details>
-    </section>
-
-    <section aria-labelledby="modes-title">
-      <h2 id="modes-title">Pick the kind of practice they need today</h2>
-      <div class="modes">
-        <div class="mode"><h3>Standard</h3><p>Follow a story through a set of questions. Start here when trying a new topic or finding a comfortable challenge level.</p></div>
-        <div class="mode"><h3>Math reasoning</h3><p>Work through harder, multi-step math and enter an answer. Try asking your child to talk you through one solution afterward.</p></div>
-        <div class="mode"><h3>Speed practice</h3><p>Try short, timed questions on a familiar skill. Use it when your child feels ready to practise recall under a timer.</p></div>
-      </div>
-    </section>
-
-    <section class="trust" aria-labelledby="trust-title">
-      <h2 id="trust-title">What’s behind the questions and scores?</h2>
-      <details open>
-        <summary>How are questions made?</summary>
-        <p>AI helps write questions, stories, and explanations. For one supported bar-model problem type, the app calculates the quantities and answer in code before AI writes the story. Other generated questions can contain mistakes. The preview lets you check the wording and expected answers before sharing.</p>
-      </details>
-      <details>
-        <summary>What does the score tell me?</summary>
-        <p>A score describes one set of answers. Written responses in Standard practice may receive AI feedback, and some may be marked for review. If the feedback surprises you, read the question and your child’s answer together. Their explanation can tell you more about the next step than the percentage alone.</p>
-      </details>
-      <details>
-        <summary>What should I know before sharing?</summary>
-        <p>Use a nickname if you prefer. The app uses the learner name and grade to personalize questions. Written answers may be sent to the selected AI provider for grading. Anyone with a quest link can open it while it is active. Share it directly with the intended learner.</p>
-      </details>
-    </section>
-
-    <section id="first-quest" aria-labelledby="first-title">
-      <h2 id="first-title">Start with five questions</h2>
-      <ol>
-        <li>In the builder, pick your child’s grade and a topic they’ve already seen. Let them choose the theme.</li>
-        <li>Choose five questions in Standard mode, without the timer. Preview the quest and its answers before sharing the link.</li>
-        <li>Afterward, ask which question they’d like to show you. Use that conversation to decide whether to repeat the skill or try a harder quest.</li>
-      </ol>
-    </section>
-  </main>
-</body>
-</html>
+<body><main>
+<div class="intro"><h1>Kids Quest Studio</h1><p class="muted">Engineering notes · Personal learning experiment</p></div>
+<p>A personal experiment in AI-assisted learning: can generated stories make practice more engaging without sacrificing mathematical correctness?</p>
+<h2>System architecture</h2>
+<p class="flow">Quest builder → Apps Script orchestration → generation and validation → Drive / Sheets → quest player and Classroom integration</p>
+<ul><li>Google Apps Script hosts the UI and server-side orchestration.</li><li>LLM routing balances model capabilities, cost and reliability.</li><li>For the supported deterministic bar-model problem type, JavaScript computes parameters and answers before AI generates the narrative. Other generated questions still require review.</li><li>Drive archives quest JSON; Sheets tracks usage, attempts and mastery.</li></ul>
+<h2>Practice modes</h2>
+<p>Difficulty is independent of mode. Standard uses connected stories; math reasoning emphasizes multi-step problems; Speed Mode uses timed drills.</p>
+<h2>Engineering trade-offs</h2>
+<ul><li>Deterministic correctness versus flexible AI-generated content.</li><li>Model latency and cost versus narrative quality.</li><li>Low-cost infrastructure versus Apps Script quotas and execution limits.</li><li>Adaptive learning versus tracking and concurrency complexity.</li></ul>
+<h2>Next experiments</h2>
+<p>Expand deterministic curriculum coverage, evaluate independent model verification, measure generation reliability and test mastery-driven assignment selection.</p>
+<p class="muted">A personal technical experiment, not a commercial product.</p>
+</main></body></html>
