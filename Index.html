@@ -242,32 +242,6 @@
       </div>
     </div>
 
-    <!-- GUEST ACCESS CARD (Admin Only) -->
-    <div class="card">
-      <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
-      <div class="grid-2" style="align-items: end;">
-        <div>
-          <label for="newGuestName">Friend's Name</label>
-          <input type="text" id="newGuestName" placeholder="e.g., Naissa" />
-        </div>
-        <div>
-          <label for="newGuestGrade">Default Grade</label>
-          <select id="newGuestGrade">
-            <option value="1st Grade">1st Grade</option>
-            <option value="2nd Grade">2nd Grade</option>
-            <option value="3rd Grade" selected>3rd Grade</option>
-            <option value="4th Grade">4th Grade</option>
-            <option value="5th Grade">5th Grade</option>
-            <option value="6th Grade">6th Grade</option>
-            <option value="7th Grade">7th Grade</option>
-            <option value="8th Grade">8th Grade</option>
-          </select>
-        </div>
-      </div>
-      <button type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()">➕ Create Link</button>
-      <div id="guestLinkList" style="margin-top: 14px;"></div>
-    </div>
-
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
     <? } ?>
 
@@ -434,6 +408,34 @@
         <? } ?>
       </div>
     </div>
+
+    <? if (mode === "owner") { ?>
+    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">👥 Guest Access</h2>
+    <!-- GUEST ACCESS CARD (Admin Only) -->
+    <div class="card">
+      <div class="grid-2" style="align-items: end;">
+        <div>
+          <label for="newGuestName">Friend's Name</label>
+          <input type="text" id="newGuestName" placeholder="e.g., Naissa" />
+        </div>
+        <div>
+          <label for="newGuestGrade">Default Grade</label>
+          <select id="newGuestGrade">
+            <option value="1st Grade">1st Grade</option>
+            <option value="2nd Grade">2nd Grade</option>
+            <option value="3rd Grade" selected>3rd Grade</option>
+            <option value="4th Grade">4th Grade</option>
+            <option value="5th Grade">5th Grade</option>
+            <option value="6th Grade">6th Grade</option>
+            <option value="7th Grade">7th Grade</option>
+            <option value="8th Grade">8th Grade</option>
+          </select>
+        </div>
+      </div>
+      <button type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()">➕ Create Link</button>
+      <div id="guestLinkList" style="margin-top: 14px;"></div>
+    </div>
+    <? } ?>
   <? } ?>
   </div>
 
