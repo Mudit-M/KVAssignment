@@ -156,12 +156,9 @@
     </div>
 
     <footer>
-      <button type="button" onclick="window.close(); setTimeout(function(){ document.getElementById('closeNote').style.display='block'; }, 150);">
-        ✕ Close this tab
+      <button type="button" onclick="window.location.href = window.location.href.split('?')[0];">
+        ← Back to Kids Quest Studio
       </button>
-      <p id="closeNote" style="display:none; color: var(--muted); font-size: 0.8rem; margin-top: 8px;">
-        You can close this tab from your browser if the button didn't.
-      </p>
     </footer>
   </div>
 </body>
