@@ -345,7 +345,15 @@
           <strong style="font-size: 0.9rem;">RSM / AoPS Competition Rigor</strong>
           <div style="font-size: 0.78rem; color: var(--muted);">Adds bar-model logic, working backwards & non-routine puzzles (Math only)</div>
         </div>
-        <input type="checkbox" id="rsmMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary);" />
+        <input type="checkbox" id="rsmMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary);" onchange="if (this.checked) document.getElementById('speedMode').checked = false;" />
+      </div>
+
+      <div class="toggle-row" id="speedToggleRow">
+        <div>
+          <strong style="font-size: 0.9rem;">⚡ Speed Mode (Kumon / Kangaroo Style)</strong>
+          <div style="font-size: 0.78rem; color: var(--muted);">Drops the story — short, standalone, rapid-fire drills with an overall quest timer. Mutually exclusive with RSM Rigor.</div>
+        </div>
+        <input type="checkbox" id="speedMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary);" onchange="if (this.checked) document.getElementById('rsmMode').checked = false;" />
       </div>
 
       <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate()">
@@ -519,7 +527,8 @@
         questionMode: document.getElementById("questionMode").value,
         aiRouting: document.getElementById("aiRouting").value,
         theme: document.getElementById("theme").value,
-        rsmMode: document.getElementById("rsmMode").checked
+        rsmMode: document.getElementById("rsmMode").checked,
+        speedMode: document.getElementById("speedMode").checked
       };
 
       const watchdog = setTimeout(function() {

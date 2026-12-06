@@ -215,6 +215,9 @@
         <div class="agent-pill" id="agentBadge">AGENT BRIEFING</div>
         <h1 id="missionTitle"></h1>
         <div class="story-box" id="missionStory"></div>
+        <div id="speedTimerBox" class="hidden" style="margin-top:10px; font-weight:800; font-size:1.1rem; text-align:center; background:rgba(255,255,255,0.18); border-radius:10px; padding:8px;">
+          ⏱️ <span id="speedTimerText">--:--</span>
+        </div>
       </div>
 
       <div id="questionsContainer"></div>
@@ -330,6 +333,37 @@
       });
 
       document.getElementById("questView").classList.remove("hidden");
+
+      if (q.speedMode && q.timeLimitSeconds) {
+        startSpeedTimer(q.timeLimitSeconds);
+      }
+    }
+
+    let speedTimerInterval = null;
+
+    function startSpeedTimer(totalSeconds) {
+      let remaining = totalSeconds;
+      const box = document.getElementById("speedTimerBox");
+      const text = document.getElementById("speedTimerText");
+      box.classList.remove("hidden");
+      updateSpeedTimerDisplay(remaining, text);
+
+      speedTimerInterval = setInterval(function() {
+        remaining--;
+        updateSpeedTimerDisplay(remaining, text);
+        if (remaining <= 0) {
+          clearInterval(speedTimerInterval);
+          speedTimerInterval = null;
+          text.textContent = "Time's up!";
+          handleSubmitQuest(true);
+        }
+      }, 1000);
+    }
+
+    function updateSpeedTimerDisplay(remaining, textEl) {
+      const m = Math.floor(remaining / 60);
+      const s = remaining % 60;
+      textEl.textContent = `${m}:${String(s).padStart(2, "0")} left`;
     }
 
     function selectRadio(qIdx, optIdx, totalOpts) {
@@ -339,8 +373,13 @@
       }
     }
 
-    function handleSubmitQuest() {
+    function handleSubmitQuest(forceSubmit) {
       if (!questData) return;
+
+      if (speedTimerInterval) {
+        clearInterval(speedTimerInterval);
+        speedTimerInterval = null;
+      }
 
       const responses = [];
       for (let i = 0; i < questData.questions.length; i++) {
@@ -348,6 +387,7 @@
         if (q.type === "mcq") {
           const checked = document.querySelector(`input[name="q_${i}"]:checked`);
           if (!checked) {
+            if (forceSubmit) { responses.push(""); continue; }
             alert(`Agent ${questData.studentName}, please pick an answer for Question ${i + 1} first!`);
             return;
           }
@@ -355,6 +395,7 @@
         } else {
           const val = (document.getElementById(`open_${i}`).value || "").trim();
           if (!val) {
+            if (forceSubmit) { responses.push(""); continue; }
             alert(`Agent ${questData.studentName}, please type your answer for Question ${i + 1} first!`);
             return;
           }

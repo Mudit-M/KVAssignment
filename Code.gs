@@ -389,6 +389,11 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
   const difficultyNum = parseInt(params.difficulty || "5", 10);
   const questionCount = parseInt(params.questionCount || "10", 10);
   const rsmMode = Boolean(params.rsmMode) && subject === "Math";
+  // Speed Mode (Kumon/Kangaroo-style drills) and RSM Rigor (deep multi-step reasoning)
+  // are contradictory instructions to give the model — mutually exclusive, RSM wins
+  // defensively if somehow both arrive true.
+  const speedMode = Boolean(params.speedMode) && !rsmMode;
+  const timeLimitSeconds = speedMode ? Math.max(60, questionCount * 20) : null;
 
   // Automatically step up from light to heavy tier on RSM, Difficulty >= 7, or 20-question runs
   const isComplex = rsmMode || difficultyNum >= 7 || questionCount >= 20;
@@ -401,12 +406,18 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
     ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, parity/invariants, and bar-model logic calibrated to ${gradeLevel}—never rote drill.`
     : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving.`;
 
-  const storyArcInstruction = [
-    `CONNECTED STORY ARC (CRITICAL): Do not write ${questionCount} disconnected word problems. Write ONE continuous mission with a single cast of characters and setting from start to finish.`,
-    `'story' = the opening scene that sets up the whole mission (who ${studentName} is helping, where they are, what the goal is).`,
-    `Each question's 'question' text is the NEXT scene/beat of that same mission — open it with 1 short connecting sentence referencing what just happened narratively (e.g. "With the hatch sealed, Agent ${studentName} moves toward the engine room...") before posing the math.`,
-    `STRICT BOUNDARY: Continue the STORY (setting, characters, situation) across questions, but NEVER reference, reuse, or imply a numeric result, count, or answer from a previous question. Each question's math must stand alone and be independently correct — only the narrative connects, never the numbers. Do not write phrases like "using the X you found earlier" or "with the remaining Y".`
-  ].join("\n");
+  const storyArcInstruction = speedMode
+    ? [
+        `SPEED DRILL MODE (Kumon/Kangaroo style): Do NOT write a story, characters, setting, or any narrative continuity whatsoever.`,
+        `'story' = exactly ONE short, energizing sentence introducing a timed practice round (e.g. "Ready, set, solve as many as you can!") — no characters, no plot, no setting, no mention of ${studentName} doing anything beyond solving.`,
+        `Each question's 'question' text must be a short, completely standalone, self-contained prompt — no connecting sentence, no reference to any other question. Favor quick mental-math, pattern-recognition, and fluency-building problems appropriate to ${gradeLevel}. Prioritize speed and repetition over multi-step depth.`
+      ].join("\n")
+    : [
+        `CONNECTED STORY ARC (CRITICAL): Do not write ${questionCount} disconnected word problems. Write ONE continuous mission with a single cast of characters and setting from start to finish.`,
+        `'story' = the opening scene that sets up the whole mission (who ${studentName} is helping, where they are, what the goal is).`,
+        `Each question's 'question' text is the NEXT scene/beat of that same mission — open it with 1 short connecting sentence referencing what just happened narratively (e.g. "With the hatch sealed, Agent ${studentName} moves toward the engine room...") before posing the math.`,
+        `STRICT BOUNDARY: Continue the STORY (setting, characters, situation) across questions, but NEVER reference, reuse, or imply a numeric result, count, or answer from a previous question. Each question's math must stand alone and be independently correct — only the narrative connects, never the numbers. Do not write phrases like "using the X you found earlier" or "with the remaining Y".`
+      ].join("\n");
 
   let formatInstruction;
   if (questionMode === "hybrid") {
@@ -481,6 +492,8 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
   questData.subject = subject;
   questData.questionMode = questionMode;
   questData.difficultyRating = difficultyNum;
+  questData.speedMode = speedMode;
+  questData.timeLimitSeconds = timeLimitSeconds;
   questData.guestKey = params.guestKey || null;
 
   if (params.guestKey) {
@@ -538,6 +551,8 @@ function publishQuestFromWebApp(data) {
     topic: data.topic || "",
     difficulty: data.difficulty || "medium",
     difficultyRating: data.difficultyRating || 5,
+    speedMode: Boolean(data.speedMode),
+    timeLimitSeconds: data.timeLimitSeconds || null,
     story: data.story || "",
     questions: data.questions,
     courseWorkId: courseWorkId,
@@ -591,6 +606,8 @@ function getQuestForStudent(questId) {
     subject: quest.subject,
     topic: quest.topic,
     difficulty: quest.difficulty,
+    speedMode: Boolean(quest.speedMode),
+    timeLimitSeconds: quest.timeLimitSeconds || null,
     story: quest.story,
     questions: safeQuestions
   };
