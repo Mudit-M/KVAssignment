@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * KIDS QUEST STUDIO — v5.2 (Stable)
+ * KIDS QUEST STUDIO — v5.3 (Stable — Merged Edition)
  * =========================================================================
  * - Single Source of Truth: Update model IDs strictly in MODEL_CONFIG below.
  * - Parameter-Safe Payloads: Omits deprecated sampling/thinking parameters
@@ -18,6 +18,19 @@
  *   Log covering owner AND guest generations; per-question structured
  *   diagrams (bar/number-line/icon/array) and a themed mission
  *   illustration, both rendered client-side with no added API cost.
+ * - v5.3: reconciled with the parallel "main" branch's independently-built
+ *   mastery-tracking system — LockService around every publish/submit
+ *   (prevents code/ID race conditions); quests archived to Drive with a
+ *   lightweight Script-Property pointer (QUEST_PTR_, legacy ASSIGNMENT_
+ *   fallback preserved) instead of storing full quest JSON in Properties;
+ *   per-question hints + a numeric question type; a deterministic,
+ *   code-verified question generator for the seeded curriculum node
+ *   G3-MATH-BAR-01 (used by the nightly planner, not the manual UI);
+ *   real QuestionAttempts/MasteryState logging and a 3 AM nightly
+ *   pre-build trigger. webapp access changed to ANYONE_ANONYMOUS so guest
+ *   links actually work for parents without a Google account tied to this
+ *   project — the secret ?admin= token is now the only thing standing
+ *   between a visitor and the admin console, not account identity.
  * =========================================================================
  */
 
@@ -512,6 +525,29 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
   const speedMode = Boolean(params.speedMode) && !rsmMode;
   const timeLimitSeconds = speedMode ? Math.max(60, questionCount * 20) : null;
 
+  // Deterministic, code-verified generator for the one seeded curriculum node
+  // (G3-MATH-BAR-01). Only the nightly planner currently supplies this exact
+  // focus string, so this never fires from the ordinary UI dropdowns — but
+  // when it does, math correctness is checked in code, not trusted to the LLM.
+  const isSeededBar01 = rsmMode && subject === "Math" && focus.indexOf("G3-MATH-BAR-01") !== -1;
+  if (isSeededBar01) {
+    const seededData = generateSeededBar01Quest_({
+      studentName: studentName,
+      gradeLevel: gradeLevel,
+      subject: subject,
+      focus: focus,
+      aiRouting: aiRouting,
+      theme: theme,
+      difficultyNum: difficultyNum,
+      questionCount: questionCount
+    });
+    seededData.guestKey = params.guestKey || null;
+    seededData.speedMode = false;
+    seededData.timeLimitSeconds = null;
+    seededData.guestUsage = logUsage_(params.guestKey || "", studentName, seededData.source, {}, true);
+    return seededData;
+  }
+
   // Automatically step up from light to heavy tier on RSM, Difficulty >= 7, or 20-question runs
   const isComplex = rsmMode || difficultyNum >= 7 || questionCount >= 20;
 
@@ -565,6 +601,7 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
     storyArcInstruction,
     formatInstruction,
     "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right.",
+    "HINTS RULE: Provide an array 'hints' of exactly 3 progressive hints per question (Hint 1 = gentle nudge, Hint 2 = structural strategy, Hint 3 = the first concrete calculation step) — never the final answer.",
     `VISUAL DIAGRAMS: For each question, decide if a simple diagram would help a ${gradeLevel} student picture the problem — comparisons, parts of a whole, differences, counting, multiplication/area, or a sequence of values almost always benefit. Set 'diagram.kind' to exactly ONE of:`,
     `  - "bar_model": comparing or combining quantities. Give 2-4 'bars' as {label, value}, using the SAME units as the problem (no invented numbers).`,
     `  - "icon_group": counting a small concrete set. Give 'iconEmoji' (a single emoji matching the theme, e.g. 🐬 or 🍎) and 'iconCount' (the actual quantity, max 20).`,
@@ -593,11 +630,12 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
           type: "OBJECT",
           properties: {
             stage: { type: "STRING", enum: ["Warm-up", "Core Challenge", "Boss Level"] },
-            type: { type: "STRING", enum: ["mcq", "open_ended"] },
+            type: { type: "STRING", enum: ["mcq", "open_ended", "numeric"] },
             question: { type: "STRING" },
             options: { type: "ARRAY", items: { type: "STRING" } },
             answer: { type: "STRING" },
             explanation: { type: "STRING" },
+            hints: { type: "ARRAY", items: { type: "STRING" } },
             diagram: {
               type: "OBJECT",
               properties: {
@@ -622,7 +660,7 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
               required: ["kind"]
             }
           },
-          required: ["stage", "type", "question", "options", "answer", "explanation"]
+          required: ["stage", "type", "question", "options", "answer", "hints", "explanation"]
         }
       }
     },
@@ -633,6 +671,9 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
   const questData = result.data;
 
   questData.source = result.model;
+  questData.verifierStatus = questData.verifierStatus || "Standard LLM";
+  questData.subskillId = questData.subskillId || "";
+  questData.rsmMode = rsmMode;
   questData.aiRouting = aiRouting;
   questData.studentName = studentName;
   questData.gradeLevel = gradeLevel;
@@ -662,61 +703,89 @@ function publishQuestFromWebApp(data) {
     studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
   }
 
-  const props = PropertiesService.getScriptProperties();
-  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
-  const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
 
-  const isGuest = studentName.toLowerCase() !== "kavya";
-  const skipClassroom = Boolean(data.skipClassroom) || isGuest;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
+    const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
 
-  const codeInfo = isGuest ? util_getNextGuestCode_() : util_getNextAssignmentCode_();
-  const questId = codeInfo.code;
-  const fullTitle = questId + " " + codeInfo.icon + " " + data.title;
-  data.title = fullTitle;
+    const isGuest = studentName.toLowerCase() !== "kavya";
+    const skipClassroom = Boolean(data.skipClassroom) || isGuest;
 
-  const webAppBaseUrl = ScriptApp.getService().getUrl();
-  const studentUrl = `${webAppBaseUrl}?quest=${encodeURIComponent(questId)}`;
+    const codeInfo = isGuest ? util_getNextGuestCode_() : util_getNextAssignmentCode_();
+    const questId = codeInfo.code;
+    const fullTitle = questId + " " + codeInfo.icon + " " + data.title;
+    data.title = fullTitle;
 
-  let courseWorkId = null;
-  if (courseId && !skipClassroom) {
-    const greeting = data.story || `🌟 New Quest: ${fullTitle}!`;
-    const totalPoints = data.questions.length * 10;
-    courseWorkId = publishClassroomAssignment_(courseId, greeting, fullTitle, studentUrl, totalPoints);
-  }
+    const webAppBaseUrl = ScriptApp.getService().getUrl();
+    const studentUrl = `${webAppBaseUrl}?quest=${encodeURIComponent(questId)}`;
 
-  const storedQuest = {
-    questId: questId,
-    title: fullTitle,
-    studentName: studentName,
-    gradeLevel: data.gradeLevel || "3rd Grade",
-    aiRouting: data.aiRouting || "gemini_only",
-    isGuest: isGuest,
-    subject: data.subject || "Math",
-    topic: data.topic || "",
-    difficulty: data.difficulty || "medium",
-    difficultyRating: data.difficultyRating || 5,
-    speedMode: Boolean(data.speedMode),
-    timeLimitSeconds: data.timeLimitSeconds || null,
-    story: data.story || "",
-    questions: data.questions,
-    courseWorkId: courseWorkId,
-    courseId: courseId
-  };
-  props.setProperty("ASSIGNMENT_" + questId, JSON.stringify(storedQuest));
+    let courseWorkId = null;
+    if (courseId && !skipClassroom) {
+      const greeting = data.story || `🌟 New Quest: ${fullTitle}!`;
+      const totalPoints = data.questions.length * 10;
+      courseWorkId = publishClassroomAssignment_(courseId, greeting, fullTitle, studentUrl, totalPoints);
+    }
 
-  if (!isGuest) {
-    logToMasterSpreadsheet(spreadsheetId, questId, data, studentUrl);
-  }
+    const storedQuest = {
+      questId: questId,
+      title: fullTitle,
+      studentName: studentName,
+      gradeLevel: data.gradeLevel || "3rd Grade",
+      aiRouting: data.aiRouting || "gemini_only",
+      source: data.source || "",
+      verifierStatus: data.verifierStatus || "",
+      isGuest: isGuest,
+      subject: data.subject || "Math",
+      subskillId: data.subskillId || "",
+      topic: data.topic || "",
+      rsmMode: Boolean(data.rsmMode),
+      difficulty: data.difficulty || "medium",
+      difficultyRating: data.difficultyRating || 5,
+      speedMode: Boolean(data.speedMode),
+      timeLimitSeconds: data.timeLimitSeconds || null,
+      story: data.story || "",
+      questions: data.questions,
+      courseWorkId: courseWorkId,
+      courseId: courseId,
+      createdAt: new Date().toISOString()
+    };
 
-  return {
-    success: true,
-    questId: questId,
-    title: fullTitle,
-    studentName: studentName,
-    isGuest: isGuest,
-    skippedClassroom: skipClassroom,
-    publishedUrl: studentUrl,
-    courseWorkId: courseWorkId
+    const driveFileId = archiveQuestToDrive_(folderId, storedQuest);
+    if (driveFileId) {
+      props.setProperty("QUEST_PTR_" + questId, JSON.stringify({
+        questId: questId,
+        driveFileId: driveFileId,
+        status: "assigned"
+      }));
+    } else {
+      props.setProperty("ASSIGNMENT_" + questId, JSON.stringify(storedQuest));
+    }
+
+    // Consume overnight pre-built cache if this was Kavya's prebuilt draft
+    if (!isGuest && data.prebuiltAt) {
+      props.deleteProperty("PREBUILT_NEXT_FILE_ID");
+    }
+
+    if (!isGuest) {
+      logToMasterSpreadsheet(spreadsheetId, questId, data, studentUrl);
+    }
+
+    return {
+      success: true,
+      questId: questId,
+      title: fullTitle,
+      studentName: studentName,
+      isGuest: isGuest,
+      skippedClassroom: skipClassroom,
+      publishedUrl: studentUrl,
+      courseWorkId: courseWorkId
+    };
+  } finally {
+    lock.releaseLock();
   };
 }
 
@@ -724,21 +793,24 @@ function publishQuestFromWebApp(data) {
  * STUDENT PLAYER ENDPOINT 1: Fetches sanitized quest (WITHOUT answers/explanations).
  */
 function getQuestForStudent(questId) {
-  const props = PropertiesService.getScriptProperties();
-  const raw = props.getProperty("ASSIGNMENT_" + String(questId).trim());
-  if (!raw) {
+  const cleanId = String(questId || "").trim();
+  const loaded = loadArchivedQuest_(cleanId);
+  if (!loaded || !loaded.quest) {
     return { found: false };
   }
-  const quest = JSON.parse(raw);
+  const quest = loaded.quest;
 
   const safeQuestions = quest.questions.map(function(q, idx) {
     return {
       index: idx,
       stage: q.stage || "",
+      subskillId: q.subskillId || quest.subskillId || "",
       type: q.type,
       question: q.question,
       options: q.type === "mcq" ? (q.options || []) : [],
-      diagram: q.diagram || null
+      hints: Array.isArray(q.hints) ? q.hints : [],
+      diagram: q.diagram || null,
+      visualSpec: q.visualSpec || null
     };
   });
 
@@ -749,6 +821,8 @@ function getQuestForStudent(questId) {
     studentName: quest.studentName,
     gradeLevel: quest.gradeLevel || "3rd Grade",
     subject: quest.subject,
+    subskillId: quest.subskillId || "",
+    rsmMode: Boolean(quest.rsmMode),
     topic: quest.topic,
     difficulty: quest.difficulty,
     speedMode: Boolean(quest.speedMode),
@@ -818,15 +892,41 @@ function evaluateOpenEndedBatch_(quest, openItems) {
  * STUDENT PLAYER ENDPOINT 2: Grades MCQ deterministically + Open-Ended via batched LLM
  * with 0 / 5 / 10 partial credit and graceful fallback.
  */
-function submitStudentQuest(questId, studentResponses) {
-  const props = PropertiesService.getScriptProperties();
-  const key = "ASSIGNMENT_" + String(questId).trim();
-  const raw = props.getProperty(key);
-  if (!raw) {
-    throw new Error("This mission has already been submitted or expired.");
+function submitStudentQuest(questId, submissionPayload) {
+  const cleanId = String(questId || "").trim();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+
+  let quest, pointer, props;
+  try {
+    props = PropertiesService.getScriptProperties();
+    const loaded = loadArchivedQuest_(cleanId);
+    if (!loaded || !loaded.quest) {
+      throw new Error("This mission has already been submitted or expired.");
+    }
+    quest = loaded.quest;
+    pointer = loaded.pointer;
+
+    if (pointer && !pointer.legacy) {
+      pointer.status = "completed";
+      pointer.completedAt = new Date().toISOString();
+      props.setProperty("QUEST_PTR_" + cleanId, JSON.stringify(pointer));
+    } else {
+      props.deleteProperty("ASSIGNMENT_" + cleanId);
+    }
+  } finally {
+    lock.releaseLock();
   }
 
-  const quest = JSON.parse(raw);
+  // Back-compat: QuestPlayer.html currently sends a plain array of responses
+  // (no per-question hint/time tracking yet) — both shapes are accepted.
+  const studentResponses = Array.isArray(submissionPayload)
+    ? submissionPayload
+    : (submissionPayload && submissionPayload.responses) || [];
+  const hintsUsedArr = (!Array.isArray(submissionPayload) && submissionPayload && submissionPayload.hintsUsed) || [];
+  const timeSpentArr = (!Array.isArray(submissionPayload) && submissionPayload && submissionPayload.timeSpentSec) || [];
+  const totalTimeSec = (!Array.isArray(submissionPayload) && submissionPayload && Number(submissionPayload.totalTimeSec)) || 0;
+
   const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
   const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
 
@@ -837,7 +937,7 @@ function submitStudentQuest(questId, studentResponses) {
         index: idx,
         question: q.question,
         expectedAnswer: String(q.answer).trim(),
-        studentAnswer: String((studentResponses && studentResponses[idx]) || "").trim()
+        studentAnswer: String(studentResponses[idx] || "").trim()
       });
     }
   });
@@ -859,8 +959,12 @@ function submitStudentQuest(questId, studentResponses) {
   const summaryLines = [];
 
   const results = quest.questions.map(function(q, idx) {
-    const studentAns = String((studentResponses && studentResponses[idx]) || "").trim();
+    const studentAns = String(studentResponses[idx] || "").trim();
     const expected = String(q.answer).trim();
+    const hintsUsed = Number(hintsUsedArr[idx]) || 0;
+    const timeSec = Number(timeSpentArr[idx]) || 0;
+    const assisted = hintsUsed > 0;
+
     let points = 0;
     let status = "wrong";
     let feedbackText = q.explanation || "";
@@ -885,6 +989,12 @@ function submitStudentQuest(questId, studentResponses) {
         const icon = points === 10 ? "✅" : (points === 5 ? "🌗" : "❌");
         summaryLines.push(`${icon} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Reference: "${expected}"\n   AI Feedback: ${feedbackText}`);
       }
+    } else if (q.type === "numeric") {
+      const isMatch = isNumericEquivalent_(studentAns, expected);
+      points = isMatch ? 10 : 0;
+      status = isMatch ? "correct" : "wrong";
+      if (isMatch) fullCorrectCount++;
+      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
     } else {
       const isMatch = studentAns.toLowerCase() === expected.toLowerCase();
       points = isMatch ? 10 : 0;
@@ -897,12 +1007,16 @@ function submitStudentQuest(questId, studentResponses) {
 
     return {
       index: idx,
+      subskillId: q.subskillId || quest.subskillId || "",
       type: q.type,
       question: q.question,
       studentAnswer: studentAns || "(No answer)",
       expectedAnswer: expected,
       points: points,
       status: status,
+      hintsUsed: hintsUsed,
+      assisted: assisted,
+      timeSpentSec: timeSec,
       explanation: feedbackText
     };
   });
@@ -915,9 +1029,10 @@ function submitStudentQuest(questId, studentResponses) {
   const completedDate = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
 
   if (quest.isGuest) {
-    logGuestResult_(spreadsheetId, quest, equivalentCorrect, accuracyPct, completedDate, summaryLines.join("\n"));
+    logGuestResult_(spreadsheetId, quest, equivalentCorrect, accuracyPct, completedDate, totalTimeSec, summaryLines.join("\n"));
   } else {
-    updateMasterSpreadsheet(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed);
+    updateMasterSpreadsheet(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed, totalTimeSec);
+    logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate);
     if (courseId) {
       postScoreToClassroom_(courseId, quest.title, totalScore, maxScore, accuracyPct, summaryLines.join("\n"));
     }
@@ -925,8 +1040,6 @@ function submitStudentQuest(questId, studentResponses) {
       markCourseworkCompleted_(quest.courseId, quest.courseWorkId, quest.title);
     }
   }
-
-  props.deleteProperty(key);
 
   return {
     success: true,
@@ -939,6 +1052,7 @@ function submitStudentQuest(questId, studentResponses) {
     totalQuestions: quest.questions.length,
     pctNum: pctNum,
     accuracyPct: accuracyPct,
+    totalTimeSec: totalTimeSec,
     aiFallbackUsed: aiFallbackUsed,
     results: results
   };
@@ -969,15 +1083,15 @@ function submitGuestFeedback(questId, title, studentName, rating, comment) {
   }
 }
 
-function logGuestResult_(spreadsheetId, quest, equivalentCorrect, pct, date, summaryText) {
+function logGuestResult_(spreadsheetId, quest, equivalentCorrect, pct, date, totalTimeSec, summaryText) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
     let guestSheet = ss.getSheetByName("Guest Tracker");
     if (!guestSheet) {
       guestSheet = ss.insertSheet("Guest Tracker");
-      guestSheet.appendRow(["Completed Date", "Guest Name", "Grade", "Quest Title", "Score (out of Qs)", "Accuracy", "Breakdown"]);
+      guestSheet.appendRow(["Completed Date", "Guest Name", "Grade", "Quest Title", "Score (out of Qs)", "Accuracy", "Total Time (s)", "Breakdown"]);
     }
-    guestSheet.appendRow([date, quest.studentName, quest.gradeLevel || "3rd Grade", quest.title, equivalentCorrect, pct, summaryText]);
+    guestSheet.appendRow([date, quest.studentName, quest.gradeLevel || "3rd Grade", quest.title, equivalentCorrect, pct, totalTimeSec, summaryText]);
   } catch (e) {
     Logger.log("⚠️ Could not log guest result: " + e.message);
   }
@@ -1083,14 +1197,14 @@ function logToMasterSpreadsheet(spreadsheetId, questId, data, url) {
       "",
       "Assigned",
       "",
-      `Grade: ${data.gradeLevel || "3rd Grade"} | Mode: ${data.questionMode || "mcq_only"} | Engine: ${data.source} | Quest: ${url}`
+      `Grade: ${data.gradeLevel || "3rd Grade"} | Subskill: ${data.subskillId || "General"} | Verifier: ${data.verifierStatus || "Standard"} | Engine: ${data.source} | Quest: ${url}`
     ]);
   } catch (e) {
     Logger.log("❌ Error appending to Master Spreadsheet: " + e.message);
   }
 }
 
-function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct, date, isPending) {
+function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct, date, isPending, totalTimeSec) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
     const sheet = ss.getSheetByName("Assignments Tracker");
@@ -1106,7 +1220,7 @@ function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct,
         sheet.getRange(i + 1, 12).setValue(
           isPending
             ? `Submitted ${date} — AI grader busy; review in Classroom/logs`
-            : `Score: ${equivalentCorrect}/${totalQuestions} pts (${pct})`
+            : `Score: ${equivalentCorrect}/${totalQuestions} pts (${pct}) | Time: ${totalTimeSec}s`
         );
         break;
       }
@@ -1114,6 +1228,565 @@ function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct,
   } catch (e) {
     Logger.log("❌ Error updating Master Spreadsheet: " + e.message);
   }
+}
+
+/**
+ * ===== MASTERY TRACKING / CURRICULUM / NIGHTLY PRE-BUILD (merged from main) =====
+ */
+const CURRICULUM_NODES = {
+  "G3-MATH-BAR-01": {
+    subskillId: "G3-MATH-BAR-01",
+    grade: "3rd Grade",
+    subject: "Math",
+    skill: "Bar Modeling",
+    subskill: "Multiplicative Comparison (Known Total)",
+    label: "G3-MATH-BAR-01 • Bar Modeling: Multiplicative Comparison (Seeded + Verified)",
+    prerequisites: ["G3-MATH-MUL-01"],
+    seeded: true,
+    masteryMinUnassistedPct: 80,
+    masteryMinItems: 8,
+    masteryMinSessions: 2
+  }
+};
+
+function randChoice_(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function randInt_(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function containsBannedPhrasing_(text) {
+  const bannedPatterns = [
+    /\btimes\s+more\s+than\b/i,
+    /\btimes\s+greater\s+than\b/i,
+    /\btimes\s+fewer\s+than\b/i,
+    /\btimes\s+less\s+than\b/i,
+    /\bgave\s+away\s+a\s+third\b/i
+  ];
+  for (let i = 0; i < bannedPatterns.length; i++) {
+    if (bannedPatterns[i].test(text)) {
+      return bannedPatterns[i].toString();
+    }
+  }
+  return null;
+}
+
+function isNumericEquivalent_(studentRaw, expectedRaw) {
+  const s = String(studentRaw || "").trim().toLowerCase();
+  const e = String(expectedRaw || "").trim().toLowerCase();
+  if (s === e) return true;
+
+  const sMatch = s.match(/-?\d+(\.\d+)?/);
+  const eMatch = e.match(/-?\d+(\.\d+)?/);
+  if (sMatch && eMatch) {
+    return Math.abs(Number(sMatch[0]) - Number(eMatch[0])) < 1e-6;
+  }
+  return false;
+}
+
+function generateBar01Seed_(stageIndex, totalCount) {
+  const ratio = totalCount > 1 ? stageIndex / (totalCount - 1) : 0.5;
+  let stage = "Core Challenge";
+  if (ratio < 0.3) stage = "Warm-up";
+  else if (ratio >= 0.7) stage = "Boss Level";
+
+  let u, k, d;
+  if (stage === "Warm-up") {
+    u = randInt_(6, 10);
+    k = randChoice_([2, 3]);
+    d = 0;
+  } else if (stage === "Core Challenge") {
+    u = randInt_(7, 13);
+    k = randChoice_([2, 3]);
+    d = randChoice_([4, 5, 6, 8]);
+  } else {
+    u = randInt_(9, 15);
+    k = randChoice_([3, 4]);
+    d = randChoice_([6, 8, 9, 10, 12]);
+  }
+
+  const A = u;
+  const B = k * u + d;
+  const T = A + B;
+  const targetType = (stage === "Warm-up") ? "B" : randChoice_(["B", "diff"]);
+  const answer = (targetType === "B") ? B : (B - A);
+
+  const visualSpec = {
+    type: "bar_model",
+    bars: [
+      { label: "Smaller (A)", units: 1, unitValue: "?", offset: 0, offsetLabel: "" },
+      { label: "Larger (B)", units: k, unitValue: "?", offset: d, offsetLabel: d > 0 ? ("+" + d) : "" }
+    ],
+    totalBracket: { value: String(T) },
+    targetLabel: targetType === "B" ? "Find Larger (B)" : "Find Difference (B − A)"
+  };
+
+  return {
+    subskillId: "G3-MATH-BAR-01",
+    archetype: "multiplicative_comparison_known_total",
+    stage: stage,
+    params: { u: u, k: k, d: d, T: T, A: A, B: B, targetType: targetType },
+    answer: String(answer),
+    visualSpec: visualSpec
+  };
+}
+
+function verifyBar01StoryDeterministic_(seed, questionText) {
+  const q = String(questionText || "");
+  if (!q || q.indexOf("?") === -1) return "Missing question mark";
+
+  const banned = containsBannedPhrasing_(q);
+  if (banned) return "Banned phrasing (" + banned + ")";
+
+  const totalRegex = new RegExp("\\b" + seed.params.T + "\\b");
+  if (!totalRegex.test(q)) return "Missing total T=" + seed.params.T;
+
+  if (seed.params.d > 0) {
+    const offsetRegex = new RegExp("\\b" + seed.params.d + "\\b");
+    if (!offsetRegex.test(q)) return "Missing offset d=" + seed.params.d;
+  }
+
+  const kWords = {
+    2: ["2", "twice", "two times", "double"],
+    3: ["3", "three times", "triple"],
+    4: ["4", "four times"]
+  };
+  const allowedK = kWords[seed.params.k] || [String(seed.params.k)];
+  const hasK = allowedK.some(function(w) {
+    return new RegExp("\\b" + w + "\\b", "i").test(q);
+  });
+  if (!hasK) return "Missing multiplier k=" + seed.params.k;
+
+  return null;
+}
+
+function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries) {
+  const systemInstruction = [
+    `You are rewriting defective Grade 3 math word problems for ${studentName}.`,
+    "Fix ONLY the listed failed items so each problem strictly satisfies its exact (k, d, T, targetType) parameters:",
+    "- Use '<k> times as many <items> as' (NEVER 'times more than').",
+    "- Include exact integer T and (if d > 0) exact integer d.",
+    "- If targetType == 'B', ask for the larger entity's total. If targetType == 'diff', ask how many more the larger entity has than the smaller entity."
+  ].join("\n");
+
+  const promptText = `Theme: ${theme}\nRewrite these failed items:\n` + failedEntries.map(function(entry) {
+    return JSON.stringify({
+      index: entry.index,
+      reasonItFailed: entry.reason,
+      requiredParams: entry.seed.params,
+      previousDraft: entry.item.question
+    });
+  }).join("\n");
+
+  const schema = {
+    type: "OBJECT",
+    properties: {
+      repaired: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            index: { type: "INTEGER" },
+            entityA: { type: "STRING" },
+            entityB: { type: "STRING" },
+            question: { type: "STRING" },
+            hints: { type: "ARRAY", items: { type: "STRING" } },
+            explanation: { type: "STRING" }
+          },
+          required: ["index", "entityA", "entityB", "question", "hints", "explanation"]
+        }
+      }
+    },
+    required: ["repaired"]
+  };
+
+  const res = callLlmJson_(routingMode, systemInstruction, promptText, schema, false);
+  return res.data.repaired || [];
+}
+
+function generateSeededBar01Quest_(cfg) {
+  const seeds = [];
+  for (let i = 0; i < cfg.questionCount; i++) {
+    seeds.push(generateBar01Seed_(i, cfg.questionCount));
+  }
+
+  const systemInstruction = [
+    `You are The Quest Architect writing a Grade 3 narrative wrapper for ${cfg.studentName}.`,
+    "CRITICAL MATH INTEGRITY RULES:",
+    "1. You are given exact pre-computed parameters (k, d, T, targetType) for each item. NEVER change any number.",
+    "2. Express multiplication strictly as '<k> times as many <items> as' (or 'twice as many'). NEVER write 'times more than' or 'times greater than'.",
+    "3. If d > 0, express it as '<d> more <items> than <k> times as many...'. If d == 0, omit any additive offset.",
+    "4. Always state the combined total T clearly (e.g., 'Together they have <T> <items>.').",
+    "5. Use countable whole discrete items (stickers, shells, star-gems, lap tokens, pastries).",
+    "6. Match targetType strictly: if targetType == 'B', ask for the larger entity's amount. If targetType == 'diff', ask 'How many more <items> does <Entity B> have than <Entity A>?'",
+    "7. Provide 3 concise progressive hints per item (Hint 1 = box-drawing nudge, Hint 2 = subtract d from T before dividing by k+1, Hint 3 = worked first step without stating the final answer)."
+  ].join("\n");
+
+  const seedSpecsText = seeds.map(function(s, idx) {
+    return JSON.stringify({
+      index: idx,
+      stage: s.stage,
+      k: s.params.k,
+      d: s.params.d,
+      T: s.params.T,
+      targetType: s.params.targetType,
+      referenceSolutionForHintsOnly: { u: s.params.u, B: s.params.B, answer: s.answer }
+    });
+  }).join("\n");
+
+  const userPrompt = [
+    `Theme: ${cfg.theme}`,
+    `Student: Agent ${cfg.studentName} (${cfg.gradeLevel})`,
+    `Write a mission title, a 2-3 sentence opening story, and ${seeds.length} word problems matching these exact parameter specs:`,
+    seedSpecsText
+  ].join("\n\n");
+
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      title: { type: "STRING" },
+      story: { type: "STRING" },
+      items: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            index: { type: "INTEGER" },
+            entityA: { type: "STRING" },
+            entityB: { type: "STRING" },
+            question: { type: "STRING" },
+            hints: { type: "ARRAY", items: { type: "STRING" } },
+            explanation: { type: "STRING" }
+          },
+          required: ["index", "entityA", "entityB", "question", "hints", "explanation"]
+        }
+      }
+    },
+    required: ["title", "story", "items"]
+  };
+
+  const genRes = callLlmJson_(cfg.aiRouting, systemInstruction, userPrompt, responseSchema, false);
+  const generatorModel = genRes.model;
+  const draftMeta = genRes.data;
+  const rawItems = draftMeta.items || [];
+
+  const failedEntries = [];
+  seeds.forEach(function(seed, idx) {
+    const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
+    const err = verifyBar01StoryDeterministic_(seed, item.question);
+    if (err) {
+      failedEntries.push({ index: idx, seed: seed, item: item, reason: err });
+    }
+  });
+
+  let verifierStatus = "Code-Computed + 0ms Code QA";
+  if (failedEntries.length > 0) {
+    const repairedList = repairFailedBar01Items_(cfg.aiRouting, cfg.theme, cfg.studentName, failedEntries);
+    repairedList.forEach(function(rep) {
+      const targetSlot = rawItems.findIndex(function(x) { return x.index === rep.index; });
+      if (targetSlot !== -1) rawItems[targetSlot] = rep;
+      else rawItems[rep.index] = rep;
+    });
+
+    const stillBroken = [];
+    seeds.forEach(function(seed, idx) {
+      const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
+      const err = verifyBar01StoryDeterministic_(seed, item.question);
+      if (err) stillBroken.push(`Q${idx + 1}: ${err}`);
+    });
+    if (stillBroken.length > 0) {
+      throw new Error("Story verification failed after repair: " + stillBroken.join("; "));
+    }
+    verifierStatus = `Code-Computed + Repaired (${failedEntries.length} item)`;
+  }
+
+  const finalQuestions = seeds.map(function(seed, idx) {
+    const item = rawItems.find(function(x) { return x.index === idx; }) || rawItems[idx] || {};
+    const vis = JSON.parse(JSON.stringify(seed.visualSpec));
+    if (item.entityA) vis.bars[0].label = item.entityA;
+    if (item.entityB) vis.bars[1].label = item.entityB;
+
+    return {
+      stage: seed.stage,
+      subskillId: seed.subskillId,
+      archetype: seed.archetype,
+      type: "numeric",
+      question: item.question || "",
+      options: [],
+      answer: seed.answer,
+      seedParams: seed.params,
+      visualSpec: vis,
+      hints: Array.isArray(item.hints) && item.hints.length >= 3
+        ? item.hints.slice(0, 3)
+        : [
+            "Draw 1 equal box for the smaller amount, and " + seed.params.k + " equal boxes" + (seed.params.d > 0 ? (" plus " + seed.params.d) : "") + " for the larger amount.",
+            "Look at the bar model above! Subtract " + seed.params.d + " from the total " + seed.params.T + " so only equal-sized boxes remain.",
+            seed.params.T + " - " + seed.params.d + " = " + (seed.params.T - seed.params.d) + ". Split equally across " + (seed.params.k + 1) + " boxes to get 1 box = " + seed.params.u + "."
+          ],
+      explanation: item.explanation || `1 unit = ${seed.params.u}, Larger = ${seed.params.B}, Answer = ${seed.answer}.`
+    };
+  });
+
+  return {
+    title: draftMeta.title || "Bar-Model Reasoning Mission",
+    topic: "G3-MATH-BAR-01 • Multiplicative Comparison",
+    style: "puzzle",
+    difficulty: cfg.difficultyNum >= 7 ? "hard" : "medium",
+    story: draftMeta.story || `Welcome, Agent ${cfg.studentName}! Solve each bar-model puzzle to unlock the vault.`,
+    questions: finalQuestions,
+    source: generatorModel,
+    verifierStatus: verifierStatus,
+    aiRouting: cfg.aiRouting,
+    studentName: cfg.studentName,
+    gradeLevel: cfg.gradeLevel,
+    subject: cfg.subject,
+    subskillId: "G3-MATH-BAR-01",
+    questionMode: "numeric_only",
+    rsmMode: true,
+    difficultyRating: cfg.difficultyNum
+  };
+}
+
+function archiveQuestToDrive_(folderId, questObj) {
+  try {
+    const folder = DriveApp.getFolderById(folderId);
+    const safeName = String(questObj.studentName || "student").replace(/[^a-zA-Z0-9]/g, "");
+    const fileName = `${questObj.questId}_${safeName}.json`;
+    const file = folder.createFile(fileName, JSON.stringify(questObj), MimeType.PLAIN_TEXT);
+    return file.getId();
+  } catch (e) {
+    Logger.log("⚠️ Could not archive quest to Drive: " + e.message);
+    return "";
+  }
+}
+
+function loadArchivedQuest_(questId) {
+  const props = PropertiesService.getScriptProperties();
+  const ptrRaw = props.getProperty("QUEST_PTR_" + questId);
+  if (ptrRaw) {
+    const pointer = JSON.parse(ptrRaw);
+    if (pointer.status === "completed") return null;
+    try {
+      const file = DriveApp.getFileById(pointer.driveFileId);
+      const quest = JSON.parse(file.getBlob().getDataAsString());
+      return { quest: quest, pointer: pointer };
+    } catch (e) {
+      Logger.log("⚠️ Could not load archived quest from Drive: " + e.message);
+      return null;
+    }
+  }
+  const legacyRaw = props.getProperty("ASSIGNMENT_" + questId);
+  if (!legacyRaw) return null;
+  return { quest: JSON.parse(legacyRaw), pointer: { legacy: true } };
+}
+
+function logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate) {
+  try {
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    let qSheet = ss.getSheetByName("QuestionAttempts");
+    if (!qSheet) {
+      qSheet = ss.insertSheet("QuestionAttempts");
+      qSheet.appendRow([
+        "Timestamp", "QuestId", "Student", "SubskillId", "QuestionIdx",
+        "Type", "Points", "Status", "HintsUsed", "Assisted", "TimeSpentSec", "StudentAnswer", "ExpectedAnswer"
+      ]);
+    }
+
+    results.forEach(function(r) {
+      qSheet.appendRow([
+        completedDate,
+        quest.questId,
+        quest.studentName,
+        r.subskillId || "UNSPECIFIED",
+        r.index + 1,
+        r.type,
+        r.points,
+        r.status,
+        r.hintsUsed,
+        r.assisted ? "YES" : "NO",
+        r.timeSpentSec,
+        r.studentAnswer,
+        r.expectedAnswer
+      ]);
+    });
+
+    const allRows = qSheet.getDataRange().getValues();
+    const agg = {};
+    for (let i = 1; i < allRows.length; i++) {
+      const stu = String(allRows[i][2]);
+      const sub = String(allRows[i][3]);
+      if (!sub || sub === "UNSPECIFIED") continue;
+      const key = stu + "||" + sub;
+      if (!agg[key]) {
+        agg[key] = {
+          student: stu,
+          subskillId: sub,
+          totalItems: 0,
+          unassistedItems: 0,
+          unassistedCorrect: 0,
+          totalTimeUnassisted: 0,
+          sessions: {}
+        };
+      }
+      const rec = agg[key];
+      rec.totalItems++;
+      rec.sessions[String(allRows[i][1])] = true;
+      const isAssisted = String(allRows[i][9]) === "YES";
+      const pts = Number(allRows[i][6]) || 0;
+      const sec = Number(allRows[i][10]) || 0;
+
+      if (!isAssisted) {
+        rec.unassistedItems++;
+        if (pts === 10) rec.unassistedCorrect++;
+        rec.totalTimeUnassisted += sec;
+      }
+    }
+
+    let mSheet = ss.getSheetByName("MasteryState");
+    if (!mSheet) {
+      mSheet = ss.insertSheet("MasteryState");
+    } else {
+      mSheet.clearContents();
+    }
+    mSheet.appendRow([
+      "Student", "SubskillId", "UnassistedItems", "UnassistedCorrect",
+      "UnassistedPct", "SessionsCount", "Status", "AvgUnassistedSec", "LastUpdated"
+    ]);
+
+    Object.keys(agg).forEach(function(key) {
+      const rec = agg[key];
+      const node = CURRICULUM_NODES[rec.subskillId] || { masteryMinUnassistedPct: 80, masteryMinItems: 8, masteryMinSessions: 2 };
+      const pct = rec.unassistedItems > 0 ? Math.round((rec.unassistedCorrect / rec.unassistedItems) * 100) : 0;
+      const sessCount = Object.keys(rec.sessions).length;
+      const avgSec = rec.unassistedItems > 0 ? Math.round(rec.totalTimeUnassisted / rec.unassistedItems) : 0;
+      const isMastered = (
+        rec.unassistedItems >= node.masteryMinItems &&
+        sessCount >= node.masteryMinSessions &&
+        pct >= node.masteryMinUnassistedPct
+      );
+      mSheet.appendRow([
+        rec.student,
+        rec.subskillId,
+        rec.unassistedItems,
+        rec.unassistedCorrect,
+        pct,
+        sessCount,
+        isMastered ? "MASTERED" : "IN_PROGRESS",
+        avgSec,
+        completedDate
+      ]);
+    });
+  } catch (e) {
+    Logger.log("⚠️ Could not log QuestionAttempts/MasteryState: " + e.message);
+  }
+}
+
+function getPlannerRecommendation(pin) {
+  assertOwner_(pin);
+  const node = CURRICULUM_NODES["G3-MATH-BAR-01"];
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+  const stats = {
+    unassistedItems: 0,
+    unassistedCorrect: 0,
+    unassistedPct: 0,
+    sessionsCount: 0,
+    status: "IN_PROGRESS",
+    rationale: "No attempts logged yet."
+  };
+  try {
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    const mSheet = ss.getSheetByName("MasteryState");
+    if (mSheet) {
+      const rows = mSheet.getDataRange().getValues();
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]) === "Kavya" && String(rows[i][1]) === node.subskillId) {
+          stats.unassistedItems = Number(rows[i][2]) || 0;
+          stats.unassistedCorrect = Number(rows[i][3]) || 0;
+          stats.unassistedPct = Number(rows[i][4]) || 0;
+          stats.sessionsCount = Number(rows[i][5]) || 0;
+          stats.status = rows[i][6] || "IN_PROGRESS";
+          stats.rationale = `${stats.unassistedItems} unassisted items, ${stats.unassistedPct}% correct across ${stats.sessionsCount} sessions.`;
+          break;
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log("⚠️ Could not read MasteryState: " + e.message);
+  }
+  return {
+    recommendedSubject: "Math",
+    recommendedFocus: node.label,
+    recommendedSubskillId: node.subskillId,
+    recommendedRsmMode: true,
+    recommendedCount: "5",
+    stats: stats
+  };
+}
+
+function getPrebuiltQuestDraft(pin) {
+  assertOwner_(pin);
+  const props = PropertiesService.getScriptProperties();
+  const fileId = props.getProperty("PREBUILT_NEXT_FILE_ID");
+  if (!fileId) return null;
+  try {
+    const file = DriveApp.getFileById(fileId);
+    const draft = JSON.parse(file.getBlob().getDataAsString());
+    draft.verifierStatus = (draft.verifierStatus || "") + " • Pre-Built Overnight ⚡";
+    props.deleteProperty("PREBUILT_NEXT_FILE_ID");
+    return draft;
+  } catch (e) {
+    Logger.log("⚠️ Could not load pre-built quest draft: " + e.message);
+    props.deleteProperty("PREBUILT_NEXT_FILE_ID");
+    return null;
+  }
+}
+
+function nightlyPrebuildKavyaQuest() {
+  const props = PropertiesService.getScriptProperties();
+  const savedPin = props.getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
+  const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
+  try {
+    const plan = getPlannerRecommendation(savedPin);
+    const draft = generateQuestDraft({
+      parentPin: savedPin,
+      studentName: "Kavya",
+      gradeLevel: "3rd Grade",
+      subject: plan.recommendedSubject || "Math",
+      focus: plan.recommendedFocus,
+      difficulty: "5",
+      questionCount: plan.recommendedCount || "5",
+      questionMode: "numeric_only",
+      aiRouting: "gemini_only",
+      theme: "",
+      rsmMode: true
+    });
+    draft.prebuiltAt = new Date().toISOString();
+    const folder = DriveApp.getFolderById(folderId);
+    const file = folder.createFile("PREBUILT_KAVYA_NEXT.json", JSON.stringify(draft), MimeType.PLAIN_TEXT);
+    props.setProperty("PREBUILT_NEXT_FILE_ID", file.getId());
+    Logger.log("✅ Nightly pre-build complete: " + file.getId());
+  } catch (e) {
+    Logger.log("❌ Nightly pre-build failed: " + e.message);
+  }
+}
+
+function setupNightlyPrebuildTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(function(t) {
+    if (t.getHandlerFunction() === "nightlyPrebuildKavyaQuest") {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger("nightlyPrebuildKavyaQuest")
+    .timeBased()
+    .atHour(3)
+    .everyDays(1)
+    .inTimezone("America/New_York")
+    .create();
+  Logger.log("✅ Nightly pre-build trigger set for 3:00 AM America/New_York.");
 }
 
 function util_deleteAllTriggers() {
