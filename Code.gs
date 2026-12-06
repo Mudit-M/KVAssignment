@@ -27,11 +27,11 @@ const MODEL_CONFIG = {
   },
   openai: {
     light: "gpt-6-luna",            // Standard quests & open-ended grading
-    heavy: "gpt-6.1-terra"          // RSM/AoPS, Difficulty 7+, or 20-Q quests
+    heavy: "gpt-6.2-astra"          // RSM/AoPS, Difficulty 7+, or 20-Q quests (upgraded from gpt-6.1-terra)
   },
   claude: {
     light: "claude-haiku-5-5",      // Standard quests & open-ended grading
-    heavy: "claude-haiku-5-5"       // RSM/AoPS, Difficulty 7+, or 20-Q quests
+    heavy: "claude-opus-5-5"        // RSM/AoPS, Difficulty 7+, or 20-Q quests (upgraded from claude-haiku-5-5)
   }
 };
 
