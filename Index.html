@@ -298,7 +298,8 @@
         </div>
       </div>
 
-<div>
+      <div class="grid-2">
+        <div>
           <label for="questionMode">5. Question Format & Grading</label>
           <select id="questionMode">
             <option value="mcq_only" selected>All Multiple Choice (Instant Grading)</option>
@@ -631,9 +632,15 @@
           handleStudentNameChange();
           document.getElementById("previewCard").classList.add("hidden");
 
-          const modeText = res.skippedClassroom
-            ? `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from Kavya's metrics" : "Classroom skipped"}).`
-            : `✅ Assigned to Google Classroom for Kavya: <strong>"${escapeHtml(res.title)}"</strong>!`;
+          let modeText;
+          if (MODE === "guest") {
+            // Guest parent is looking at this screen themselves — plain, no admin/internal jargon.
+            modeText = `✅ Quest ready: <strong>"${escapeHtml(res.title)}"</strong>. Share the link below with ${escapeHtml(res.studentName)} to get started.`;
+          } else if (res.skippedClassroom) {
+            modeText = `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from Kavya's metrics" : "Classroom skipped"}).`;
+          } else {
+            modeText = `✅ Assigned to Google Classroom for Kavya: <strong>"${escapeHtml(res.title)}"</strong>!`;
+          }
 
           showStatus(
             `${modeText}
