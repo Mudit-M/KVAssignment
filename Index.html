@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Kavya Quest Architect 🧭✨</title>
+  <title>Kids Quest Studio 🧭✨</title>
   <style>
     :root {
       --bg: #f6f8fc;
@@ -216,9 +216,9 @@
     </div>
   <? } else { ?>
     <header>
-      <h1>🧭 <?= mode === "owner" ? "Kavya Quest Architect" : "Practice Quest Builder" ?></h1>
+      <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
-        <span id="modeBadge" class="badge">v5.1 • Kavya Mode</span>
+        <span id="modeBadge" class="badge">v5.1 • Primary Mode</span>
         <? if (mode === "owner") { ?>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
           🔐 PIN:
@@ -259,7 +259,7 @@
       </div>
 
       <div id="guestNote" class="guest-note">
-        🛡️ <strong>Guest Mode Active:</strong> Quest will address this friend by name, use a <code>G#</code> code, skip Google Classroom, and exclude scores from Kavya's tracking sheet.
+        🛡️ <strong>Guest Mode Active:</strong> Quest will address this friend by name, use a <code>G#</code> code, skip Google Classroom, and exclude scores from the main tracking sheet.
       </div>
 
       <div class="grid-2">
@@ -361,7 +361,7 @@
       </div>
 
       <div style="margin-bottom: 12px;">
-        <label for="editTitle">Mission Title (A# for Kavya / G# for Guest added automatically)</label>
+        <label for="editTitle">Mission Title (A# for Primary Student / G# for Guest added automatically)</label>
         <input type="text" id="editTitle" />
       </div>
 
@@ -437,7 +437,7 @@
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
-        badge.textContent = "v5.1 • Kavya Mode";
+        badge.textContent = "v5.1 • Primary Mode";
         badge.classList.remove("badge-guest");
         note.style.display = "none";
         if (classBtn) classBtn.disabled = false;
@@ -637,9 +637,9 @@
             // Guest parent is looking at this screen themselves — plain, no admin/internal jargon.
             modeText = `✅ Quest ready: <strong>"${escapeHtml(res.title)}"</strong>. Share the link below with ${escapeHtml(res.studentName)} to get started.`;
           } else if (res.skippedClassroom) {
-            modeText = `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from Kavya's metrics" : "Classroom skipped"}).`;
+            modeText = `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from the main tracking sheet" : "Classroom skipped"}).`;
           } else {
-            modeText = `✅ Assigned to Google Classroom for Kavya: <strong>"${escapeHtml(res.title)}"</strong>!`;
+            modeText = `✅ Assigned to Google Classroom for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong>!`;
           }
 
           showStatus(

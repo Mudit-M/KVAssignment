@@ -191,7 +191,7 @@ function doGet(e) {
   template.lockedName = boundName;
 
   return template.evaluate()
-    .setTitle(mode === "owner" ? "Kavya Quest Architect 🧭✨" : "Practice Quest Builder 🧭")
+    .setTitle(mode === "owner" ? "Kids Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
