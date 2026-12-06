@@ -62,6 +62,45 @@ function getGuestKeyMap_() {
 }
 
 /**
+ * The bare web app URL (no params) used to mean "owner" — so stripping a
+ * guest's ?build= key off their link handed them your whole admin console.
+ * Now owner access needs its OWN secret token, generated once and stored in
+ * Script Properties, never guessable like a dropped query param would be.
+ */
+const ADMIN_KEY_PROP = "ADMIN_ACCESS_KEY";
+
+function getAdminKey_() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty(ADMIN_KEY_PROP);
+  if (!key) {
+    key = Utilities.getUuid().replace(/-/g, "").slice(0, 20);
+    props.setProperty(ADMIN_KEY_PROP, key);
+  }
+  return key;
+}
+
+/**
+ * ADMIN ONLY — run manually from the Apps Script editor once, then check
+ * View > Executions (or Logger) for the logged URL. That's your private
+ * admin link going forward — bookmark it instead of the bare /exec or /dev
+ * URL. Safe to run again any time; it won't change the token once it exists.
+ */
+function showAdminLink() {
+  const url = ScriptApp.getService().getUrl();
+  Logger.log(`🔐 Your private admin link:\n${url}?admin=${getAdminKey_()}`);
+}
+
+/**
+ * ADMIN ONLY — invalidates your current admin link (e.g. if you think it
+ * leaked) and generates a fresh one. Run this, then run showAdminLink()
+ * again to get the new URL.
+ */
+function rotateAdminKey() {
+  PropertiesService.getScriptProperties().deleteProperty(ADMIN_KEY_PROP);
+  Logger.log("🔄 Admin key rotated. Run showAdminLink() to get your new URL.");
+}
+
+/**
  * ADMIN ONLY — run manually from the Apps Script editor, never from a web page.
  * Example: addGuestKey("naissa2026", "Naissa")
  * Then share: <web app URL>?build=naissa2026
@@ -233,8 +272,20 @@ function doGet(e) {
   }
 
   const buildKey = e && e.parameter && e.parameter.build ? String(e.parameter.build).trim() : "";
+  const adminKey = e && e.parameter && e.parameter.admin ? String(e.parameter.admin).trim() : "";
+  const isOwner = adminKey && adminKey === getAdminKey_();
   const boundName = buildKey ? (getGuestKeyMap_()[buildKey] || "") : "";
-  const mode = !buildKey ? "owner" : (boundName ? "guest" : "guest_invalid");
+
+  // Bare URL (no admin token, no guest key — including a guest link with its
+  // ?build= stripped off) now lands on the locked screen, NOT the console.
+  let mode;
+  if (isOwner) {
+    mode = "owner";
+  } else if (buildKey) {
+    mode = boundName ? "guest" : "guest_invalid";
+  } else {
+    mode = "guest_invalid";
+  }
 
   // Single shared template (Index.html) for both the parent and the guest
   // builder — same generation options maintained in one place; mode just
