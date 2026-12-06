@@ -236,10 +236,10 @@
       <div class="grid-2" style="margin-bottom: 14px;">
         <div>
           <? if (mode === "owner") { ?>
-          <label for="studentName">0. Student / Agent Name (Guest Mode if not Kavya)</label>
+          <label for="studentName">Student / Agent Name (Guest Mode if not Kavya)</label>
           <input type="text" id="studentName" value="Kavya" oninput="handleStudentNameChange()" placeholder="Kavya" />
           <? } else { ?>
-          <label for="studentName">0. Student / Agent Name</label>
+          <label for="studentName">Student / Agent Name</label>
           <input type="text" id="studentName" value="<?= lockedName ?>" readonly style="background:#f1f5f9; cursor:not-allowed;" />
           <? } ?>
         </div>
