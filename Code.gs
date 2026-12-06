@@ -395,10 +395,6 @@ function doGet(e) {
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
 
-function getAboutPageHtml() {
-  return HtmlService.createHtmlOutputFromFile("About").getContent();
-}
-
 /**
  * =========================================================================
  * 2. DETERMINISTIC SEED GENERATORS & 1,000-RUN INVARIANT UNIT TEST
