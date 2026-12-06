@@ -25,6 +25,19 @@
       padding: 20px 14px 60px;
     }
     .container { max-width: 740px; margin: 0 auto; }
+    .mission-illustration {
+      position: relative;
+      height: 130px;
+      border-radius: 18px;
+      margin-bottom: 14px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+    }
+    .mission-illustration .motif-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .mission-illustration .hero-emoji { position: relative; font-size: 3.6rem; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.25)); }
     .mission-header {
       background: linear-gradient(135deg, #312e81, #4f46e5);
       color: #fff;
@@ -239,6 +252,7 @@
     </div>
 
     <div id="questView" class="hidden">
+      <div id="missionIllustration"></div>
       <div class="mission-header">
         <div class="agent-pill" id="agentBadge">AGENT BRIEFING</div>
         <h1 id="missionTitle"></h1>
@@ -326,6 +340,77 @@
         .getQuestForStudent(QUEST_ID);
     }
 
+    // Hand-built illustration library, keyed by theme keyword — not AI-generated,
+    // not a data diagram. One illustrated "scene" per quest, matched against the
+    // quest's title + story text (since the AI picks/invents the theme wording).
+    const THEME_LIBRARY = [
+      { keys: ["dolphin", "ocean", "reef", "sea"], emoji: "🐬", motif: "waves", c1: "#0ea5e9", c2: "#22d3ee" },
+      { keys: ["chess", "kingdom", "royal", "castle"], emoji: "♟️", motif: "confetti", c1: "#6d28d9", c2: "#f59e0b" },
+      { keys: ["treehouse", "library", "enchant"], emoji: "📚", motif: "leaves", c1: "#16a34a", c2: "#84cc16" },
+      { keys: ["mars", "colony", "greenhouse"], emoji: "🪐", motif: "stars", c1: "#312e81", c2: "#6366f1" },
+      { keys: ["rocket", "quantum", "time-train", "time train", "express"], emoji: "🚀", motif: "stars", c1: "#312e81", c2: "#6366f1" },
+      { keys: ["concert", "symphony", "music", "orchestra"], emoji: "🎵", motif: "notes", c1: "#db2777", c2: "#a855f7" },
+      { keys: ["dragon", "sanctuary"], emoji: "🐉", motif: "leaves", c1: "#047857", c2: "#ef4444" },
+      { keys: ["gymnast", "championship", "medal"], emoji: "🤸", motif: "confetti", c1: "#ec4899", c2: "#f59e0b" },
+      { keys: ["bakery", "coral", "cupcake", "cake"], emoji: "🧁", motif: "sparkle", c1: "#f472b6", c2: "#fde68a" },
+      { keys: ["train", "engine"], emoji: "🚂", motif: "clock", c1: "#b45309", c2: "#4f46e5" },
+      { keys: ["swim", "relay", "pool", "olympic"], emoji: "🏊", motif: "waves", c1: "#0284c7", c2: "#22d3ee" },
+      { keys: ["museum", "mystery", "code-break", "detective"], emoji: "🕵️", motif: "sparkle", c1: "#334155", c2: "#f59e0b" }
+    ];
+    const DEFAULT_THEME = { emoji: "🧭", motif: "stars", c1: "#4f46e5", c2: "#818cf8" };
+
+    function pickTheme_(text) {
+      const t = (text || "").toLowerCase();
+      for (let i = 0; i < THEME_LIBRARY.length; i++) {
+        if (THEME_LIBRARY[i].keys.some(function(k) { return t.indexOf(k) !== -1; })) return THEME_LIBRARY[i];
+      }
+      return DEFAULT_THEME;
+    }
+
+    function motifSvg_(motif) {
+      switch (motif) {
+        case "waves":
+          return '<path d="M0 68 Q 19 55 38 68 T 76 68 T 114 68 T 150 68" stroke="#fff" stroke-width="3" fill="none" opacity="0.45"/>' +
+                 '<path d="M0 85 Q 19 72 38 85 T 76 85 T 114 85 T 150 85" stroke="#fff" stroke-width="3" fill="none" opacity="0.3"/>';
+        case "stars":
+          return [[18,16],[132,22],[102,58],[26,68],[140,78],[64,12]].map(function(p) {
+            return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.8" fill="#fff" opacity="0.85"/>';
+          }).join("");
+        case "notes":
+          return '<text x="14" y="34" font-size="20" fill="#fff" opacity="0.55">♪</text>' +
+                 '<text x="122" y="50" font-size="24" fill="#fff" opacity="0.45">♫</text>' +
+                 '<text x="24" y="78" font-size="16" fill="#fff" opacity="0.45">♪</text>';
+        case "leaves":
+          return '<ellipse cx="18" cy="20" rx="10" ry="5" fill="#fff" opacity="0.3" transform="rotate(-20 18 20)"/>' +
+                 '<ellipse cx="134" cy="24" rx="10" ry="5" fill="#fff" opacity="0.3" transform="rotate(25 134 24)"/>' +
+                 '<ellipse cx="24" cy="76" rx="10" ry="5" fill="#fff" opacity="0.25" transform="rotate(10 24 76)"/>';
+        case "confetti":
+          return [[14,14],[134,18],[20,80],[130,74],[70,14]].map(function(p) {
+            return '<rect x="' + p[0] + '" y="' + p[1] + '" width="5" height="5" fill="#fff" opacity="0.6" transform="rotate(20 ' + p[0] + ' ' + p[1] + ')"/>';
+          }).join("");
+        case "sparkle":
+          return [[20,20],[130,28],[100,68],[30,64]].map(function(p) {
+            return '<text x="' + p[0] + '" y="' + p[1] + '" font-size="14" opacity="0.6">✨</text>';
+          }).join("");
+        case "clock":
+          return '<circle cx="24" cy="24" r="10" stroke="#fff" stroke-width="2" fill="none" opacity="0.5"/>' +
+                 '<line x1="24" y1="24" x2="24" y2="17" stroke="#fff" stroke-width="2" opacity="0.5"/>' +
+                 '<line x1="24" y1="24" x2="29" y2="24" stroke="#fff" stroke-width="2" opacity="0.5"/>';
+        default:
+          return "";
+      }
+    }
+
+    function renderMissionIllustration(title, story) {
+      const theme = pickTheme_((title || "") + " " + (story || ""));
+      const el = document.getElementById("missionIllustration");
+      if (!el) return;
+      el.style.background = "linear-gradient(135deg, " + theme.c1 + ", " + theme.c2 + ")";
+      el.innerHTML =
+        '<svg class="motif-svg" viewBox="0 0 150 95" preserveAspectRatio="xMidYMid slice">' + motifSvg_(theme.motif) + '</svg>' +
+        '<div class="hero-emoji">' + theme.emoji + '</div>';
+    }
+
     function renderDiagram(d) {
       if (!d || !d.kind || d.kind === "none") return "";
 
@@ -386,6 +471,7 @@
         `AGENT ${q.studentName.toUpperCase()} • ${q.gradeLevel.toUpperCase()} • ${q.subject.toUpperCase()}`;
       document.getElementById("missionTitle").textContent = q.title;
       document.getElementById("missionStory").textContent = q.story;
+      renderMissionIllustration(q.title, q.story);
 
       const container = document.getElementById("questionsContainer");
       container.innerHTML = "";
