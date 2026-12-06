@@ -232,6 +232,21 @@
         <div id="finalSubText" style="font-size: 0.98rem; opacity: 0.95;"></div>
       </div>
       <div id="breakdownContainer"></div>
+
+      <div id="guestFeedbackBox" class="q-card hidden">
+        <div class="q-text" style="margin-bottom:10px;">How fun was this quest? 🎉</div>
+        <div style="display:flex; gap:10px; margin-bottom:12px;" id="funRatingRow">
+          <button type="button" class="option-label" style="justify-content:center; flex:1;" onclick="selectFunRating(this,'😐 Meh')">😐</button>
+          <button type="button" class="option-label" style="justify-content:center; flex:1;" onclick="selectFunRating(this,'🙂 Good')">🙂</button>
+          <button type="button" class="option-label" style="justify-content:center; flex:1;" onclick="selectFunRating(this,'🤩 Awesome')">🤩</button>
+        </div>
+        <textarea class="open-textarea" id="feedbackComment" placeholder="One line about this quest (optional)..." style="min-height:50px;"></textarea>
+        <button class="submit-btn" style="margin-top:10px;" onclick="handleSendFeedback()">Send Feedback</button>
+      </div>
+      <div id="feedbackThanks" class="center-msg hidden" style="margin-top:14px;">
+        <div style="font-size:1.8rem;">💌</div>
+        <p style="color: var(--muted); margin:6px 0 0;">Thanks for the feedback!</p>
+      </div>
     </div>
   </div>
 
@@ -429,8 +444,34 @@
         container.appendChild(card);
       });
 
+      if (res.isGuest) {
+        document.getElementById("guestFeedbackBox").classList.remove("hidden");
+      }
+
       document.getElementById("resultsView").classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    let selectedFunRating = "";
+    function selectFunRating(btn, value) {
+      document.querySelectorAll("#funRatingRow .option-label").forEach(function(el) {
+        el.classList.remove("selected");
+      });
+      btn.classList.add("selected");
+      selectedFunRating = value;
+    }
+
+    function handleSendFeedback() {
+      const comment = (document.getElementById("feedbackComment").value || "").trim();
+      if (!selectedFunRating && !comment) {
+        alert("Pick a face or add a line first!");
+        return;
+      }
+      document.getElementById("guestFeedbackBox").classList.add("hidden");
+      document.getElementById("feedbackThanks").classList.remove("hidden");
+      google.script.run
+        .withFailureHandler(function() { /* best-effort, ignore */ })
+        .submitGuestFeedback(QUEST_ID, questData ? questData.title : "", questData ? questData.studentName : "", selectedFunRating, comment);
     }
 
     function escapeHtml(str) {

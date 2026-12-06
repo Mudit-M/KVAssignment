@@ -281,6 +281,13 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
     ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, parity/invariants, and bar-model logic calibrated to ${gradeLevel}—never rote drill.`
     : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving.`;
 
+  const storyArcInstruction = [
+    `CONNECTED STORY ARC (CRITICAL): Do not write ${questionCount} disconnected word problems. Write ONE continuous mission with a single cast of characters and setting from start to finish.`,
+    `'story' = the opening scene that sets up the whole mission (who ${studentName} is helping, where they are, what the goal is).`,
+    `Each question's 'question' text is the NEXT scene/beat of that same mission — open it with 1 short connecting sentence referencing what just happened narratively (e.g. "With the hatch sealed, Agent ${studentName} moves toward the engine room...") before posing the math.`,
+    `STRICT BOUNDARY: Continue the STORY (setting, characters, situation) across questions, but NEVER reference, reuse, or imply a numeric result, count, or answer from a previous question. Each question's math must stand alone and be independently correct — only the narrative connects, never the numbers. Do not write phrases like "using the X you found earlier" or "with the remaining Y".`
+  ].join("\n");
+
   let formatInstruction;
   if (questionMode === "hybrid") {
     formatInstruction = [
@@ -307,6 +314,7 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
     "ACCURACY RULE: Double-check every arithmetic step and factual detail before writing the question and answer.",
     `PACING across ${questionCount} questions: first ~30% Warm-up, middle ~40% Core Challenge, final ~30% Boss Level.`,
     rigorInstruction,
+    storyArcInstruction,
     formatInstruction,
     "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right."
   ].join("\n");
@@ -632,6 +640,7 @@ function submitStudentQuest(questId, studentResponses) {
     success: true,
     studentName: quest.studentName,
     title: quest.title,
+    isGuest: Boolean(quest.isGuest),
     totalScore: totalScore,
     maxScore: maxScore,
     fullCorrectCount: fullCorrectCount,
@@ -641,6 +650,31 @@ function submitStudentQuest(questId, studentResponses) {
     aiFallbackUsed: aiFallbackUsed,
     results: results
   };
+}
+
+/**
+ * GUEST FEEDBACK: Lightweight 1-click "how fun was this?" capture, logged to its
+ * own sheet. Additive only — does not touch Guest Tracker or any existing row.
+ * Best-effort: never throws back to the student-facing client on failure.
+ */
+function submitGuestFeedback(questId, title, studentName, rating, comment) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    let sheet = ss.getSheetByName("Guest Feedback");
+    if (!sheet) {
+      sheet = ss.insertSheet("Guest Feedback");
+      sheet.appendRow(["Date", "Guest Name", "Quest ID", "Quest Title", "Fun Rating", "Comment"]);
+    }
+    const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
+    const safeComment = String(comment || "").trim().slice(0, 500);
+    sheet.appendRow([date, studentName || "", questId || "", title || "", rating || "", safeComment]);
+    return { success: true };
+  } catch (e) {
+    Logger.log("⚠️ Could not log guest feedback: " + e.message);
+    return { success: false };
+  }
 }
 
 function logGuestResult_(spreadsheetId, quest, equivalentCorrect, pct, date, summaryText) {
