@@ -204,6 +204,46 @@
     .q-options { margin: 8px 0 0 18px; padding: 0; font-size: 0.9rem; }
     .q-answer { margin-top: 8px; font-size: 0.85rem; color: var(--success); font-weight: 600; }
     .hidden { display: none; }
+
+    /* Shared studio palette and typography. */
+    body {
+      background: radial-gradient(ellipse at 85% 0%, #dfedf2, transparent 42rem), #faf7ef;
+      font-family: "Trebuchet MS", system-ui, sans-serif;
+      color: #17283c;
+      padding: clamp(16px, 4vw, 48px) clamp(14px, 4vw, 32px) 60px;
+    }
+    .container { max-width: 940px; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #007b79;
+      outline-offset: 3px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    :root {
+      --primary: #086b64;
+      --primary-hover: #07544f;
+      --text: #17283c;
+      --muted: #4e6273;
+      --border: #d8e1df;
+      --radius: 20px;
+    }
+    header {
+      background: #19324d;
+      color: #fff;
+      border-radius: 24px;
+      padding: clamp(18px, 4vw, 32px);
+      gap: 14px;
+    }
+    header h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); line-height: 1.14; }
+    header p { color: #deebf5; }
+    .card { padding: clamp(16px, 4vw, 28px); box-shadow: 0 10px 26px #19324d0a; }
+
+    .header-right { flex-wrap: wrap; }
+    .btn { min-height: 46px; border-radius: 12px; }
+    .badge:not(.badge-guest) { background: #e5f4ef; }
+    .pin-pill:focus-within { outline: 3px solid #7cddd3; outline-offset: 3px; }
   </style>
 </head>
 <body>
@@ -218,7 +258,7 @@
     <header>
       <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
-        <span id="modeBadge" class="badge">v5.3 • Primary Mode</span>
+        <span id="modeBadge" class="badge">Parent studio</span>
         <a href="<?= appUrl ?>?about=1" title="How Difficulty Level, RSM Rigor and Speed Mode work" style="font-size:0.78rem; color:var(--muted); text-decoration:none; display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:999px; padding:4px 10px; background:#fff;">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill" title="Parent PIN (defaults to 2026)">
@@ -491,12 +531,12 @@
       const classBtn = document.getElementById("classroomBtn");
 
       if (guest) {
-        badge.textContent = `v5.3 • Guest (${name})`;
+        badge.textContent = `Guest (${name})`;
         badge.classList.add("badge-guest");
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
-        badge.textContent = "v5.3 • Primary Mode";
+        badge.textContent = "Parent studio";
         badge.classList.remove("badge-guest");
         note.style.display = "none";
         if (classBtn) classBtn.disabled = false;

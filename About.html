@@ -79,6 +79,45 @@
       cursor: pointer;
     }
     footer button:hover { background: #f1f5f9; }
+
+    /* Shared studio palette and typography. */
+    body {
+      background: radial-gradient(ellipse at 85% 0%, #dfedf2, transparent 42rem), #faf7ef;
+      font-family: "Trebuchet MS", system-ui, sans-serif;
+      color: #17283c;
+      padding: clamp(16px, 4vw, 48px) clamp(14px, 4vw, 32px) 60px;
+    }
+    .container { max-width: 800px; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #007b79;
+      outline-offset: 3px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    :root {
+      --primary: #086b64;
+      --primary-hover: #07544f;
+      --text: #17283c;
+      --muted: #4e6273;
+      --border: #d8e1df;
+      --radius: 20px;
+    }
+    header {
+      background: #19324d;
+      color: #fff;
+      border-radius: 24px;
+      padding: clamp(18px, 4vw, 32px);
+      gap: 14px;
+    }
+    header h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); line-height: 1.14; }
+    header p { color: #deebf5; }
+    .card { padding: clamp(16px, 4vw, 28px); box-shadow: 0 10px 26px #19324d0a; }
+
+    .mode-card { background: #f2f7f5; text-align: left; padding: 16px; }
+    .mode-card p { font-size: 0.9rem; }
+    .diff-bar { background: linear-gradient(180deg, #60c5b8, #086b64); }
   </style>
 </head>
 <body>

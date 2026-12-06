@@ -235,14 +235,80 @@
       text-align: center;
       box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
     }
+
+    /* Shared studio palette and typography. */
+    body {
+      background: radial-gradient(ellipse at 85% 0%, #dfedf2, transparent 42rem), #faf7ef;
+      font-family: "Trebuchet MS", system-ui, sans-serif;
+      color: #17283c;
+      padding: clamp(16px, 4vw, 48px) clamp(14px, 4vw, 32px) 60px;
+    }
+    .container { max-width: 780px; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #007b79;
+      outline-offset: 3px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    .mission-illustration { height: clamp(110px, 23vw, 180px); border-radius: 24px; }
+    .mission-header, .reveal-banner { background: #19324d; border-radius: 24px; }
+    .mission-header { padding: clamp(20px, 4vw, 32px); }
+    .mission-header h1 { font-size: clamp(1.7rem, 5vw, 2.65rem); line-height: 1.1; }
+    .agent-pill { color: #fff1c7; }
+    .story-box { font-size: 1rem; background: #274764; }
+    .quest-progress {
+      position: sticky;
+      top: 8px;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      border: 1px solid #d3e2de;
+      border-radius: 14px;
+      background: #f7fcfa;
+      color: #174743;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .quest-progress progress { width: 100%; height: 12px; accent-color: #086b64; }
+    .q-card { border-color: #d8e1df; border-radius: 20px; padding: clamp(16px, 4vw, 28px); }
+    .q-stage { color: #086b64; }
+    .q-text { font-size: clamp(1.08rem, 3vw, 1.25rem); line-height: 1.55; }
+    .option-label, .submit-btn { min-height: 48px; }
+    .open-textarea { font-size: 1rem; }
+    .submit-btn { background: #086b64; border-radius: 14px; }
+    .submit-btn:hover:not(:disabled) { background: #07544f; }
+    .model-help summary { font-weight: 700; cursor: pointer; padding-block: 6px; }
+    .model-caption { margin: 12px 0 0; color: #375569; }
+    .model-row { margin-top: 12px; }
+    .model-row strong { display: block; margin-bottom: 5px; }
+    .model-blocks { display: flex; gap: 4px; }
+    .model-block {
+      display: grid;
+      place-items: center;
+      width: clamp(30px, 10vw, 60px);
+      min-height: 38px;
+      border: 1px solid #78b8ad;
+      border-radius: 6px;
+      background: #d9f0ea;
+      color: #174743;
+      font-weight: 700;
+    }
+    .model-offset { background: #fff0cb; border-color: #e3bd63; color: #523900; }
+    .answer-label { display: block; margin-bottom: 6px; font-weight: 700; }
+    .score-big { color: #fff1c7; }
   </style>
 </head>
 <body>
   <div class="container">
     <div id="loadingBox" class="center-msg">
       <div style="font-size: 2.4rem; margin-bottom: 8px;">🛰️</div>
-      <h2>Decrypting Mission Briefing...</h2>
-      <p style="color: var(--muted);">Hold tight, Agent!</p>
+      <h2>Loading your quest…</h2>
     </div>
 
     <div id="notFoundBox" class="center-msg hidden">
@@ -262,10 +328,14 @@
         </div>
       </div>
 
+      <div class="quest-progress">
+        <span id="questProgressLabel"></span>
+        <progress id="questProgress" aria-labelledby="questProgressLabel"></progress>
+      </div>
       <div id="questionsContainer"></div>
 
       <button id="submitBtn" class="submit-btn" onclick="handleSubmitQuest()">
-        🚀 Lock In Answers & Reveal Results!
+        Check my answers
       </button>
     </div>
 
@@ -432,7 +502,7 @@
         const emoji = d.iconEmoji || "⬤";
         const count = Math.max(0, Math.min(30, parseInt(d.iconCount, 10) || 0));
         if (!count) return "";
-        const icons = Array(count).fill(emoji).join(" ");
+        const icons = Array(count).fill(escapeHtml(emoji)).join(" ");
         return `<div class="q-diagram">${d.label ? `<div class="diagram-label">${escapeHtml(d.label)}</div>` : ""}<div class="icon-row">${icons}</div></div>`;
       }
 
@@ -466,6 +536,28 @@
       return "";
     }
 
+    function renderBarModel(spec) {
+      if (!spec || spec.type !== "bar_model" || !Array.isArray(spec.bars)) return "";
+      const rows = spec.bars.map(function(bar) {
+        const units = Math.max(0, Math.min(8, Math.trunc(Number(bar.units)) || 0));
+        const blocks = '<span class="model-block">?</span>'.repeat(units);
+        const offset = Number(bar.offset);
+        const extra = Number.isFinite(offset) && offset > 0
+          ? `<span class="model-block model-offset">+${offset}</span>` : "";
+        return `<div class="model-row">
+          <strong>${escapeHtml(bar.label)}</strong>
+          <div class="model-blocks" role="img" aria-label="${units} equal blocks of unknown value${extra ? ` plus ${offset}` : ""}">
+            ${blocks}${extra}
+          </div>
+        </div>`;
+      }).join("");
+      return `<details class="q-diagram model-help">
+        <summary>Show the block model</summary>
+        ${rows}
+        ${spec.totalBracket ? `<p class="model-caption">Total: ${escapeHtml(spec.totalBracket.value)}</p>` : ""}
+      </details>`;
+    }
+
     function renderQuest(q) {
       document.getElementById("agentBadge").textContent =
         `AGENT ${q.studentName.toUpperCase()} • ${q.gradeLevel.toUpperCase()} • ${q.subject.toUpperCase()}`;
@@ -489,24 +581,42 @@
             </label>
           `).join("");
         } else {
-          inputHtml = `<textarea class="open-textarea" id="open_${idx}" placeholder="Type your answer and explain your thinking..."></textarea>`;
+          const label = item.type === "numeric" ? "Your answer" : "Your answer and reasoning";
+          inputHtml = `<label class="answer-label" for="open_${idx}">${label}</label>
+            <textarea class="open-textarea" id="open_${idx}"></textarea>`;
         }
 
         const badgeSuffix = item.type === "open_ended" ? " • ✍️ SHORT ANSWER" : "";
         card.innerHTML = `
           <div class="q-stage">Question ${idx + 1} of ${q.questions.length} • ${escapeHtml(item.stage)}${badgeSuffix}</div>
           <div class="q-text">${escapeHtml(item.question)}</div>
-          ${renderDiagram(item.diagram)}
+          ${renderDiagram(item.diagram) || renderBarModel(item.visualSpec)}
           <div>${inputHtml}</div>
         `;
         container.appendChild(card);
       });
 
+      container.oninput = updateQuestProgress;
+      updateQuestProgress();
       document.getElementById("questView").classList.remove("hidden");
 
       if (q.speedMode && q.timeLimitSeconds) {
         startSpeedTimer(q.timeLimitSeconds);
       }
+    }
+
+    function updateQuestProgress() {
+      const answered = questData.questions.filter(function(question, index) {
+        if (question.type === "mcq") {
+          return Boolean(document.querySelector(`input[name="q_${index}"]:checked`));
+        }
+        return Boolean(document.getElementById(`open_${index}`).value.trim());
+      }).length;
+      const total = questData.questions.length;
+      const progress = document.getElementById("questProgress");
+      progress.max = total || 1;
+      progress.value = answered;
+      document.getElementById("questProgressLabel").textContent = `${answered} of ${total} answered`;
     }
 
     let speedTimerInterval = null;
@@ -580,17 +690,10 @@
       document.getElementById("suspenseOverlay").classList.remove("hidden");
       document.getElementById("submitBtn").disabled = true;
 
-      const minSuspenseMs = 3500;
-      const startTime = Date.now();
-
       google.script.run
         .withSuccessHandler(function(result) {
-          const elapsed = Date.now() - startTime;
-          const remaining = Math.max(0, minSuspenseMs - elapsed);
-          setTimeout(function() {
-            document.getElementById("suspenseOverlay").classList.add("hidden");
-            renderResults(result);
-          }, remaining);
+          document.getElementById("suspenseOverlay").classList.add("hidden");
+          renderResults(result);
         })
         .withFailureHandler(function(err) {
           document.getElementById("suspenseOverlay").classList.add("hidden");
