@@ -42,6 +42,55 @@ function assertOwner_(pin) {
   }
 }
 
+/**
+ * GUEST BUILDER AUTH (separate from the parent PIN — never exposed to guests).
+ * A guest key is a personal, hard-to-guess token bound to exactly one student
+ * name, minted ONLY from the Apps Script editor via addGuestKey(). Any web
+ * call carrying a guestKey has its studentName *derived from the key*, never
+ * trusted from the client — this is what stops a guest link from being used
+ * to spoof "Kavya" and reach Classroom posting or the master tracking sheet.
+ */
+const GUEST_WEEKLY_CAP = 3; // soft cap on guest-initiated generations per week, protects your free LLM quota
+
+function getGuestKeyMap_() {
+  const raw = PropertiesService.getScriptProperties().getProperty("GUEST_KEYS");
+  return raw ? JSON.parse(raw) : {};
+}
+
+/**
+ * ADMIN ONLY — run manually from the Apps Script editor, never from a web page.
+ * Example: addGuestKey("naissa2026", "Naissa")
+ * Then share: <web app URL>?build=naissa2026
+ */
+function addGuestKey(key, studentName) {
+  if (!key || !studentName) throw new Error("addGuestKey(key, studentName) needs both arguments.");
+  if (String(studentName).trim().toLowerCase() === "kavya") {
+    throw new Error("Guest keys cannot be bound to 'Kavya'.");
+  }
+  const map = getGuestKeyMap_();
+  map[String(key).trim()] = String(studentName).trim();
+  PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
+  Logger.log(`✅ Guest key "${key}" -> "${studentName}" registered.`);
+}
+
+function assertGuestKey_(guestKey) {
+  const name = getGuestKeyMap_()[String(guestKey || "").trim()];
+  if (!name) {
+    throw new Error("This practice link isn't recognized. Ask Kavya's dad for a fresh one.");
+  }
+  return name;
+}
+
+function assertGuestWeeklyCapNotExceeded_() {
+  const props = PropertiesService.getScriptProperties();
+  const weekKey = "GUEST_GEN_COUNT_" + Utilities.formatDate(new Date(), "America/New_York", "YYYY-ww");
+  const count = parseInt(props.getProperty(weekKey) || "0", 10);
+  if (count >= GUEST_WEEKLY_CAP) {
+    throw new Error(`Weekly practice-quest limit reached (${GUEST_WEEKLY_CAP}/week). Ask Kavya's dad for more!`);
+  }
+  props.setProperty(weekKey, String(count + 1));
+}
+
 function setGeminiApiKey(apiKey) {
   if (!apiKey || (!apiKey.startsWith("AIza") && !apiKey.startsWith("AQ."))) {
     throw new Error("Invalid Gemini API key format. Expected key starting with 'AQ.' or 'AIza'.");
@@ -87,6 +136,18 @@ function doGet(e) {
     template.questId = questId;
     return template.evaluate()
       .setTitle("Agent Mission Briefing 🚀")
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+      .addMetaTag("viewport", "width=device-width, initial-scale=1");
+  }
+
+  const buildKey = e && e.parameter && e.parameter.build ? String(e.parameter.build).trim() : "";
+  if (buildKey) {
+    const boundName = getGuestKeyMap_()[buildKey] || "";
+    const template = HtmlService.createTemplateFromFile("GuestBuilder");
+    template.guestKey = buildKey;
+    template.studentName = boundName;
+    return template.evaluate()
+      .setTitle("Practice Quest Builder 🧭")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
@@ -254,9 +315,16 @@ function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSche
  */
 function generateQuestDraft(params) {
   params = params || {};
-  assertOwner_(params.parentPin);
 
-  const studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
+  let studentName;
+  if (params.guestKey) {
+    studentName = assertGuestKey_(params.guestKey);
+    assertGuestWeeklyCapNotExceeded_();
+  } else {
+    assertOwner_(params.parentPin);
+    studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
+  }
+
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
   const focus = params.focus || "Multi-step word problems & money math";
@@ -361,6 +429,7 @@ const validModes = ["mcq_only", "hybrid", "written_only"];
   questData.subject = subject;
   questData.questionMode = questionMode;
   questData.difficultyRating = difficultyNum;
+  questData.guestKey = params.guestKey || null;
 
   return questData;
 }
@@ -372,13 +441,18 @@ function publishQuestFromWebApp(data) {
   if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
     throw new Error("Cannot publish an empty quest.");
   }
-  assertOwner_(data.parentPin);
+  let studentName;
+  if (data.guestKey) {
+    studentName = assertGuestKey_(data.guestKey); // re-validated + re-locked at publish time too
+  } else {
+    assertOwner_(data.parentPin);
+    studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
+  }
 
   const props = PropertiesService.getScriptProperties();
   const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
   const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
 
-  const studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
   const isGuest = studentName.toLowerCase() !== "kavya";
   const skipClassroom = Boolean(data.skipClassroom) || isGuest;
 
