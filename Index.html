@@ -311,12 +311,12 @@
         <div>
           <label for="aiRouting">6. AI Engine Routing (Adaptive Light)</label>
           <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
-            <option value="gemini_only" selected>Use Free Gemini Only</option>
-            <option value="gemini_openai">Gemini → Failover to ChatGPT</option>
-            <option value="gemini_claude">Gemini → Failover to Claude</option>
-            <option value="openai_only">ChatGPT (High Performance)</option>
-            <option value="claude_only">Claude (High Performance)</option>
-            <option value="all">Full Cascade: Gemini → ChatGPT → Claude</option>
+            <option value="gemini_only" selected>[Light] Use Free Gemini Only</option>
+            <option value="gemini_openai">[Light] Gemini → Failover to ChatGPT</option>
+            <option value="gemini_claude">[Light] Gemini → Failover to Claude</option>
+            <option value="openai_only">[Medium] ChatGPT (High Performance)</option>
+            <option value="claude_only">[Medium] Claude (High Performance)</option>
+            <option value="all">[Expensive] Full Cascade: Gemini → ChatGPT → Claude</option>
           </select>
         </div>
       </div>
