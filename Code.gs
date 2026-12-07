@@ -14,6 +14,8 @@
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
+const PARENT_PIN = "112233";
+
 
 const MODEL_CONFIG = {
   gemini: {
@@ -409,15 +411,34 @@ function setClaudeApiKey(apiKey) {
 }
 
 function setParentPin(newPin) {
-  if (!newPin || String(newPin).trim().length < 6) {
+  const pin = newPin !== undefined ? newPin : PARENT_PIN;
+  if (!pin || String(pin).trim().length < 6) {
     throw new Error("Parent PIN must be at least 6 characters.");
   }
-  PropertiesService.getScriptProperties().setProperty("PARENT_PIN", String(newPin).trim());
+  PropertiesService.getScriptProperties().setProperty("PARENT_PIN", String(pin).trim());
   Logger.log("✅ PARENT_PIN updated.");
+}
+
+// [ACTION_REQUIRED]: Update with your published web app URL
+const DEFAULT_PUBLISHED_WEB_APP_URL = "INSERT_PUBLISHED_WEB_APP_URL_HERE";
+
+/**
+ * Sets or updates PUBLISHED_WEB_APP_URL in Script Properties from the Apps Script editor.
+ * @param {string=} webAppUrl Optional /exec Web App URL; defaults to DEFAULT_PUBLISHED_WEB_APP_URL.
+ */
+function setPublishedWebAppUrl(webAppUrl) {
+  const rawUrl = webAppUrl !== undefined ? webAppUrl : DEFAULT_PUBLISHED_WEB_APP_URL;
+  const normalized = normalizePublishedWebAppUrl_(rawUrl);
+  if (!normalized) {
+    throw new Error("Invalid published Web App URL. Update DEFAULT_PUBLISHED_WEB_APP_URL or pass your /exec URL from Deploy > Manage deployments.");
+  }
+  PropertiesService.getScriptProperties().setProperty("PUBLISHED_WEB_APP_URL", normalized);
+  Logger.log("✅ PUBLISHED_WEB_APP_URL updated: " + normalized);
 }
 
 /**
  * Sets the USD price per million tokens for each model so the owner dashboard can show dollar estimates.
+
  * Example: setGuestModelRates({"gemini-3.5-flash-lite": {input: 0.10, output: 0.40}})
  * Use the current prices from each provider's pricing page; models without a rate show tokens only.
  */
@@ -716,6 +737,13 @@ function generateQuestDraft(params) {
   } else {
     assertOwner_(params.parentPin);
     studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
+  }
+
+  // Clean up completed quests older than 15 days so Script Properties stay tidy without breaking post-quest feedback.
+  try {
+    cleanupOneTimeScriptProperties(15);
+  } catch (e) {
+    console.warn("One-time property cleanup skipped: " + e.message);
   }
 
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
@@ -2147,67 +2175,6 @@ function setupNightlyPrebuildTrigger() {
 }
 
 /**
- * Self-cleaning for Script Properties (500 KB total cap). Safe by design:
- *  - finished quest pointers older than 30 days (the quest file stays in Drive)
- *  - legacy inline quests older than 60 days
- *  - guest settings whose guest link was removed
- * Never touches keys, PIN, counters, guest links, folder/sheet IDs or any other property.
- * Run cleanupScriptProperties(true) first for a dry run that only logs what it would delete.
- */
-function cleanupScriptProperties(dryRun) {
-  const props = PropertiesService.getScriptProperties();
-  const all = props.getProperties();
-  const now = Date.now();
-  const DAY = 86400000;
-  const guestKeys = getGuestKeyMap_();
-  const stats = { donePointers: 0, legacyQuests: 0, orphanGuestSettings: 0, bytesFreed: 0 };
-
-  function drop(key, bucket) {
-    stats[bucket]++;
-    stats.bytesFreed += key.length + String(all[key]).length;
-    if (!dryRun) props.deleteProperty(key);
-  }
-
-  Object.keys(all).forEach(function(key) {
-    try {
-      if (key.indexOf("QUEST_PTR_") === 0) {
-        const ptr = JSON.parse(all[key]);
-        const doneAt = ptr.completedAt ? Date.parse(ptr.completedAt) : NaN;
-        if (ptr.status === "completed" && !isNaN(doneAt) && now - doneAt > 30 * DAY) drop(key, "donePointers");
-      } else if (key.indexOf("ASSIGNMENT_") === 0 && key !== "ASSIGNMENT_CODE_COUNTER") {
-        const made = Date.parse(JSON.parse(all[key]).createdAt);
-        if (!isNaN(made) && now - made > 60 * DAY) drop(key, "legacyQuests");
-      } else if (key.indexOf("GUEST_CONTROLS_") === 0) {
-        if (!guestKeys[key.slice("GUEST_CONTROLS_".length)]) drop(key, "orphanGuestSettings");
-      }
-    } catch (e) {
-      Logger.log("⚠️ Skipped " + key + ": " + e.message);
-    }
-  });
-
-  Logger.log((dryRun ? "🔍 DRY RUN — would remove " : "🧹 Removed ") +
-    stats.donePointers + " finished quest pointers, " + stats.legacyQuests + " old legacy quests, " +
-    stats.orphanGuestSettings + " orphan guest settings (~" + Math.round(stats.bytesFreed / 1024) + " KB).");
-  return stats;
-}
-
-/**
- * Runs cleanupScriptProperties every Sunday at 4 AM. Run this once to turn on automatic cleanup.
- */
-function setupWeeklyCleanupTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getHandlerFunction() === "cleanupScriptProperties") ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger("cleanupScriptProperties")
-    .timeBased()
-    .onWeekDay(ScriptApp.WeekDay.SUNDAY)
-    .atHour(4)
-    .inTimezone("America/New_York")
-    .create();
-  Logger.log("✅ Weekly Script Properties cleanup set for Sundays 4:00 AM America/New_York.");
-}
-
-/**
  * Deletes every trigger returned by Apps Script for the current project and user.
  */
 function util_deleteAllTriggers() {
@@ -2246,4 +2213,58 @@ function util_purgeEverythingExceptCore() {
     }
   });
   Logger.log("✅ Done. Deleted " + deleted + " stale properties.");
+}
+
+/**
+ * Deletes one-time-use variable Script Properties (completed QUEST_PTR_* entries and
+ * stale legacy ASSIGNMENT_* entries) while preserving active quests, guest keys, and config.
+ * @param {number=} maxAgeDays Optional minimum age in days before deleting completed quests (default: 0).
+ * @returns {{deleted: number, keptActive: number}} Summary of cleaned-up properties.
+ */
+function cleanupOneTimeScriptProperties(maxAgeDays) {
+  const props = PropertiesService.getScriptProperties();
+  const all = props.getProperties();
+  const minAgeMs = Math.max(0, Number(maxAgeDays) || 0) * 86400000;
+  const legacyMinAgeMs = maxAgeDays !== undefined ? minAgeMs : 7 * 86400000;
+  const now = Date.now();
+
+  let deleted = 0;
+  let keptActive = 0;
+
+  Object.keys(all).forEach(function(key) {
+    if (key.indexOf("QUEST_PTR_") === 0) {
+      try {
+        const ptr = JSON.parse(all[key]);
+        if (ptr && ptr.status === "completed") {
+          const completedMs = ptr.completedAt ? Date.parse(ptr.completedAt) : 0;
+          if (!minAgeMs || !completedMs || (now - completedMs) >= minAgeMs) {
+            props.deleteProperty(key);
+            deleted++;
+            return;
+          }
+        }
+        keptActive++;
+      } catch (e) {
+        props.deleteProperty(key);
+        deleted++;
+      }
+    } else if (key.indexOf("ASSIGNMENT_") === 0 && key !== "ASSIGNMENT_CODE_COUNTER") {
+      try {
+        const legacy = JSON.parse(all[key]);
+        const createdMs = legacy && legacy.createdAt ? Date.parse(legacy.createdAt) : 0;
+        if (!legacyMinAgeMs || !createdMs || (now - createdMs) >= legacyMinAgeMs) {
+          props.deleteProperty(key);
+          deleted++;
+          return;
+        }
+        keptActive++;
+      } catch (e) {
+        props.deleteProperty(key);
+        deleted++;
+      }
+    }
+  });
+
+  console.log(`Cleaned up ${deleted} one-time Script Properties. Kept ${keptActive} active or recent quest properties.`);
+  return { deleted: deleted, keptActive: keptActive };
 }
