@@ -450,6 +450,7 @@
         </div>
       </div>
 
+      <? if (mode === "owner") { ?>
       <div style="margin-top: 14px;">
         <label for="aiRouting">AI Engine Routing</label>
         <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
@@ -461,6 +462,7 @@
           <option value="all">Gemini → ChatGPT → Claude [Expensive]</option>
         </select>
       </div>
+      <? } ?>
 
       <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate()" <? if (guestGenerationPaused) { ?>disabled<? } ?>>
         ⚡ Generate Quest Draft
@@ -695,6 +697,12 @@
       loadGuestLinks();
       loadQuickLinks();
       loadGuestFeedbackSummary();
+    }
+
+    // Friends have no engine picker; the server picks the engine for them anyway.
+    function getRouting() {
+      const el = document.getElementById("aiRouting");
+      return el ? el.value : "gemini_only";
     }
 
     function getPinValue() {
@@ -935,7 +943,7 @@
         difficulty: document.getElementById("difficulty").value,
         questionCount: document.getElementById("questionCount").value,
         questionMode: document.getElementById("questionMode").value,
-        aiRouting: document.getElementById("aiRouting").value,
+        aiRouting: getRouting(),
         theme: document.getElementById("theme").value,
         rsmMode: document.getElementById("rsmMode").checked,
         speedMode: document.getElementById("speedMode").checked
@@ -977,7 +985,9 @@
       document.getElementById("editTitle").value = draft.title || "";
       document.getElementById("editStory").value = draft.story || "";
       document.getElementById("metaBadge").textContent =
-        `${draft.studentName} (${draft.gradeLevel}) • ${draft.subject} • ${draft.questions.length} Qs (${draft.source})`;
+        MODE === "guest"
+          ? `${draft.subject} • ${draft.questions.length} questions`
+          : `${draft.studentName} (${draft.gradeLevel}) • ${draft.subject} • ${draft.questions.length} Qs (${draft.source})`;
 
       const list = document.getElementById("questionsList");
       list.innerHTML = "";
@@ -1024,7 +1034,7 @@
       currentDraft.guestKey = GUEST_KEY;
       currentDraft.studentName = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
       currentDraft.gradeLevel = document.getElementById("gradeLevel").value;
-      currentDraft.aiRouting = document.getElementById("aiRouting").value;
+      currentDraft.aiRouting = getRouting();
       currentDraft.title = document.getElementById("editTitle").value.trim();
       currentDraft.story = document.getElementById("editStory").value.trim();
       currentDraft.skipClassroom = Boolean(skipClassroom) || guest;
@@ -1099,7 +1109,7 @@
       loadGuestFeedbackSummary();
     }
     const savedRouting = localStorage.getItem("kqa_routing");
-    if (savedRouting) document.getElementById("aiRouting").value = savedRouting;
+    if (savedRouting && document.getElementById("aiRouting")) document.getElementById("aiRouting").value = savedRouting;
     if (MODE !== "guest_invalid") {
       updateFocusOptions();
       handleStudentNameChange();
