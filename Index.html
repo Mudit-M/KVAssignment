@@ -300,7 +300,7 @@
     </div>
   <? } else { ?>
     <header>
-      <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio" : "Practice Quest Builder" ?></h1>
+      <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio" : ((lockedName ? lockedName + "'s " : "") + "Practice Quest Builder") ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
@@ -652,9 +652,13 @@
       const guestLink = "<?= mode ?>" === "guest";
 
       if (guest) {
-        // Friends just see their own name; the owner still sees the Guest Mode label.
-        badge.textContent = guestLink ? `👋 ${name}` : `Guest (${name})`;
-        badge.classList.remove("hidden");
+        // Friends see their name in the page title instead; only the owner gets a Guest badge.
+        if (guestLink) {
+          badge.classList.add("hidden");
+        } else {
+          badge.textContent = `Guest (${name})`;
+          badge.classList.remove("hidden");
+        }
         if (note) note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
