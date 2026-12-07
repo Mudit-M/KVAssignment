@@ -1,37 +1,7 @@
 /**
- * =========================================================================
- * KID'S QUEST STUDIO — v5.3 (Stable — Merged Edition)
- * =========================================================================
- * - Single Source of Truth: Update model IDs strictly in MODEL_CONFIG below.
- * - Parameter-Safe Payloads: Omits deprecated sampling/thinking parameters
- *   (temperature, thinkingBudget, OpenAI max_tokens) to prevent HTTP 400s.
- * - Direct synchronous execution with adaptive light-first routing.
- * - v5.1: connected story-arc prompting; locked-identity guest builder
- *   (Index.html shared between parent and guest views, admin controls
- *   hidden by mode); guest feedback capture; non-blocking guest usage/
- *   token logging; AI routing reorganized by cost tier.
- * - v5.2: Speed Mode (Kumon/Kangaroo-style, orthogonal to RSM Rigor);
- *   About page explaining difficulty + the three modes; admin access now
- *   requires its own secret ?admin= token (a bare/stripped URL no longer
- *   means "owner"); web-based Guest Access panel (create/list/revoke
- *   guest links without touching the Apps Script editor); unified Usage
- *   Log covering owner AND guest generations; per-question structured
- *   diagrams (bar/number-line/icon/array) and a themed mission
- *   illustration, both rendered client-side with no added API cost.
- * - v5.3: reconciled with the parallel "main" branch's independently-built
- *   mastery-tracking system — LockService around every publish/submit
- *   (prevents code/ID race conditions); quests archived to Drive with a
- *   lightweight Script-Property pointer (QUEST_PTR_, legacy ASSIGNMENT_
- *   fallback preserved) instead of storing full quest JSON in Properties;
- *   per-question hints + a numeric question type; a deterministic,
- *   code-verified question generator for the seeded curriculum node
- *   G3-MATH-BAR-01 (used by the nightly planner, not the manual UI);
- *   real QuestionAttempts/MasteryState logging and a 3 AM nightly
- *   pre-build trigger. webapp access changed to ANYONE_ANONYMOUS so guest
- *   links actually work for parents without a Google account tied to this
- *   project — the secret ?admin= token is now the only thing standing
- *   between a visitor and the admin console, not account identity.
- * =========================================================================
+ * Kid's Quest Studio Apps Script backend.
+ * Routes web requests, generates and grades quests, and stores quest and usage records.
+ * Model IDs are configured in MODEL_CONFIG.
  */
 
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
@@ -39,9 +9,6 @@ const DEFAULT_COURSE_ID = "876498128301";
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
 const DEFAULT_PARENT_PIN = "2026";
 
-/**
- * 1. CENTRAL MODEL REGISTRY
- */
 const MODEL_CONFIG = {
   gemini: {
     light: "gemini-3.5-flash-lite",
@@ -414,10 +381,7 @@ function setParentPin(newPin) {
 }
 
 /**
- * DUAL-PAGE ROUTER
- */
-/**
- * DUAL-PAGE ROUTER
+ * Web app routes
  * - ?page=about -> About.html (Architecture & how-it-works page)
  * - ?quest=A15  -> QuestPlayer.html (Student/Guest standalone page)
  * - ?about=1    -> About.html (static, no-auth info page for any viewer)
@@ -482,211 +446,7 @@ function doGet(e) {
 
 /**
  * =========================================================================
- * 2. DETERMINISTIC SEED GENERATORS & 1,000-RUN INVARIANT UNIT TEST
- * =========================================================================
- */
-function randInt_(min, max) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-function randChoice_(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-/**
- * Deterministic generator for G3-MATH-BAR-01:
- * B = k * u + d (k in {2,3,4}, u in [6,15], d in {0,4,5,6,8,9,10,12})
- * T = (k + 1) * u + d (always given)
- * targetType in {"B", "diff"}
- */
-function generateBar01Seed_(stageIndex, totalCount) {
-  const ratio = totalCount > 1 ? stageIndex / (totalCount - 1) : 0.5;
-  let stage = "Core Challenge";
-  if (ratio < 0.3) stage = "Warm-up";
-  else if (ratio >= 0.7) stage = "Boss Level";
-
-  let u, k, d;
-  if (stage === "Warm-up") {
-    u = randInt_(6, 10);
-    k = randChoice_([2, 3]);
-    d = 0;
-  } else if (stage === "Core Challenge") {
-    u = randInt_(7, 13);
-    k = randChoice_([2, 3]);
-    d = randChoice_([4, 5, 6, 8]);
-  } else {
-    u = randInt_(9, 15);
-    k = randChoice_([3, 4]);
-    d = randChoice_([6, 8, 9, 10, 12]);
-  }
-
-  const A = u;
-  const B = k * u + d;
-  const T = A + B;
-  const targetType = (stage === "Warm-up") ? "B" : randChoice_(["B", "diff"]);
-  const answer = (targetType === "B") ? B : (B - A);
-
-  const visualSpec = {
-    type: "bar_model",
-    bars: [
-      { label: "Smaller (A)", units: 1, unitValue: "?", offset: 0, offsetLabel: "" },
-      { label: "Larger (B)", units: k, unitValue: "?", offset: d, offsetLabel: d > 0 ? ("+" + d) : "" }
-    ],
-    totalBracket: { value: String(T) },
-    targetLabel: targetType === "B" ? "Find Larger (B)" : "Find Difference (B − A)"
-  };
-
-  return {
-    subskillId: "G3-MATH-BAR-01",
-    archetype: "multiplicative_comparison_known_total",
-    stage: stage,
-    params: { u: u, k: k, d: d, T: T, A: A, B: B, targetType: targetType },
-    answer: String(answer),
-    visualSpec: visualSpec
-  };
-}
-
-/**
- * Run ONCE in Apps Script Editor to prove 1,000 BAR-01 generations pass every bound.
- */
-function test_bar01Seed1000() {
-  for (let i = 0; i < 1000; i++) {
-    const seed = generateBar01Seed_(i % 10, 10);
-    const p = seed.params;
-    const ans = Number(seed.answer);
-
-    if (!Number.isInteger(p.u) || p.u < 6 || p.u > 15) {
-      throw new Error("Run " + i + ": u out of bounds -> " + p.u);
-    }
-    if ([2, 3, 4].indexOf(p.k) === -1) {
-      throw new Error("Run " + i + ": k out of bounds -> " + p.k);
-    }
-    if (p.d < 0 || !Number.isInteger(p.d)) {
-      throw new Error("Run " + i + ": d invalid -> " + p.d);
-    }
-    if (p.B <= p.A) {
-      throw new Error("Run " + i + ": B must be > A -> A=" + p.A + ", B=" + p.B);
-    }
-    if (p.A + p.B !== p.T) {
-      throw new Error("Run " + i + ": A + B != T");
-    }
-    if (!Number.isInteger(ans) || ans <= 0) {
-      throw new Error("Run " + i + ": answer invalid -> " + ans);
-    }
-    if (p.targetType === "B" && ans !== p.B) {
-      throw new Error("Run " + i + ": target B mismatch");
-    }
-    if (p.targetType === "diff" && ans !== (p.B - p.A)) {
-      throw new Error("Run " + i + ": target diff mismatch");
-    }
-  }
-  Logger.log("✅ PASS: All 1,000 G3-MATH-BAR-01 seed generations passed every integer & bound invariant.");
-  return "PASS: 1,000 runs verified.";
-}
-
-/**
- * =========================================================================
- * 3. OPTION 2: CODE-FIRST GATE + CONDITIONAL LLM REPAIR VERIFIER
- * =========================================================================
- */
-function containsBannedPhrasing_(text) {
-  const bannedPatterns = [
-    /\btimes\s+more\s+than\b/i,
-    /\btimes\s+greater\s+than\b/i,
-    /\btimes\s+fewer\s+than\b/i,
-    /\btimes\s+less\s+than\b/i,
-    /\bgave\s+away\s+a\s+third\b/i
-  ];
-  for (let i = 0; i < bannedPatterns.length; i++) {
-    if (bannedPatterns[i].test(text)) {
-      return bannedPatterns[i].toString();
-    }
-  }
-  return null;
-}
-
-/**
- * Zero-cost, 0ms deterministic QA check for G3-MATH-BAR-01 stories.
- */
-function verifyBar01StoryDeterministic_(seed, questionText) {
-  const q = String(questionText || "");
-  if (!q || q.indexOf("?") === -1) return "Missing question mark";
-
-  const banned = containsBannedPhrasing_(q);
-  if (banned) return "Banned phrasing (" + banned + ")";
-
-  const totalRegex = new RegExp("\\b" + seed.params.T + "\\b");
-  if (!totalRegex.test(q)) return "Missing total T=" + seed.params.T;
-
-  if (seed.params.d > 0) {
-    const offsetRegex = new RegExp("\\b" + seed.params.d + "\\b");
-    if (!offsetRegex.test(q)) return "Missing offset d=" + seed.params.d;
-  }
-
-  const kWords = {
-    2: ["2", "twice", "two times", "double"],
-    3: ["3", "three times", "triple"],
-    4: ["4", "four times"]
-  };
-  const allowedK = kWords[seed.params.k] || [String(seed.params.k)];
-  const hasK = allowedK.some(function(w) {
-    return new RegExp("\\b" + w + "\\b", "i").test(q);
-  });
-  if (!hasK) return "Missing multiplier k=" + seed.params.k;
-
-  return null;
-}
-
-/**
- * Batched LLM repair called ONLY for the subset of items that failed deterministic check.
- */
-function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries) {
-  const systemInstruction = [
-    `You are rewriting defective Grade 3 math word problems for ${studentName}.`,
-    "Fix ONLY the listed failed items so each problem strictly satisfies its exact (k, d, T, targetType) parameters:",
-    "- Use '<k> times as many <items> as' (NEVER 'times more than').",
-    "- Include exact integer T and (if d > 0) exact integer d.",
-    "- If targetType == 'B', ask for the larger entity's total. If targetType == 'diff', ask how many more the larger entity has than the smaller entity."
-  ].join("\n");
-
-  const promptText = `Theme: ${theme}\nRewrite these failed items:\n` + failedEntries.map(function(entry) {
-    return JSON.stringify({
-      index: entry.index,
-      reasonItFailed: entry.reason,
-      requiredParams: entry.seed.params,
-      previousDraft: entry.item.question
-    });
-  }).join("\n");
-
-  const schema = {
-    type: "OBJECT",
-    properties: {
-      repaired: {
-        type: "ARRAY",
-        items: {
-          type: "OBJECT",
-          properties: {
-            index: { type: "INTEGER" },
-            entityA: { type: "STRING" },
-            entityB: { type: "STRING" },
-            question: { type: "STRING" },
-            hints: { type: "ARRAY", items: { type: "STRING" } },
-            explanation: { type: "STRING" }
-          },
-          required: ["index", "entityA", "entityB", "question", "hints", "explanation"]
-        }
-      }
-    },
-    required: ["repaired"]
-  };
-
-  const res = callLlmJson_(routingMode, systemInstruction, promptText, schema, false);
-  return res.data.repaired || [];
-}
-
-/**
- * =========================================================================
- * UNIFIED ADAPTIVE LIGHT-FIRST MULTI-PROVIDER LLM ROUTER
+ * AI provider routing
  * =========================================================================
  */
 function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema, isComplex) {
@@ -840,127 +600,6 @@ function fetchClaude_(apiKey, model, systemInstruction, userPrompt, responseSche
   };
 }
 
-/**
- * =========================================================================
- * 4. OPTION 4: OVERNIGHT PRE-BUILDER & INSTANT LOADER
- * =========================================================================
- */
-function setupNightlyPrebuildTrigger() {
-  const fnName = "nightlyPrebuildKavyaQuest";
-  ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getHandlerFunction() === fnName) {
-      ScriptApp.deleteTrigger(t);
-    }
-  });
-
-  ScriptApp.newTrigger(fnName)
-    .timeBased()
-    .everyDays(1)
-    .atHour(3)
-    .inTimezone("America/New_York")
-    .create();
-
-  Logger.log("✅ Scheduled nightlyPrebuildKavyaQuest at 3:00 AM America/New_York.");
-}
-
-function nightlyPrebuildKavyaQuest() {
-  const props = PropertiesService.getScriptProperties();
-  const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
-  const savedPin = props.getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
-
-  const plan = getPlannerRecommendation(savedPin);
-  const draft = generateQuestDraft({
-    parentPin: savedPin,
-    studentName: "Kavya",
-    gradeLevel: "3rd Grade",
-    subject: plan.recommendedSubject || "Math",
-    focus: plan.recommendedFocus,
-    difficulty: "5",
-    questionCount: plan.recommendedCount || "5",
-    questionMode: "numeric_only",
-    aiRouting: "gemini_only",
-    theme: "",
-    rsmMode: true
-  });
-
-  draft.prebuiltAt = new Date().toISOString();
-  const folder = DriveApp.getFolderById(folderId);
-  const file = folder.createFile("PREBUILT_KAVYA_NEXT.json", JSON.stringify(draft, null, 2), MimeType.PLAIN_TEXT);
-  props.setProperty("PREBUILT_NEXT_FILE_ID", file.getId());
-  Logger.log("✅ Pre-built overnight quest: " + draft.title);
-}
-
-function getPrebuiltQuestDraft(pin) {
-  assertOwner_(pin);
-  const props = PropertiesService.getScriptProperties();
-  const fileId = props.getProperty("PREBUILT_NEXT_FILE_ID");
-  if (!fileId) return null;
-
-  try {
-    const raw = DriveApp.getFileById(fileId).getBlob().getDataAsString();
-    const draft = JSON.parse(raw);
-    draft.verifierStatus = (draft.verifierStatus || "Code QA") + " • Pre-Built Overnight ⚡";
-    return draft;
-  } catch (e) {
-    props.deleteProperty("PREBUILT_NEXT_FILE_ID");
-    return null;
-  }
-}
-
-/**
- * DETERMINISTIC RULE-BASED PLANNER
- */
-function getPlannerRecommendation(pin) {
-  assertOwner_(pin);
-  const props = PropertiesService.getScriptProperties();
-  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
-  const node = CURRICULUM_NODES["G3-MATH-BAR-01"];
-
-  let stats = {
-    subskillId: node.subskillId,
-    label: node.label,
-    unassistedItems: 0,
-    unassistedCorrect: 0,
-    unassistedPct: null,
-    sessionsCount: 0,
-    status: "Active Vertical Slice",
-    rationale: "Start or continue the verified G3-MATH-BAR-01 slice (target: >= 80% unassisted across >= 8 items over >= 2 sessions)."
-  };
-
-  try {
-    const ss = SpreadsheetApp.openById(spreadsheetId);
-    const mSheet = ss.getSheetByName("MasteryState");
-    if (mSheet) {
-      const rows = mSheet.getDataRange().getValues();
-      for (let i = 1; i < rows.length; i++) {
-        if (String(rows[i][0]) === "Kavya" && String(rows[i][1]) === node.subskillId) {
-          stats.unassistedItems = Number(rows[i][2]) || 0;
-          stats.unassistedCorrect = Number(rows[i][3]) || 0;
-          stats.unassistedPct = Number(rows[i][4]) || 0;
-          stats.sessionsCount = Number(rows[i][5]) || 0;
-          stats.status = String(rows[i][6] || "In Progress");
-          stats.rationale = `${stats.unassistedCorrect}/${stats.unassistedItems} unassisted correct (${stats.unassistedPct}%) across ${stats.sessionsCount} session(s). Status: ${stats.status}.`;
-          break;
-        }
-      }
-    }
-  } catch (e) {
-    Logger.log("Planner read fallback: " + e.message);
-  }
-
-  return {
-    recommendedSubject: "Math",
-    recommendedFocus: node.label,
-    recommendedSubskillId: node.subskillId,
-    recommendedRsmMode: true,
-    recommendedCount: "5",
-    stats: stats
-  };
-}
-
-/**
- * PARENT STEP 1: Generates structured quest JSON.
- */
 function learnerRoleForTheme_(theme) {
   const roles = [
     [/\b(?:gymnast\w*|gymnastic\w*)\b/i, "Gymnast"],
@@ -1012,6 +651,7 @@ function applyLearnerRole_(draft, studentName, role) {
   return draft;
 }
 
+/** Generates a draft for the owner or a guest builder. */
 function generateQuestDraft(params) {
   params = params || {};
 
@@ -1187,8 +827,6 @@ function generateQuestDraft(params) {
 
   questData.source = result.model;
   questData.verifierStatus = questData.verifierStatus || "Standard LLM";
-  questData.subskillId = questData.subskillId || "";
-  questData.rsmMode = rsmMode;
   questData.aiRouting = aiRouting;
   questData.studentName = studentName;
   questData.gradeLevel = gradeLevel;
@@ -1343,19 +981,6 @@ function getQuestForStudent(questId) {
     story: quest.story,
     questions: safeQuestions
   };
-}
-
-function isNumericEquivalent_(studentRaw, expectedRaw) {
-  const s = String(studentRaw || "").trim().toLowerCase();
-  const e = String(expectedRaw || "").trim().toLowerCase();
-  if (s === e) return true;
-
-  const sMatch = s.match(/-?\d+(\.\d+)?/);
-  const eMatch = e.match(/-?\d+(\.\d+)?/);
-  if (sMatch && eMatch) {
-    return Math.abs(Number(sMatch[0]) - Number(eMatch[0])) < 1e-6;
-  }
-  return false;
 }
 
 function evaluateOpenEndedBatch_(quest, openItems) {
@@ -1753,7 +1378,7 @@ function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct,
 }
 
 /**
- * ===== MASTERY TRACKING / CURRICULUM / NIGHTLY PRE-BUILD (merged from main) =====
+ * Curriculum and deterministic bar-model quests
  */
 const CURRICULUM_NODES = {
   "G3-MATH-BAR-01": {
@@ -1853,6 +1478,44 @@ function generateBar01Seed_(stageIndex, totalCount) {
     answer: String(answer),
     visualSpec: visualSpec
   };
+}
+
+/**
+ * Run ONCE in Apps Script Editor to prove 1,000 BAR-01 generations pass every bound.
+ */
+function test_bar01Seed1000() {
+  for (let i = 0; i < 1000; i++) {
+    const seed = generateBar01Seed_(i % 10, 10);
+    const p = seed.params;
+    const ans = Number(seed.answer);
+
+    if (!Number.isInteger(p.u) || p.u < 6 || p.u > 15) {
+      throw new Error("Run " + i + ": u out of bounds -> " + p.u);
+    }
+    if ([2, 3, 4].indexOf(p.k) === -1) {
+      throw new Error("Run " + i + ": k out of bounds -> " + p.k);
+    }
+    if (p.d < 0 || !Number.isInteger(p.d)) {
+      throw new Error("Run " + i + ": d invalid -> " + p.d);
+    }
+    if (p.B <= p.A) {
+      throw new Error("Run " + i + ": B must be > A -> A=" + p.A + ", B=" + p.B);
+    }
+    if (p.A + p.B !== p.T) {
+      throw new Error("Run " + i + ": A + B != T");
+    }
+    if (!Number.isInteger(ans) || ans <= 0) {
+      throw new Error("Run " + i + ": answer invalid -> " + ans);
+    }
+    if (p.targetType === "B" && ans !== p.B) {
+      throw new Error("Run " + i + ": target B mismatch");
+    }
+    if (p.targetType === "diff" && ans !== (p.B - p.A)) {
+      throw new Error("Run " + i + ": target diff mismatch");
+    }
+  }
+  Logger.log("✅ PASS: All 1,000 G3-MATH-BAR-01 seed generations passed every integer & bound invariant.");
+  return "PASS: 1,000 runs verified.";
 }
 
 function verifyBar01StoryDeterministic_(seed, questionText) {
@@ -2209,6 +1872,7 @@ function logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completed
   }
 }
 
+/** Reads mastery records for the nightly quest planner. */
 function getPlannerRecommendation(pin) {
   assertOwner_(pin);
   const node = CURRICULUM_NODES["G3-MATH-BAR-01"];
@@ -2349,24 +2013,3 @@ function util_purgeEverythingExceptCore() {
   });
   Logger.log("✅ Done. Deleted " + deleted + " stale properties.");
 }
-/**
- * Fetches a quest JSON payload from Google Drive by questId (e.g., "A12" or "G1").
- * Returns the full object whether status is "ACTIVE" or "COMPLETED" so QuestPlayer
- * can render a read-only scorecard for completed links.
- */
-function getQuestPayload(questId) {
-  if (!questId) return null;
-  const cleanId = String(questId).trim().toUpperCase();
-  const folder = getOrCreateQuestFolder_();
-  const files = folder.getFilesByName(cleanId + ".json");
-  if (!files.hasNext()) return null;
-
-  try {
-    const raw = files.next().getBlob().getDataAsString();
-    const payload = JSON.parse(raw);
-    return payload;
-  } catch (err) {
-    Logger.log("Error parsing quest JSON for " + cleanId + ": " + err);
-    return null;
-  }
-}     
