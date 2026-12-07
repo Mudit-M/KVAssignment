@@ -307,7 +307,7 @@
         <? if (mode === "owner") { ?>
         <label class="pin-pill">
           Parent PIN
-          <input type="password" id="parentPin" value="2026" autocomplete="off"
+          <input type="password" id="parentPin" value="" autocomplete="off"
             aria-describedby="pinHelp" onchange="saveParentPin(this.value)" />
         </label>
         <? } ?>
@@ -637,7 +637,7 @@
 
     function getPinValue() {
       const el = document.getElementById("parentPin");
-      return el ? ((el.value || "").trim() || "2026") : "";
+      return el ? (el.value || "").trim() : "";
     }
 
     function showStatus(htmlContent, isError) {
