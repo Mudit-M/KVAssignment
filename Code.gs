@@ -40,10 +40,11 @@ function assertOwner_(pin) {
     throw new Error("No Parent PIN is set. Run setParentPin('your-pin') once in the Apps Script editor.");
   }
 
-  // Block guessing: 5 wrong tries lock owner actions for 15 minutes.
+  // Block brute-force guessing: 20 wrong tries lock owner actions for 15 minutes.
+  // (The admin page makes 3 calls per attempt, so this allows about 6 mistyped PINs.)
   const cache = CacheService.getScriptCache();
   const failures = Number(cache.get("PIN_FAILURES") || 0);
-  if (failures >= 5) {
+  if (failures >= 20) {
     throw new Error("Too many wrong PIN attempts. Wait 15 minutes and try again.");
   }
   if (String(pin || "").trim() !== String(savedPin).trim()) {
