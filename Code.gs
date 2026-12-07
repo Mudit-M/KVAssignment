@@ -15,6 +15,10 @@ const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
 
+// Public /exec address of the deployed app. It is the same link guests already receive, so it is not secret.
+// It is only a fallback: the app saves the address it is actually served from and prefers that.
+const PUBLISHED_WEB_APP_URL_FALLBACK = "https://script.google.com/macros/s/AKfycby6u5vNtiHQQttYSkyAhpNLWKZ2XBEML1qTe5NybEXsf7EawG8ZFiGCRULPtocs22Nz/exec";
+
 const MODEL_CONFIG = {
   gemini: {
     light: "gemini-3.5-flash-lite",
@@ -94,17 +98,8 @@ function getAdminKey_() {
  */
 function showAdminLink() {
   const serviceUrl = ScriptApp.getService().getUrl();
-  const publicUrl = guestLinkBaseUrl_(serviceUrl);
-  const key = getAdminKey_();
-  if (publicUrl) {
-    Logger.log("🔐 Your private admin link (bookmark it):\n" + publicUrl + "?admin=" + key);
-  } else {
-    Logger.log(
-      "🔐 Your admin key is: " + key + "\n" +
-      "Open your public link from Deploy > Manage deployments (the one ending in /exec) and add ?admin=" + key + " to the end.\n" +
-      "After that one visit this function prints the full link by itself."
-    );
-  }
+  const base = guestLinkBaseUrl_(serviceUrl) || serviceUrl;
+  Logger.log("🔐 Your private admin link (bookmark it, never share it):\n" + base + "?admin=" + getAdminKey_());
 }
 
 /**
@@ -161,7 +156,7 @@ function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl, overwriteSaved) {
   if (publishedUrl && (!savedUrl || (overwriteSaved && savedUrl !== publishedUrl))) {
     props.setProperty("PUBLISHED_WEB_APP_URL", publishedUrl);
   }
-  return publishedUrl || savedUrl;
+  return publishedUrl || savedUrl || normalizePublishedWebAppUrl_(PUBLISHED_WEB_APP_URL_FALLBACK);
 }
 
 /**
