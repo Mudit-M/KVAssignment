@@ -465,6 +465,7 @@
       <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate()" <? if (guestGenerationPaused) { ?>disabled<? } ?>>
         ⚡ Generate Quest Draft
       </button>
+      <div id="generateError" class="status-banner" role="alert" style="margin: 12px 0 0;"></div>
     </div>
 
     <!-- STEP 2: PREVIEW & PUBLISH CARD -->
@@ -708,7 +709,18 @@
       el.style.display = "block";
     }
 
-    function clearStatus() { document.getElementById("statusBanner").style.display = "none"; }
+    function clearStatus() {
+      document.getElementById("statusBanner").style.display = "none";
+      document.getElementById("generateError").style.display = "none";
+    }
+
+    // Generation failures show right under the Generate button, where the person is looking.
+    function showGenerateError(htmlContent) {
+      const el = document.getElementById("generateError");
+      el.innerHTML = htmlContent;
+      el.className = "status-banner status-error";
+      el.style.display = "block";
+    }
 
     function shareOrCopyLink(title, url) {
       if (navigator.share) {
@@ -933,7 +945,7 @@
         clearInterval(genTimerInterval);
         btn.disabled = false;
         btn.textContent = "⚡ Generate Quest Draft";
-        showStatus("❌ Request timed out after 65s. Refresh the page and try again.", true);
+        showGenerateError("❌ Request timed out after 65s. Refresh the page and try again.");
       }, 65000);
 
       genTimerInterval = setInterval(() => {
@@ -956,7 +968,7 @@
           btn.disabled = false;
           btn.textContent = "⚡ Generate Quest Draft";
           const msg = (err && err.message) ? err.message : JSON.stringify(err);
-          showStatus("❌ " + escapeHtml(msg), true);
+          showGenerateError("❌ " + escapeHtml(msg));
         })
         .generateQuestDraft(params);
     }
