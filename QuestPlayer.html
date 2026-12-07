@@ -356,9 +356,10 @@
           <button type="button" class="option-label" style="justify-content:center; flex:1;" onclick="selectFunRating(this,'🤩 Awesome')">🤩</button>
         </div>
         <textarea class="open-textarea" id="feedbackComment" placeholder="One line about this quest (optional)..." style="min-height:50px;"></textarea>
-        <button class="submit-btn" style="margin-top:10px;" onclick="handleSendFeedback()">Send Feedback</button>
+        <button id="sendGuestFeedback" class="submit-btn" style="margin-top:10px;" onclick="handleSendFeedback()">Send Feedback</button>
+        <p id="guestFeedbackStatus" role="status"></p>
       </div>
-      <div id="feedbackThanks" class="center-msg hidden" style="margin-top:14px;">
+      <div id="feedbackThanks" class="center-msg hidden" role="status" style="margin-top:14px;">
         <div style="font-size:1.8rem;">💌</div>
         <p style="color: var(--muted); margin:6px 0 0;">Thanks for the feedback!</p>
       </div>
@@ -782,10 +783,27 @@
         alert("Pick a face or add a line first!");
         return;
       }
-      document.getElementById("guestFeedbackBox").classList.add("hidden");
-      document.getElementById("feedbackThanks").classList.remove("hidden");
+      const button = document.getElementById("sendGuestFeedback");
+      const status = document.getElementById("guestFeedbackStatus");
+      if (button.disabled) return;
+      button.disabled = true;
+      status.textContent = "Sending feedback…";
+
+      function showFeedbackError() {
+        button.disabled = false;
+        status.textContent = "Your feedback couldn’t be saved. Please try again.";
+      }
+
       google.script.run
-        .withFailureHandler(function() { /* best-effort, ignore */ })
+        .withSuccessHandler(function(result) {
+          if (!result || !result.success) {
+            showFeedbackError();
+            return;
+          }
+          document.getElementById("guestFeedbackBox").classList.add("hidden");
+          document.getElementById("feedbackThanks").classList.remove("hidden");
+        })
+        .withFailureHandler(showFeedbackError)
         .submitGuestFeedback(QUEST_ID, questData ? questData.title : "", questData ? questData.studentName : "", selectedFunRating, comment);
     }
 
