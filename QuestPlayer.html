@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Agent Quest Portal 🚀</title>
+  <title>Kid's Quest Studio</title>
   <style>
     :root {
       --accent: #6366f1;
@@ -46,7 +46,7 @@
       margin-bottom: 18px;
       box-shadow: 0 10px 25px rgba(79, 70, 229, 0.22);
     }
-    .agent-pill {
+    .learner-pill {
       display: inline-block;
       background: rgba(255, 255, 255, 0.18);
       padding: 4px 12px;
@@ -256,7 +256,7 @@
     .mission-header, .reveal-banner { background: #19324d; border-radius: 24px; }
     .mission-header { padding: clamp(20px, 4vw, 32px); }
     .mission-header h1 { font-size: clamp(1.7rem, 5vw, 2.65rem); line-height: 1.1; }
-    .agent-pill { color: #fff1c7; }
+    .learner-pill { color: #fff1c7; }
     .story-box { font-size: 1rem; background: #274764; }
     .quest-progress {
       position: sticky;
@@ -320,7 +320,7 @@
     <div id="questView" class="hidden">
       <div id="missionIllustration"></div>
       <div class="mission-header">
-        <div class="agent-pill" id="agentBadge">AGENT BRIEFING</div>
+        <div class="learner-pill" id="learnerBadge"></div>
         <h1 id="missionTitle"></h1>
         <div class="story-box" id="missionStory"></div>
         <div id="speedTimerBox" class="hidden" style="margin-top:10px; font-weight:800; font-size:1.1rem; text-align:center; background:rgba(255,255,255,0.18); border-radius:10px; padding:8px;">
@@ -559,8 +559,9 @@
     }
 
     function renderQuest(q) {
-      document.getElementById("agentBadge").textContent =
-        `AGENT ${q.studentName.toUpperCase()} • ${q.gradeLevel.toUpperCase()} • ${q.subject.toUpperCase()}`;
+      const learner = q.learnerRole ? `${q.learnerRole} ${q.studentName}` : q.studentName;
+      document.getElementById("learnerBadge").textContent =
+        [learner, q.gradeLevel, q.subject].filter(Boolean).join(" • ");
       document.getElementById("missionTitle").textContent = q.title;
       document.getElementById("missionStory").textContent = q.story;
       renderMissionIllustration(q.title, q.story);
@@ -668,7 +669,7 @@
           const checked = document.querySelector(`input[name="q_${i}"]:checked`);
           if (!checked) {
             if (forceSubmit) { responses.push(""); continue; }
-            alert(`Agent ${questData.studentName}, please pick an answer for Question ${i + 1} first!`);
+            alert(`${questData.studentName}, please pick an answer for Question ${i + 1} first!`);
             return;
           }
           responses.push(checked.value);
@@ -676,7 +677,7 @@
           const val = (document.getElementById(`open_${i}`).value || "").trim();
           if (!val) {
             if (forceSubmit) { responses.push(""); continue; }
-            alert(`Agent ${questData.studentName}, please type your answer for Question ${i + 1} first!`);
+            alert(`${questData.studentName}, please type your answer for Question ${i + 1} first!`);
             return;
           }
           responses.push(val);
@@ -708,7 +709,7 @@
 
       const surprise = SURPRISE_REVEALS[Math.floor(Math.random() * SURPRISE_REVEALS.length)];
       document.getElementById("surpriseBadge").textContent = surprise.icon;
-      document.getElementById("surpriseHeadline").textContent = `${surprise.title} — WAY TO GO, AGENT ${res.studentName.toUpperCase()}!`;
+      document.getElementById("surpriseHeadline").textContent = `${surprise.title} — Way to go, ${res.studentName}!`;
 
       if (res.aiFallbackUsed) {
         document.getElementById("finalScoreText").textContent = `${res.totalScore} / ${res.maxScore} + Pending`;

@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * KIDS QUEST STUDIO — v5.3 (Stable — Merged Edition)
+ * KID'S QUEST STUDIO — v5.3 (Stable — Merged Edition)
  * =========================================================================
  * - Single Source of Truth: Update model IDs strictly in MODEL_CONFIG below.
  * - Parameter-Safe Payloads: Omits deprecated sampling/thinking parameters
@@ -343,7 +343,7 @@ function doGet(e) {
   const page = String(params.page || "").trim().toLowerCase();
   if (page === "about" || params.about === "1") {
     return HtmlService.createHtmlOutputFromFile("About")
-      .setTitle("About Kids Quest Studio")
+      .setTitle("About Kid's Quest Studio")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
@@ -353,7 +353,7 @@ function doGet(e) {
     const template = HtmlService.createTemplateFromFile("QuestPlayer");
     template.questId = questId;
     return template.evaluate()
-      .setTitle("Agent Mission Briefing 🚀")
+      .setTitle("Kid's Quest Studio | Quest")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
@@ -390,7 +390,7 @@ function doGet(e) {
   template.appUrl = ScriptApp.getService().getUrl();
 
   return template.evaluate()
-    .setTitle(mode === "owner" ? "Kids Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
+    .setTitle(mode === "owner" ? "Kid's Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
@@ -876,6 +876,57 @@ function getPlannerRecommendation(pin) {
 /**
  * PARENT STEP 1: Generates structured quest JSON.
  */
+function learnerRoleForTheme_(theme) {
+  const roles = [
+    [/\b(?:gymnast\w*|gymnastic\w*)\b/i, "Gymnast"],
+    [/\bcricket\w*\b.*\bbowl\w*\b|\bbowl\w*\b.*\bcricket\w*\b/i, "Bowler"],
+    [/\bcricket\w*\b.*\b(?:batter|batting|hitter)\b|\b(?:batter|batting|hitter)\b.*\bcricket\w*\b/i, "Batter"],
+    [/\bcricket\w*\b/i, "Cricketer"],
+    [/\b(?:swim\w*|swimmer)\b/i, "Swimmer"],
+    [/\bbakery\b/i, "Baker"],
+    [/\bchess\w*\b/i, "Chess player"],
+    [/\bdolphin\w*\b/i, "Ocean rescuer"],
+    [/\btime[- ]train\b/i, "Time traveler"],
+    [/\bmars\b/i, "Astronaut"],
+    [/\blibrary\b/i, "Librarian"],
+    [/\bdragon\b.*\bvet\b/i, "Dragon vet"],
+    [/\bmuseum\b/i, "Detective"],
+    [/\b(?:concert|symphony)\b/i, "Musician"]
+  ];
+  const match = roles.find(function(entry) { return entry[0].test(theme); });
+  return match ? match[1] : "";
+}
+
+function learnerRoleInstruction_(studentName, role) {
+  const direction = role
+    ? `Make ${studentName} the ${role.toLowerCase()} in the story and return "${role}" as learnerRole.`
+    : `Choose a short role that fits the actual story for ${studentName}. Return just the role as learnerRole, or an empty string if the name alone sounds more natural.`;
+  return direction + ` Give ${studentName} a real job or decision in the story. Let the math help them act in that role, such as comparing routines as a gymnast or deciding a batting order as a cricketer. Refer to the student by name naturally, using their role where relevant. Avoid generic titles such as Agent. Use only the supplied learner's name for the main character.`;
+}
+
+function cleanLearnerRole_(role) {
+  const clean = typeof role === "string" ? role.trim() : "";
+  return /^[\p{L}][\p{L} -]{0,29}$/u.test(clean) && !/\bagent\b/i.test(clean) ? clean : "";
+}
+
+function applyLearnerRole_(draft, studentName, role) {
+  const escapedName = studentName.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&");
+  const genericTitle = new RegExp("\\bagent\\s+" + escapedName + "(?![\\p{L}\\p{N}_])", "giu");
+  const learner = role ? role + " " + studentName : studentName;
+  const personalize = function(text) {
+    return typeof text === "string" ? text.replace(genericTitle, function() { return learner; }) : text;
+  };
+  draft.learnerRole = role;
+  draft.title = personalize(draft.title);
+  draft.story = personalize(draft.story);
+  (draft.questions || []).forEach(function(question) {
+    question.question = personalize(question.question);
+    question.explanation = personalize(question.explanation);
+    if (Array.isArray(question.hints)) question.hints = question.hints.map(personalize);
+  });
+  return draft;
+}
+
 function generateQuestDraft(params) {
   params = params || {};
 
@@ -897,6 +948,7 @@ function generateQuestDraft(params) {
   const theme = (params.theme && params.theme.trim())
     ? params.theme.trim()
     : `Invent a fresh, colorful ${gradeLevel} adventure theme (dolphins, gymnastics, bakery, time-train, or chess kingdom)`;
+  const preferredRole = learnerRoleForTheme_(params.theme || "");
   const difficultyNum = parseInt(params.difficulty || "5", 10);
   const questionCount = parseInt(params.questionCount || "10", 10);
   const rsmMode = Boolean(params.rsmMode) && subject === "Math";
@@ -919,6 +971,7 @@ function generateQuestDraft(params) {
       focus: focus,
       aiRouting: aiRouting,
       theme: theme,
+      preferredRole: preferredRole,
       difficultyNum: difficultyNum,
       questionCount: questionCount
     });
@@ -952,7 +1005,7 @@ function generateQuestDraft(params) {
     : [
         `CONNECTED STORY ARC (CRITICAL): Do not write ${questionCount} disconnected word problems. Write ONE continuous mission with a single cast of characters and setting from start to finish.`,
         `'story' = the opening scene that sets up the whole mission (who ${studentName} is helping, where they are, what the goal is).`,
-        `Each question's 'question' text is the NEXT scene/beat of that same mission — open it with 1 short connecting sentence referencing what just happened narratively (e.g. "With the hatch sealed, Agent ${studentName} moves toward the engine room...") before posing the math.`,
+        `Each question's 'question' text is the NEXT scene/beat of that same mission — open it with 1 short connecting sentence referencing what just happened narratively before posing a math decision that follows naturally from what ${studentName} is doing.`,
         `STRICT BOUNDARY: Continue the STORY (setting, characters, situation) across questions, but NEVER reference, reuse, or imply a numeric result, count, or answer from a previous question. Each question's math must stand alone and be independently correct — only the narrative connects, never the numbers. Do not write phrases like "using the X you found earlier" or "with the remaining Y".`
       ].join("\n");
 
@@ -970,7 +1023,7 @@ function generateQuestDraft(params) {
   const systemInstruction = [
     `You are The Quest Architect building an interactive ${gradeLevel} mission for ${studentName}.`,
     `GRADE CALIBRATION: Strictly match vocabulary, sentence complexity, and standards to ${gradeLevel}.`,
-    `PERSONALIZATION: Address "Agent ${studentName}" or "${studentName}". Never mention "Kavya" unless the student's name is Kavya.`,
+    speedMode ? "Return an empty string for learnerRole." : learnerRoleInstruction_(studentName, preferredRole),
     `PACING across ${questionCount} questions: first ~30% Warm-up, middle ~40% Core Challenge, final ~30% Boss Level.`,
     rigorInstruction,
     storyArcInstruction,
@@ -987,7 +1040,7 @@ function generateQuestDraft(params) {
   ].join("\n");
 
   const userPrompt = [
-    `Create a ${questionCount}-question quest for Agent ${studentName} (${gradeLevel}).`,
+    `Create a ${questionCount}-question quest for ${studentName} (${gradeLevel}).`,
     `Subject: ${subject} | Focus: ${focus} | Theme: ${theme} | Difficulty: ${difficultyNum}/10 (${diffLabel}) | Mode: ${questionMode}.`
   ].join("\n");
 
@@ -995,6 +1048,7 @@ function generateQuestDraft(params) {
     type: "OBJECT",
     properties: {
       title: { type: "STRING" },
+      learnerRole: { type: "STRING" },
       topic: { type: "STRING" },
       style: { type: "STRING", enum: ["puzzle", "regular"] },
       difficulty: { type: "STRING", enum: ["easy", "medium", "hard"] },
@@ -1039,7 +1093,7 @@ function generateQuestDraft(params) {
         }
       }
     },
-    required: ["title", "topic", "style", "difficulty", "story", "questions"]
+    required: ["title", "learnerRole", "topic", "style", "difficulty", "story", "questions"]
   };
 
   const result = callLlmJson_(aiRouting, systemInstruction, userPrompt, responseSchema, isComplex);
@@ -1062,7 +1116,7 @@ function generateQuestDraft(params) {
   questData.guestKey = params.guestKey || null;
   questData.guestUsage = logUsage_(params.guestKey || "", studentName, result.model, result.usage, isComplex);
 
-  return questData;
+  return applyLearnerRole_(questData, studentName, speedMode ? "" : preferredRole || cleanLearnerRole_(questData.learnerRole));
 }
 
 /**
@@ -1108,6 +1162,7 @@ function publishQuestFromWebApp(data) {
       questId: questId,
       title: fullTitle,
       studentName: studentName,
+      learnerRole: cleanLearnerRole_(data.learnerRole),
       gradeLevel: data.gradeLevel || "3rd Grade",
       aiRouting: data.aiRouting || "gemini_only",
       source: data.source || "",
@@ -1190,6 +1245,7 @@ function getQuestForStudent(questId) {
     questId: quest.questId,
     title: quest.title,
     studentName: quest.studentName,
+    learnerRole: quest.learnerRole || "",
     gradeLevel: quest.gradeLevel || "3rd Grade",
     subject: quest.subject,
     subskillId: quest.subskillId || "",
@@ -1794,6 +1850,7 @@ function generateSeededBar01Quest_(cfg) {
 
   const systemInstruction = [
     `You are The Quest Architect writing a Grade 3 narrative wrapper for ${cfg.studentName}.`,
+    learnerRoleInstruction_(cfg.studentName, cfg.preferredRole),
     "CRITICAL MATH INTEGRITY RULES:",
     "1. You are given exact pre-computed parameters (k, d, T, targetType) for each item. NEVER change any number.",
     "2. Express multiplication strictly as '<k> times as many <items> as' (or 'twice as many'). NEVER write 'times more than' or 'times greater than'.",
@@ -1818,7 +1875,7 @@ function generateSeededBar01Quest_(cfg) {
 
   const userPrompt = [
     `Theme: ${cfg.theme}`,
-    `Student: Agent ${cfg.studentName} (${cfg.gradeLevel})`,
+    `Student: ${cfg.studentName} (${cfg.gradeLevel})`,
     `Write a mission title, a 2-3 sentence opening story, and ${seeds.length} word problems matching these exact parameter specs:`,
     seedSpecsText
   ].join("\n\n");
@@ -1827,6 +1884,7 @@ function generateSeededBar01Quest_(cfg) {
     type: "OBJECT",
     properties: {
       title: { type: "STRING" },
+      learnerRole: { type: "STRING" },
       story: { type: "STRING" },
       items: {
         type: "ARRAY",
@@ -1844,7 +1902,7 @@ function generateSeededBar01Quest_(cfg) {
         }
       }
     },
-    required: ["title", "story", "items"]
+    required: ["title", "learnerRole", "story", "items"]
   };
 
   const genRes = callLlmJson_(cfg.aiRouting, systemInstruction, userPrompt, responseSchema, false);
@@ -1909,12 +1967,12 @@ function generateSeededBar01Quest_(cfg) {
     };
   });
 
-  return {
+  const draft = {
     title: draftMeta.title || "Bar-Model Reasoning Mission",
     topic: "G3-MATH-BAR-01 • Multiplicative Comparison",
     style: "puzzle",
     difficulty: cfg.difficultyNum >= 7 ? "hard" : "medium",
-    story: draftMeta.story || `Welcome, Agent ${cfg.studentName}! Solve each bar-model puzzle to unlock the vault.`,
+    story: draftMeta.story || `Welcome, ${cfg.studentName}! Solve each bar-model puzzle to unlock the vault.`,
     questions: finalQuestions,
     source: generatorModel,
     verifierStatus: verifierStatus,
@@ -1927,6 +1985,7 @@ function generateSeededBar01Quest_(cfg) {
     rsmMode: true,
     difficultyRating: cfg.difficultyNum
   };
+  return applyLearnerRole_(draft, cfg.studentName, cfg.preferredRole || cleanLearnerRole_(draftMeta.learnerRole));
 }
 
 function archiveQuestToDrive_(folderId, questObj) {
