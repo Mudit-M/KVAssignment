@@ -515,7 +515,7 @@
     <div class="card" style="margin-top: 14px;">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
       <? if (!guestLinkBaseUrl) { ?>
-      <p class="guest-usage">Open your published owner link once to enable guest sharing from this test builder.</p>
+      <p class="guest-usage">You can add friends here. Open the published owner page to copy their links.</p>
       <? } ?>
       <div class="guest-create-row">
         <div>
@@ -535,7 +535,7 @@
             <option value="8th Grade">8th Grade</option>
           </select>
         </div>
-        <button id="createGuestLinkButton" type="button" class="btn btn-secondary" onclick="createGuestLink()" <? if (!guestLinkBaseUrl) { ?>disabled<? } ?>>➕ Create Link</button>
+        <button id="createGuestLinkButton" type="button" class="btn btn-secondary" onclick="createGuestLink()">➕ <?= guestLinkBaseUrl ? "Create Link" : "Add Friend" ?></button>
       </div>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
     </div>
@@ -543,8 +543,7 @@
     <section class="card guest-feedback-summary" aria-labelledby="guestFeedbackTitle">
       <h2 id="guestFeedbackTitle">Guest Feedback</h2>
       <span id="guestFeedbackCount" role="status">Loading feedback count…</span>
-      <a id="guestFeedbackSheet" class="quick-link hidden" target="_blank" rel="noopener">Open feedback sheet</a>
-      <button type="button" class="copy-btn" onclick="loadGuestFeedbackSummary()">Refresh</button>
+      <button type="button" class="copy-btn" onclick="loadGuestFeedbackSummary(); loadQuickLinks()">Refresh</button>
     </section>
     <? } ?>
   <? } ?>
@@ -684,7 +683,7 @@
           <div class="guest-entry">
             <div class="link-box">
               ${url ? `<input type="text" readonly aria-label="Guest link for ${escapeHtml(link.studentName)}" value="${escapeHtml(url)}" onclick="this.select()" />
-              <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : ""}
+              <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : '<span class="guest-usage">Link available on the published owner page</span>'}
               <button type="button" class="copy-btn guest-remove" data-guest-index="${index}">Remove</button>
             </div>
             <div class="guest-meta">
@@ -756,17 +755,13 @@
 
     function loadGuestFeedbackSummary() {
       const count = document.getElementById("guestFeedbackCount");
-      const sheet = document.getElementById("guestFeedbackSheet");
 
       google.script.run
         .withSuccessHandler(function(summary) {
           count.textContent = summary.count + (summary.count === 1 ? " response received" : " responses received");
-          sheet.href = summary.url || "#";
-          sheet.classList.toggle("hidden", !summary.url);
         })
         .withFailureHandler(function() {
           count.textContent = "Couldn’t load the feedback count. Check your Parent PIN and refresh.";
-          sheet.classList.add("hidden");
         })
         .getGuestFeedbackSummaryFromWebApp(getPinValue());
     }
@@ -802,13 +797,20 @@
       const name = (nameInput.value || "").trim();
       if (!name) { nameInput.focus(); return; }
       const grade = document.getElementById("newGuestGrade").value;
+      const button = document.getElementById("createGuestLinkButton");
+      if (button.disabled) return;
+      button.disabled = true;
 
       google.script.run
-        .withSuccessHandler(res => {
+        .withSuccessHandler(() => {
+          button.disabled = false;
           nameInput.value = "";
           loadGuestLinks();
         })
-        .withFailureHandler(err => showStatus("❌ " + escapeHtml(err.message), true))
+        .withFailureHandler(err => {
+          button.disabled = false;
+          showStatus("❌ " + escapeHtml(err.message), true);
+        })
         .createGuestLinkFromWebApp(getPinValue(), name, grade);
     }
 
@@ -819,7 +821,7 @@
         return;
       }
       el.innerHTML = links.map(l =>
-        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link">${(() => { const label = String(l.label || "").replace(/^[^A-Za-z]+/, ""); const icons = {"Quest Archive":"📁","Spreadsheet":"📊","Assignments Tracker":"📝","Usage Log":"📈","Guest Tracker":"👥","Mastery State":"🎯"}; return `<span aria-hidden="true">${icons[label] || "🔗"}</span><span>${escapeHtml(label)}</span>`; })()}</a>`
+        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link">${(() => { const label = String(l.label || "").replace(/^[^A-Za-z]+/, ""); const icons = {"Quest Archive":"📁","Spreadsheet":"📊","Assignments Tracker":"📝","Usage Log":"📈","Guest Tracker":"👥","Guest Feedback":"💬","Mastery State":"🎯"}; return `<span aria-hidden="true">${icons[label] || "🔗"}</span><span>${escapeHtml(label)}</span>`; })()}</a>`
       ).join("");
     }
 
