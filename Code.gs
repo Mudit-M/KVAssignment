@@ -14,7 +14,6 @@
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
-const DEFAULT_PARENT_PIN = "2026";
 
 const MODEL_CONFIG = {
   gemini: {
@@ -36,10 +35,22 @@ const MODEL_CONFIG = {
  * Checks the Parent PIN for owner actions called by the builder.
  */
 function assertOwner_(pin) {
-  const savedPin = PropertiesService.getScriptProperties().getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
+  const savedPin = PropertiesService.getScriptProperties().getProperty("PARENT_PIN");
+  if (!savedPin) {
+    throw new Error("No Parent PIN is set. Run setParentPin('your-pin') once in the Apps Script editor.");
+  }
+
+  // Block guessing: 5 wrong tries lock owner actions for 15 minutes.
+  const cache = CacheService.getScriptCache();
+  const failures = Number(cache.get("PIN_FAILURES") || 0);
+  if (failures >= 5) {
+    throw new Error("Too many wrong PIN attempts. Wait 15 minutes and try again.");
+  }
   if (String(pin || "").trim() !== String(savedPin).trim()) {
+    cache.put("PIN_FAILURES", String(failures + 1), 900);
     throw new Error("Invalid Parent PIN. Check the PIN box in the top-right header.");
   }
+  if (failures) cache.remove("PIN_FAILURES");
 }
 
 /**
@@ -398,11 +409,24 @@ function setClaudeApiKey(apiKey) {
 }
 
 function setParentPin(newPin) {
-  if (!newPin || String(newPin).trim().length < 4) {
-    throw new Error("Parent PIN must be at least 4 characters.");
+  if (!newPin || String(newPin).trim().length < 6) {
+    throw new Error("Parent PIN must be at least 6 characters.");
   }
   PropertiesService.getScriptProperties().setProperty("PARENT_PIN", String(newPin).trim());
   Logger.log("✅ PARENT_PIN updated.");
+}
+
+/**
+ * Sets the USD price per million tokens for each model so the owner dashboard can show dollar estimates.
+ * Example: setGuestModelRates({"gemini-3.5-flash-lite": {input: 0.10, output: 0.40}})
+ * Use the current prices from each provider's pricing page; models without a rate show tokens only.
+ */
+function setGuestModelRates(rates) {
+  const parsed = typeof rates === "string" ? JSON.parse(rates) : rates;
+  const checked = readGuestModelRates_(JSON.stringify(parsed || {}));
+  if (!checked.size) throw new Error("Pass {modelId: {input: <USD per 1M>, output: <USD per 1M>}}.");
+  PropertiesService.getScriptProperties().setProperty("GUEST_MODEL_RATES_USD", JSON.stringify(parsed));
+  Logger.log("✅ Saved rates for " + checked.size + " model(s).");
 }
 
 /**
@@ -900,7 +924,9 @@ function publishQuestFromWebApp(data) {
     const fullTitle = questId + " " + codeInfo.icon + " " + data.title;
     data.title = fullTitle;
 
-    const webAppBaseUrl = ScriptApp.getService().getUrl();
+    // Links go to children and parents, so they must use the public /exec URL, never the owner-only /dev URL.
+    const serviceUrl = ScriptApp.getService().getUrl();
+    const webAppBaseUrl = guestLinkBaseUrl_(serviceUrl) || serviceUrl;
     const studentUrl = `${webAppBaseUrl}?quest=${encodeURIComponent(questId)}`;
 
     let courseWorkId = null;
@@ -1102,6 +1128,7 @@ function submitStudentQuest(questId, submissionPayload) {
   }
 
   // Accept the player’s response array or a payload with optional hints and timing.
+  try {
   const studentResponses = Array.isArray(submissionPayload)
     ? submissionPayload
     : (submissionPayload && submissionPayload.responses) || [];
@@ -1210,16 +1237,30 @@ function submitStudentQuest(questId, submissionPayload) {
     : (maxScore > 0 ? ((totalScore / maxScore) * 100).toFixed(1) + "%" : "0%");
   const completedDate = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
 
+  // The attempt is graded at this point. Record-keeping failures must not lose the child's result.
+  function safely_(label, fn) {
+    try { fn(); } catch (err) { Logger.log("⚠️ " + label + " failed: " + err.message); }
+  }
   if (quest.isGuest) {
-    logGuestResult_(spreadsheetId, quest, equivalentCorrect, accuracyPct, completedDate, totalTimeSec, summaryLines.join("\n"));
+    safely_("Guest result log", function() {
+      logGuestResult_(spreadsheetId, quest, equivalentCorrect, accuracyPct, completedDate, totalTimeSec, summaryLines.join("\n"));
+    });
   } else {
-    updateMasterSpreadsheet(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed, totalTimeSec);
-    logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate);
+    safely_("Master sheet update", function() {
+      updateMasterSpreadsheet(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed, totalTimeSec);
+    });
+    safely_("Mastery log", function() {
+      logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate);
+    });
     if (courseId) {
-      postScoreToClassroom_(courseId, quest.title, totalScore, maxScore, accuracyPct, summaryLines.join("\n"));
+      safely_("Classroom score", function() {
+        postScoreToClassroom_(courseId, quest.title, totalScore, maxScore, accuracyPct, summaryLines.join("\n"));
+      });
     }
     if (quest.courseWorkId && quest.courseId) {
-      markCourseworkCompleted_(quest.courseId, quest.courseWorkId, quest.title);
+      safely_("Classroom completion", function() {
+        markCourseworkCompleted_(quest.courseId, quest.courseWorkId, quest.title);
+      });
     }
   }
 
@@ -1238,6 +1279,17 @@ function submitStudentQuest(questId, submissionPayload) {
     aiFallbackUsed: aiFallbackUsed,
     results: results
   };
+  } catch (gradingError) {
+    // Grading crashed before a result existed: release the claim so the child can retry.
+    if (pointer && !pointer.legacy) {
+      pointer.status = "assigned";
+      delete pointer.completedAt;
+      props.setProperty("QUEST_PTR_" + cleanId, JSON.stringify(pointer));
+    } else {
+      props.setProperty("ASSIGNMENT_" + cleanId, JSON.stringify(quest));
+    }
+    throw gradingError;
+  }
 }
 
 /**
@@ -1246,6 +1298,11 @@ function submitStudentQuest(questId, submissionPayload) {
 function submitGuestFeedback(questId, title, studentName, rating, comment) {
   try {
     const props = PropertiesService.getScriptProperties();
+    const cleanId = String(questId || "").trim();
+    // Only accept feedback for a quest this app actually issued.
+    if (!cleanId || (!props.getProperty("QUEST_PTR_" + cleanId) && !props.getProperty("ASSIGNMENT_" + cleanId))) {
+      return { success: false };
+    }
     const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
     const ss = SpreadsheetApp.openById(spreadsheetId);
     let sheet = ss.getSheetByName("Guest Feedback");
@@ -1254,13 +1311,27 @@ function submitGuestFeedback(questId, title, studentName, rating, comment) {
       sheet.appendRow(["Date", "Guest Name", "Quest ID", "Quest Title", "Fun Rating", "Comment"]);
     }
     const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
-    const safeComment = String(comment || "").trim().slice(0, 500);
-    sheet.appendRow([date, studentName || "", questId || "", title || "", rating || "", safeComment]);
+    sheet.appendRow([
+      date,
+      neutralizeSheetText_(studentName, 80),
+      cleanId,
+      neutralizeSheetText_(title, 120),
+      neutralizeSheetText_(rating, 20),
+      neutralizeSheetText_(comment, 500)
+    ]);
     return { success: true };
   } catch (e) {
     Logger.log("⚠️ Could not log guest feedback: " + e.message);
     return { success: false };
   }
+}
+
+/**
+ * Trims text and stops Sheets from running it as a formula (values starting with = + - @).
+ */
+function neutralizeSheetText_(value, maxLength) {
+  const text = String(value || "").trim().slice(0, maxLength);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
 }
 
 function logGuestResult_(spreadsheetId, quest, equivalentCorrect, pct, date, totalTimeSec, summaryText) {
@@ -1467,12 +1538,32 @@ function isNumericEquivalent_(studentRaw, expectedRaw) {
   const e = String(expectedRaw || "").trim().toLowerCase();
   if (s === e) return true;
 
-  const sMatch = s.match(/-?\d+(\.\d+)?/);
-  const eMatch = e.match(/-?\d+(\.\d+)?/);
-  if (sMatch && eMatch) {
-    return Math.abs(Number(sMatch[0]) - Number(eMatch[0])) < 1e-6;
+  const sVal = parseNumericAnswer_(s);
+  const eVal = parseNumericAnswer_(e);
+  if (sVal === null || eVal === null) return false;
+  return Math.abs(sVal - eVal) < 1e-9;
+}
+
+/**
+ * Reads the first number in an answer: mixed number (1 1/2), fraction (2/12), decimal or integer.
+ * Commas are ignored. Returns null if there is no number or a fraction has a zero denominator.
+ */
+function parseNumericAnswer_(text) {
+  const t = String(text || "").replace(/,/g, "");
+  const m = t.match(/(-?\d+)\s+(\d+)\s*\/\s*(\d+)|(-?\d+)\s*\/\s*(\d+)|-?\d*\.?\d+/);
+  if (!m) return null;
+  if (m[1] !== undefined) {
+    const den = Number(m[3]);
+    if (den === 0) return null;
+    const whole = Number(m[1]);
+    const frac = Number(m[2]) / den;
+    return t.trim().charAt(m.index) === "-" || whole < 0 ? whole - frac : whole + frac;
   }
-  return false;
+  if (m[4] !== undefined) {
+    const den = Number(m[5]);
+    return den === 0 ? null : Number(m[4]) / den;
+  }
+  return Number(m[0]);
 }
 
 /**
@@ -2008,7 +2099,8 @@ function getPrebuiltQuestDraft(pin) {
  */
 function nightlyPrebuildKavyaQuest() {
   const props = PropertiesService.getScriptProperties();
-  const savedPin = props.getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
+  const savedPin = props.getProperty("PARENT_PIN");
+  if (!savedPin) { Logger.log("⚠️ Nightly prebuild skipped: no PARENT_PIN set."); return; }
   const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
   try {
     const plan = getPlannerRecommendation(savedPin);
