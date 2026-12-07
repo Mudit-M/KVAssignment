@@ -175,9 +175,16 @@ function normalizePublishedWebAppUrl_(value) {
   return match ? url.replace(/\/$/, "") : "";
 }
 
-function guestLinkBaseUrl_(serviceUrl) {
-  return normalizePublishedWebAppUrl_(serviceUrl) ||
-    normalizePublishedWebAppUrl_(PropertiesService.getScriptProperties().getProperty("PUBLISHED_WEB_APP_URL"));
+function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl) {
+  const publishedUrl = normalizePublishedWebAppUrl_(serviceUrl);
+  if (publishedUrl && !rememberPublishedUrl) return publishedUrl;
+
+  const props = PropertiesService.getScriptProperties();
+  const savedUrl = normalizePublishedWebAppUrl_(props.getProperty("PUBLISHED_WEB_APP_URL"));
+  if (publishedUrl && !savedUrl) {
+    props.setProperty("PUBLISHED_WEB_APP_URL", publishedUrl);
+  }
+  return publishedUrl || savedUrl;
 }
 
 function setPublishedGuestUrlFromWebApp(parentPin, url) {
@@ -475,7 +482,7 @@ function doGet(e) {
   template.lockedGrade = boundGrade;
   const appUrl = ScriptApp.getService().getUrl();
   template.appUrl = appUrl;
-  template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl) : "";
+  template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true) : "";
   template.showGuestUrlSettings = isOwner && !normalizePublishedWebAppUrl_(appUrl);
 
   return template.evaluate()
