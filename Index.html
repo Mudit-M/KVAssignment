@@ -277,6 +277,17 @@
       .guest-create-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .guest-create-row .btn { grid-column: 1 / -1; width: 100%; }
     }
+    .guest-notice {
+      padding: 12px 16px; margin: 0 0 16px; border: 1px solid var(--warning-border);
+      border-radius: 12px; background: var(--warning-bg); color: var(--warning-text);
+      white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .guest-notice-settings { margin-top: 6px; }
+    .guest-notice-settings summary { color: var(--primary); }
+    .guest-notice-settings textarea { margin: 5px 0; resize: vertical; }
+    .guest-notice-toggle { display: flex; align-items: center; gap: 6px; margin: 5px 0; }
+    .guest-feedback-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .guest-feedback-summary h2 { width: 100%; font-size: 1rem; margin: 0; }
   </style>
 </head>
 <body>
@@ -309,6 +320,12 @@
 
 
     <div id="statusBanner" class="status-banner"></div>
+    <? if (guestNotice) { ?>
+    <p class="guest-notice"><?= guestNotice ?></p>
+    <? } ?>
+    <? if (guestGenerationPaused) { ?>
+    <p class="guest-notice">New quest drafts are paused for this guest link. You can still finish quests you already have.</p>
+    <? } ?>
 
     <? if (mode === "owner") { ?>
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
@@ -443,7 +460,7 @@
         </select>
       </div>
 
-      <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate()">
+      <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate()" <? if (guestGenerationPaused) { ?>disabled<? } ?>>
         ⚡ Generate Quest Draft
       </button>
     </div>
@@ -522,6 +539,13 @@
       </div>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
     </div>
+
+    <section class="card guest-feedback-summary" aria-labelledby="guestFeedbackTitle">
+      <h2 id="guestFeedbackTitle">Guest Feedback</h2>
+      <span id="guestFeedbackCount" role="status">Loading feedback count…</span>
+      <a id="guestFeedbackSheet" class="quick-link hidden" target="_blank" rel="noopener">Open feedback sheet</a>
+      <button type="button" class="copy-btn" onclick="loadGuestFeedbackSummary()">Refresh</button>
+    </section>
     <? } ?>
   <? } ?>
   </div>
@@ -609,6 +633,7 @@
       localStorage.setItem("kqa_pin", pin);
       loadGuestLinks();
       loadQuickLinks();
+      loadGuestFeedbackSummary();
     }
 
     function getPinValue() {
@@ -667,8 +692,17 @@
               <span class="guest-usage">${escapeHtml(link.gradeLevel || "3rd Grade")}</span>
               ${renderGuestUsage(link.usage)}
             </div>
+            ${renderGuestControls(link.controls, index)}
           </div>`;
       }).join("");
+
+      el.querySelectorAll(".guest-notice-form").forEach(function(form) {
+        form.addEventListener("submit", function(event) {
+          event.preventDefault();
+          const link = links[Number(form.dataset.guestIndex)];
+          saveGuestControls(form, link.key);
+        });
+      });
 
       el.querySelectorAll(".guest-remove").forEach(function(button) {
         button.addEventListener("click", function() {
@@ -676,6 +710,65 @@
           removeGuestLink(link.key, link.studentName);
         });
       });
+    }
+
+    function renderGuestControls(controls, index) {
+      const settings = controls || {};
+      return `<details class="guest-usage guest-notice-settings">
+        <summary>${guestControlsLabel(settings)}</summary>
+        <form class="guest-notice-form" data-guest-index="${index}">
+          <label class="guest-notice-toggle"><input type="checkbox" name="enabled" ${settings.enabled ? "checked" : ""} /> Show a message in this guest’s builder</label>
+          <label for="guest-notice-${index}">Message</label>
+          <textarea name="message" id="guest-notice-${index}" rows="2" maxlength="400">${escapeHtml(settings.message || "")}</textarea>
+          <label class="guest-notice-toggle"><input type="checkbox" name="paused" ${settings.paused ? "checked" : ""} /> Pause new quest drafts</label>
+          <button type="submit" class="copy-btn">Save settings</button>
+          <span role="status"></span>
+        </form>
+      </details>`;
+    }
+
+    function guestControlsLabel(settings) {
+      return "Guest settings · Message " + (settings.enabled ? "on" : "off") +
+        " · Generation " + (settings.paused ? "paused" : "on");
+    }
+
+    function saveGuestControls(form, key) {
+      const button = form.querySelector("button");
+      const status = form.querySelector('[role="status"]');
+      const enabled = form.elements.namedItem("enabled");
+      const message = form.elements.namedItem("message");
+      const paused = form.elements.namedItem("paused");
+      button.disabled = true;
+      status.textContent = "Saving…";
+
+      google.script.run
+        .withSuccessHandler(function(controls) {
+          button.disabled = false;
+          form.parentElement.querySelector("summary").textContent = guestControlsLabel(controls);
+          status.textContent = "Saved.";
+        })
+        .withFailureHandler(function(err) {
+          button.disabled = false;
+          status.textContent = err.message;
+        })
+        .saveGuestControlsFromWebApp(getPinValue(), key, enabled.checked, message.value, paused.checked);
+    }
+
+    function loadGuestFeedbackSummary() {
+      const count = document.getElementById("guestFeedbackCount");
+      const sheet = document.getElementById("guestFeedbackSheet");
+
+      google.script.run
+        .withSuccessHandler(function(summary) {
+          count.textContent = summary.count + (summary.count === 1 ? " response received" : " responses received");
+          sheet.href = summary.url || "#";
+          sheet.classList.toggle("hidden", !summary.url);
+        })
+        .withFailureHandler(function() {
+          count.textContent = "Couldn’t load the feedback count. Check your Parent PIN and refresh.";
+          sheet.classList.add("hidden");
+        })
+        .getGuestFeedbackSummaryFromWebApp(getPinValue());
     }
 
     function renderGuestUsage(usage) {
@@ -925,6 +1018,7 @@
       if (savedPin) document.getElementById("parentPin").value = savedPin;
       loadGuestLinks();
       loadQuickLinks();
+      loadGuestFeedbackSummary();
     }
     const savedRouting = localStorage.getItem("kqa_routing");
     if (savedRouting) document.getElementById("aiRouting").value = savedRouting;

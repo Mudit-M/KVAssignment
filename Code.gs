@@ -171,15 +171,54 @@ function listGuestLinksFromWebApp(parentPin) {
   const map = getGuestKeyMap_();
   const keys = Object.keys(map);
   const usageByKey = summarizeGuestUsage_(keys);
+  const props = PropertiesService.getScriptProperties();
   return keys.map(function(key) {
     const entry = resolveGuestEntry_(map, key);
-    return { key: key, studentName: entry.studentName, gradeLevel: entry.gradeLevel, usage: usageByKey.get(key) || null };
+    return {
+      key: key,
+      studentName: entry.studentName,
+      gradeLevel: entry.gradeLevel,
+      usage: usageByKey.get(key) || null,
+      controls: readGuestControls_(props, key)
+    };
   });
 }
 
-/**
- * Aggregates Usage Log rows by guest key. Cost estimates cover rows with token counts and configured rates.
- */
+/** Reads the message and generation settings for one guest link. */
+function readGuestControls_(props, key) {
+  const raw = props.getProperty("GUEST_CONTROLS_" + key);
+  return raw ? JSON.parse(raw) : { enabled: false, message: "", paused: false };
+}
+
+/** Saves the message and generation settings for an active guest link. */
+function saveGuestControlsFromWebApp(parentPin, key, enabled, message, paused) {
+  assertOwner_(parentPin);
+  const cleanKey = String(key || "").trim();
+  assertGuestKey_(cleanKey);
+  const text = String(message || "").trim();
+  if (text.length > 400) throw new Error("Keep the message to 400 characters.");
+  if (enabled === true && !text) throw new Error("Enter a message before turning it on.");
+
+  const controls = { enabled: enabled === true, message: text, paused: paused === true };
+  PropertiesService.getScriptProperties().setProperty("GUEST_CONTROLS_" + cleanKey, JSON.stringify(controls));
+  return controls;
+}
+
+/** Counts saved feedback entries for the owner dashboard. */
+function getGuestFeedbackSummaryFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+  const sheet = ss.getSheetByName("Guest Feedback");
+  if (!sheet) return { count: 0, url: "" };
+
+  const rowCount = Math.max(0, sheet.getLastRow() - 1);
+  const count = rowCount
+    ? sheet.getRange(2, 1, rowCount, 1).getValues().filter(function(row) { return row[0] !== ""; }).length
+    : 0;
+  return { count: count, url: ss.getUrl() + "#gid=" + sheet.getSheetId() };
+}
+
 function summarizeGuestUsage_(keys) {
   const summaries = new Map();
   if (!keys.length) return summaries;
@@ -301,9 +340,12 @@ function getAdminQuickLinksFromWebApp(parentPin) {
  */
 function removeGuestLinkFromWebApp(parentPin, key) {
   assertOwner_(parentPin);
+  const cleanKey = String(key || "").trim();
   const map = getGuestKeyMap_();
-  delete map[String(key || "").trim()];
-  PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
+  delete map[cleanKey];
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty("GUEST_KEYS", JSON.stringify(map));
+  props.deleteProperty("GUEST_CONTROLS_" + cleanKey);
 }
 
 /**
@@ -412,6 +454,11 @@ function doGet(e) {
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
+  const guestControls = mode === "guest"
+    ? readGuestControls_(PropertiesService.getScriptProperties(), buildKey)
+    : null;
+  template.guestNotice = guestControls && guestControls.enabled ? guestControls.message : "";
+  template.guestGenerationPaused = Boolean(guestControls && guestControls.paused);
   const appUrl = ScriptApp.getService().getUrl();
   template.appUrl = appUrl;
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true) : "";
@@ -639,6 +686,10 @@ function generateQuestDraft(params) {
   let studentName;
   if (params.guestKey) {
     studentName = assertGuestKey_(params.guestKey);
+    const key = String(params.guestKey).trim();
+    if (readGuestControls_(PropertiesService.getScriptProperties(), key).paused) {
+      throw new Error("New quest drafts are paused for this guest link.");
+    }
   } else {
     assertOwner_(params.parentPin);
     studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
