@@ -501,6 +501,21 @@
       <div id="questionsList"></div>
     </div>
 
+    <? if (mode === "guest") { ?>
+    <section class="card" aria-labelledby="parentFeedbackTitle" style="margin-top: 16px;">
+      <h2 id="parentFeedbackTitle" style="font-size: 1rem; margin: 0 0 6px;">💬 Tell us how it went</h2>
+      <p style="color: var(--muted); font-size: 0.9rem; margin: 0 0 10px;">Too easy? Too hard? Something broken? One line helps a lot.</p>
+      <div style="display:flex; gap:10px; margin-bottom:10px;" id="parentRatingRow">
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="selectParentRating(this,'😐 Meh')">😐</button>
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="selectParentRating(this,'🙂 Good')">🙂</button>
+        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="selectParentRating(this,'🤩 Awesome')">🤩</button>
+      </div>
+      <textarea id="parentFeedbackComment" rows="2" maxlength="500" placeholder="Your feedback…" aria-label="Your feedback"></textarea>
+      <button id="parentFeedbackBtn" type="button" class="btn btn-secondary" style="margin-top:10px;" onclick="sendParentFeedback()">Send Feedback</button>
+      <p id="parentFeedbackStatus" role="status" style="margin: 8px 0 0; font-size: 0.9rem;"></p>
+    </section>
+    <? } ?>
+
     <? if (mode === "owner") { ?>
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">🔐 Admin</h2>
     <!-- QUICK LINKS CARD (Admin Only) -->
@@ -582,6 +597,42 @@
 
     let currentDraft = null;
     let genTimerInterval = null;
+
+    let parentRating = "";
+    function selectParentRating(btn, value) {
+      document.querySelectorAll("#parentRatingRow button").forEach(function(b) { b.style.outline = ""; });
+      btn.style.outline = "3px solid #6366f1";
+      parentRating = value;
+    }
+
+    function sendParentFeedback() {
+      const comment = (document.getElementById("parentFeedbackComment").value || "").trim();
+      const status = document.getElementById("parentFeedbackStatus");
+      const button = document.getElementById("parentFeedbackBtn");
+      if (!parentRating && !comment) {
+        status.textContent = "Pick a face or write a line first.";
+        return;
+      }
+      button.disabled = true;
+      status.textContent = "Sending…";
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            status.textContent = "Thank you! Feedback sent. ✅";
+            document.getElementById("parentFeedbackComment").value = "";
+            parentRating = "";
+            document.querySelectorAll("#parentRatingRow button").forEach(function(b) { b.style.outline = ""; });
+          } else {
+            status.textContent = "Couldn't save that. Please try again.";
+          }
+          button.disabled = false;
+        })
+        .withFailureHandler(function() {
+          status.textContent = "Couldn't save that. Please try again.";
+          button.disabled = false;
+        })
+        .submitParentFeedback(GUEST_KEY, parentRating, comment);
+    }
 
     function isGuestMode() {
       const name = (document.getElementById("studentName").value || "").trim();
