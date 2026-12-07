@@ -4,6 +4,13 @@
  * Model IDs are configured in MODEL_CONFIG.
  */
 
+/**
+ * Kid's Quest Studio Apps Script backend.
+ * Builder: doGet → generateQuestDraft → publishQuestFromWebApp.
+ * Player: doGet → getQuestForStudent → submitStudentQuest.
+ * Nightly trigger: nightlyPrebuildKavyaQuest generates a draft for the owner to review.
+ * Drive stores quests, Script Properties indexes them, and Sheets records usage and results.
+ */
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
@@ -25,6 +32,9 @@ const MODEL_CONFIG = {
   }
 };
 
+/**
+ * Checks the Parent PIN for owner actions called by the builder.
+ */
 function assertOwner_(pin) {
   const savedPin = PropertiesService.getScriptProperties().getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
   if (String(pin || "").trim() !== String(savedPin).trim()) {
@@ -41,15 +51,16 @@ function assertOwner_(pin) {
  * to spoof "Kavya" and reach Classroom posting or the master tracking sheet.
  */
 
+/**
+ * Loads the guest keys and learner profiles from Script Properties.
+ */
 function getGuestKeyMap_() {
   const raw = PropertiesService.getScriptProperties().getProperty("GUEST_KEYS");
   return raw ? JSON.parse(raw) : {};
 }
 
 /**
- * Guest key map values used to be plain strings (just the name). Reading
- * through this helper means older keys (e.g. Naissa's, created before grade
- * support existed) keep working without a migration step.
+ * Normalizes a guest profile. Legacy entries store only the learner name.
  */
 function resolveGuestEntry_(map, key) {
   const entry = map[String(key || "").trim()];
@@ -61,10 +72,7 @@ function resolveGuestEntry_(map, key) {
 }
 
 /**
- * The bare web app URL (no params) used to mean "owner" — so stripping a
- * guest's ?build= key off their link handed them your whole admin console.
- * Now owner access needs its OWN secret token, generated once and stored in
- * Script Properties, never guessable like a dropped query param would be.
+ * Script Property for the private owner link key.
  */
 const ADMIN_KEY_PROP = "ADMIN_ACCESS_KEY";
 
@@ -79,10 +87,7 @@ function getAdminKey_() {
 }
 
 /**
- * ADMIN ONLY — run manually from the Apps Script editor once, then check
- * View > Executions (or Logger) for the logged URL. That's your private
- * admin link going forward — bookmark it instead of the bare /exec or /dev
- * URL. Safe to run again any time; it won't change the token once it exists.
+ * Logs the owner link in the Apps Script execution log.
  */
 function showAdminLink() {
   const url = ScriptApp.getService().getUrl();
@@ -90,9 +95,7 @@ function showAdminLink() {
 }
 
 /**
- * ADMIN ONLY — invalidates your current admin link (e.g. if you think it
- * leaked) and generates a fresh one. Run this, then run showAdminLink()
- * again to get the new URL.
+ * Removes the current owner key. showAdminLink creates the replacement.
  */
 function rotateAdminKey() {
   PropertiesService.getScriptProperties().deleteProperty(ADMIN_KEY_PROP);
@@ -100,9 +103,7 @@ function rotateAdminKey() {
 }
 
 /**
- * ADMIN ONLY — run manually from the Apps Script editor, never from a web page.
- * Example: addGuestKey("naissa2026", "Naissa")
- * Then share: <web app URL>?build=naissa2026
+ * Stores a guest key with its learner name and default grade.
  */
 function addGuestKey(key, studentName, gradeLevel) {
   if (!key || !studentName) throw new Error("addGuestKey(key, studentName) needs both arguments.");
@@ -119,15 +120,15 @@ function addGuestKey(key, studentName, gradeLevel) {
 }
 
 /**
- * ADMIN ONLY — one-time setup wrapper. The editor's Run button always calls
- * the selected function with zero arguments, so addGuestKey(key, name) can't
- * be run directly from the picker. Select THIS function and Run instead.
- * Safe to delete after running once — it's not used anywhere else.
+ * Editor shortcut that registers the original guest profile.
  */
 function setupNaissaKey() {
   addGuestKey("naissa2026", "Naissa");
 }
 
+/**
+ * Resolves the learner name from the supplied guest key or rejects the request.
+ */
 function assertGuestKey_(guestKey) {
   const entry = resolveGuestEntry_(getGuestKeyMap_(), guestKey);
   if (!entry) {
@@ -142,6 +143,9 @@ function normalizePublishedWebAppUrl_(value) {
   return match ? url.replace(/\/$/, "") : "";
 }
 
+/**
+ * Uses the active /exec URL or the saved URL when the builder is running on /dev.
+ */
 function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl) {
   const publishedUrl = normalizePublishedWebAppUrl_(serviceUrl);
   if (publishedUrl && !rememberPublishedUrl) return publishedUrl;
@@ -155,10 +159,7 @@ function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl) {
 }
 
 /**
- * WEB-UI VERSION of addGuestKey — callable from the admin page's "Guest
- * Access" box instead of the Apps Script editor. PIN-gated (owner only).
- * Auto-generates a short, URL-safe key from the name + a random suffix so
- * two friends with the same first name never collide.
+ * Checks the Parent PIN and registers a guest profile with a generated key.
  */
 function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
   assertOwner_(parentPin);
@@ -179,9 +180,7 @@ function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
 }
 
 /**
- * Returns every active guest key -> name pair so the admin page can show a
- * "who already has a link" list without digging through Script Properties.
- * PIN-gated (owner only) — guests never see other guests' links.
+ * Returns active guest profiles and their usage for the owner dashboard.
  */
 function listGuestLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
@@ -194,6 +193,9 @@ function listGuestLinksFromWebApp(parentPin) {
   });
 }
 
+/**
+ * Aggregates Usage Log rows by guest key. Cost estimates cover rows with token counts and configured rates.
+ */
 function summarizeGuestUsage_(keys) {
   const summaries = new Map();
   if (!keys.length) return summaries;
@@ -254,6 +256,9 @@ function summarizeGuestUsage_(keys) {
   }
 }
 
+/**
+ * Reads input and output USD rates per million tokens, keyed by model ID.
+ */
 function readGuestModelRates_(raw) {
   const rates = new Map();
   if (!raw) return rates;
@@ -273,9 +278,7 @@ function readGuestModelRates_(raw) {
 }
 
 /**
- * ADMIN QUICK LINKS — resolves the Drive quest-archive folder and the key
- * tabs inside the tracking spreadsheet to real URLs at call time (so this
- * never goes stale if the spreadsheet/folder is ever recreated). PIN-gated.
+ * Builds owner links to the quest archive and available spreadsheet tabs.
  */
 function getAdminQuickLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
@@ -310,7 +313,7 @@ function getAdminQuickLinksFromWebApp(parentPin) {
 }
 
 /**
- * Revokes a guest key so its link stops working. PIN-gated (owner only).
+ * Revokes a guest’s builder access by removing their key.
  */
 function removeGuestLinkFromWebApp(parentPin, key) {
   assertOwner_(parentPin);
@@ -333,10 +336,7 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
       sheet = ss.insertSheet("Usage Log");
       sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens"]);
     }
-    // Leading apostrophe forces Sheets to store this as literal text instead
-    // of auto-detecting it as a date/time value and re-rendering it with the
-    // spreadsheet's own (non-zero-padded) date format — same idiom as typing
-    // '06:33 manually in the Sheets UI. The apostrophe itself is never shown.
+    // Store the timestamp as text to preserve its format across sheet locales.
     const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     const u = usage || {};
     sheet.appendRow([
@@ -381,12 +381,9 @@ function setParentPin(newPin) {
 }
 
 /**
- * Web app routes
- * - ?page=about -> About.html (Architecture & how-it-works page)
- * - ?quest=A15  -> QuestPlayer.html (Student/Guest standalone page)
- * - ?about=1    -> About.html (static, no-auth info page for any viewer)
- * - ?admin=key  -> Index.html (owner quest builder)
- * - ?build=key  -> Index.html (guest quest builder)
+ * Serves About, the quest player, or the builder based on the request parameters.
+ * About: ?page=about or ?about=1. Player: ?quest=<id>.
+ * Builder: ?admin=<owner key> or ?build=<guest key>.
  */
 function doGet(e) {
   const params = (e && e.parameter) || {};
@@ -415,8 +412,7 @@ function doGet(e) {
   const boundName = boundEntry ? boundEntry.studentName : "";
   const boundGrade = boundEntry ? boundEntry.gradeLevel : "3rd Grade";
 
-  // Bare URL (no admin token, no guest key — including a guest link with its
-  // ?build= stripped off) now lands on the locked screen, NOT the console.
+  // The builder renders the locked screen when neither key resolves.
   let mode;
   if (isOwner) {
     mode = "owner";
@@ -426,9 +422,7 @@ function doGet(e) {
     mode = "guest_invalid";
   }
 
-  // Single shared template (Index.html) for both the parent and the guest
-  // builder — same generation options maintained in one place; mode just
-  // controls which admin-only controls (PIN, Classroom button) render.
+  // Index.html uses mode to render the owner, guest, or locked view.
   const template = HtmlService.createTemplateFromFile("Index");
   template.mode = mode;
   template.guestKey = buildKey;
@@ -445,9 +439,8 @@ function doGet(e) {
 }
 
 /**
- * =========================================================================
- * AI provider routing
- * =========================================================================
+ * Tries the providers in the selected routing mode and returns the first parsed response.
+ * The complexity flag selects the model tier. Provider helpers normalize model and token metadata.
  */
 function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema, isComplex) {
   const mode = routingMode || "gemini_only";
@@ -651,7 +644,11 @@ function applyLearnerRole_(draft, studentName, role) {
   return draft;
 }
 
-/** Generates a draft for the owner or a guest builder. */
+/**
+ * Builder entry point. Resolves the learner and practice mode, then generates a draft.
+ * BAR-01 uses a deterministic seed. Other topics use the general provider prompt.
+ * Records usage and returns the draft to the preview. Publishing is a separate call.
+ */
 function generateQuestDraft(params) {
   params = params || {};
 
@@ -677,16 +674,11 @@ function generateQuestDraft(params) {
   const difficultyNum = parseInt(params.difficulty || "5", 10);
   const questionCount = parseInt(params.questionCount || "10", 10);
   const rsmMode = Boolean(params.rsmMode) && subject === "Math";
-  // Speed Mode (Kumon/Kangaroo-style drills) and RSM Rigor (deep multi-step reasoning)
-  // are contradictory instructions to give the model — mutually exclusive, RSM wins
-  // defensively if somehow both arrive true.
+  // Reasoning mode takes precedence if both mode flags are set.
   const speedMode = Boolean(params.speedMode) && !rsmMode;
   const timeLimitSeconds = speedMode ? Math.max(60, questionCount * 20) : null;
 
-  // Deterministic, code-verified generator for the one seeded curriculum node
-  // (G3-MATH-BAR-01). Only the nightly planner currently supplies this exact
-  // focus string, so this never fires from the ordinary UI dropdowns — but
-  // when it does, math correctness is checked in code, not trusted to the LLM.
+  // The BAR-01 focus routes to the code-seeded generator used by the nightly planner.
   const isSeededBar01 = rsmMode && subject === "Math" && focus.indexOf("G3-MATH-BAR-01") !== -1;
   if (isSeededBar01) {
     const seededData = generateSeededBar01Quest_({
@@ -844,12 +836,13 @@ function generateQuestDraft(params) {
 }
 
 /**
- * Publishes an approved quest draft and stores it for the student player.
+ * Accepts the approved draft, checks owner or guest credentials, and allocates a quest ID.
+ * Creates Classroom coursework when enabled, saves the quest, and returns the player URL.
  */
 function publishQuestFromWebApp(data) {
   let studentName;
   if (data.guestKey) {
-    studentName = assertGuestKey_(data.guestKey); // re-validated + re-locked at publish time too
+    studentName = assertGuestKey_(data.guestKey); // Resolve the learner again at publish time.
   } else {
     assertOwner_(data.parentPin);
     studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
@@ -867,6 +860,7 @@ function publishQuestFromWebApp(data) {
     const isGuest = studentName.toLowerCase() !== "kavya";
     const skipClassroom = Boolean(data.skipClassroom) || isGuest;
 
+    // Keep code allocation and quest writes inside the same script lock.
     const codeInfo = isGuest ? util_getNextGuestCode_() : util_getNextAssignmentCode_();
     const questId = codeInfo.code;
     const fullTitle = questId + " " + codeInfo.icon + " " + data.title;
@@ -918,7 +912,7 @@ function publishQuestFromWebApp(data) {
       props.setProperty("ASSIGNMENT_" + questId, JSON.stringify(storedQuest));
     }
 
-    // Consume overnight pre-built cache if this was Kavya's prebuilt draft
+    // Clear the nightly draft pointer once the primary learner’s draft is published.
     if (!isGuest && data.prebuiltAt) {
       props.deleteProperty("PREBUILT_NEXT_FILE_ID");
     }
@@ -942,6 +936,9 @@ function publishQuestFromWebApp(data) {
   }
 }
 
+/**
+ * Loads an active quest and sends the player its questions without the answer key.
+ */
 function getQuestForStudent(questId) {
   const cleanId = String(questId || "").trim();
   const loaded = loadArchivedQuest_(cleanId);
@@ -983,6 +980,9 @@ function getQuestForStudent(questId) {
   };
 }
 
+/**
+ * Sends written answers in one grading request and indexes returned grades by question number.
+ */
 function evaluateOpenEndedBatch_(quest, openItems) {
   if (!openItems || openItems.length === 0) return {};
 
@@ -1036,8 +1036,9 @@ function evaluateOpenEndedBatch_(quest, openItems) {
 }
 
 /**
- * STUDENT PLAYER ENDPOINT 2: Grades MCQ deterministically + Open-Ended via batched LLM
- * with 0 / 5 / 10 partial credit and graceful fallback.
+ * Claims the active quest under a script lock, then grades and returns per-question results.
+ * Scores numeric and choice answers locally. Written answers use the batch grader and can be marked pending.
+ * Guest results go to Guest Tracker. Primary learner results also update mastery and Classroom when configured.
  */
 function submitStudentQuest(questId, submissionPayload) {
   const cleanId = String(questId || "").trim();
@@ -1054,6 +1055,7 @@ function submitStudentQuest(questId, submissionPayload) {
     quest = loaded.quest;
     pointer = loaded.pointer;
 
+    // Mark the quest as claimed before releasing the lock and calling the grader.
     if (pointer && !pointer.legacy) {
       pointer.status = "completed";
       pointer.completedAt = new Date().toISOString();
@@ -1065,8 +1067,7 @@ function submitStudentQuest(questId, submissionPayload) {
     lock.releaseLock();
   }
 
-  // Back-compat: QuestPlayer.html currently sends a plain array of responses
-  // (no per-question hint/time tracking yet) — both shapes are accepted.
+  // Accept the player’s response array or a payload with optional hints and timing.
   const studentResponses = Array.isArray(submissionPayload)
     ? submissionPayload
     : (submissionPayload && submissionPayload.responses) || [];
@@ -1206,9 +1207,7 @@ function submitStudentQuest(questId, submissionPayload) {
 }
 
 /**
- * GUEST FEEDBACK: Lightweight 1-click "how fun was this?" capture, logged to its
- * own sheet. Additive only — does not touch Guest Tracker or any existing row.
- * Best-effort: never throws back to the student-facing client on failure.
+ * Appends the guest’s rating and optional comment to the Guest Feedback sheet.
  */
 function submitGuestFeedback(questId, title, studentName, rating, comment) {
   try {
@@ -1321,6 +1320,9 @@ function publishClassroomAssignment_(courseId, greeting, title, questUrl, maxPoi
   }
 }
 
+/**
+ * Creates an Assigned row for the primary learner’s quest.
+ */
 function logToMasterSpreadsheet(spreadsheetId, questId, data, url) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
@@ -1351,6 +1353,9 @@ function logToMasterSpreadsheet(spreadsheetId, questId, data, url) {
   }
 }
 
+/**
+ * Updates the existing assignment row by quest ID after grading.
+ */
 function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct, date, isPending, totalTimeSec) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
@@ -1420,6 +1425,9 @@ function containsBannedPhrasing_(text) {
   return null;
 }
 
+/**
+ * Compares trimmed answers, then falls back to comparing their first numeric values.
+ */
 function isNumericEquivalent_(studentRaw, expectedRaw) {
   const s = String(studentRaw || "").trim().toLowerCase();
   const e = String(expectedRaw || "").trim().toLowerCase();
@@ -1433,6 +1441,9 @@ function isNumericEquivalent_(studentRaw, expectedRaw) {
   return false;
 }
 
+/**
+ * Computes the comparison, total, answer, and block model for one BAR-01 question.
+ */
 function generateBar01Seed_(stageIndex, totalCount) {
   const ratio = totalCount > 1 ? stageIndex / (totalCount - 1) : 0.5;
   let stage = "Core Challenge";
@@ -1481,7 +1492,7 @@ function generateBar01Seed_(stageIndex, totalCount) {
 }
 
 /**
- * Run ONCE in Apps Script Editor to prove 1,000 BAR-01 generations pass every bound.
+ * Runs 1,000 BAR-01 seeds through the integer, range, and answer checks.
  */
 function test_bar01Seed1000() {
   for (let i = 0; i < 1000; i++) {
@@ -1518,6 +1529,9 @@ function test_bar01Seed1000() {
   return "PASS: 1,000 runs verified.";
 }
 
+/**
+ * Checks for the expected numbers and required wording cues in the generated question.
+ */
 function verifyBar01StoryDeterministic_(seed, questionText) {
   const q = String(questionText || "");
   if (!q || q.indexOf("?") === -1) return "Missing question mark";
@@ -1547,6 +1561,9 @@ function verifyBar01StoryDeterministic_(seed, questionText) {
   return null;
 }
 
+/**
+ * Asks the provider to rewrite only the items that failed the wording checks.
+ */
 function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries) {
   const systemInstruction = [
     `You are rewriting defective Grade 3 math word problems for ${studentName}.`,
@@ -1591,6 +1608,10 @@ function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries)
   return res.data.repaired || [];
 }
 
+/**
+ * Computes the math before asking the provider for story text and hints.
+ * Repairs and rechecks failed wording, then uses the seed for each answer and block model.
+ */
 function generateSeededBar01Quest_(cfg) {
   const seeds = [];
   for (let i = 0; i < cfg.questionCount; i++) {
@@ -1738,6 +1759,9 @@ function generateSeededBar01Quest_(cfg) {
   return applyLearnerRole_(draft, cfg.studentName, cfg.preferredRole || cleanLearnerRole_(draftMeta.learnerRole));
 }
 
+/**
+ * Writes the quest JSON to Drive and returns its file ID. An empty ID tells the publisher to use Script Properties.
+ */
 function archiveQuestToDrive_(folderId, questObj) {
   try {
     const folder = DriveApp.getFolderById(folderId);
@@ -1751,6 +1775,9 @@ function archiveQuestToDrive_(folderId, questObj) {
   }
 }
 
+/**
+ * Loads an active quest through its Drive pointer or falls back to a legacy inline assignment.
+ */
 function loadArchivedQuest_(questId) {
   const props = PropertiesService.getScriptProperties();
   const ptrRaw = props.getProperty("QUEST_PTR_" + questId);
@@ -1771,6 +1798,9 @@ function loadArchivedQuest_(questId) {
   return { quest: JSON.parse(legacyRaw), pointer: { legacy: true } };
 }
 
+/**
+ * Appends item results and rebuilds MasteryState from the full QuestionAttempts sheet.
+ */
 function logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
@@ -1872,7 +1902,9 @@ function logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completed
   }
 }
 
-/** Reads mastery records for the nightly quest planner. */
+/**
+ * Reads the current BAR-01 mastery summary and returns the planner’s fixed BAR-01 recommendation.
+ */
 function getPlannerRecommendation(pin) {
   assertOwner_(pin);
   const node = CURRICULUM_NODES["G3-MATH-BAR-01"];
@@ -1916,6 +1948,9 @@ function getPlannerRecommendation(pin) {
   };
 }
 
+/**
+ * Loads the saved nightly draft for preview and consumes its pointer.
+ */
 function getPrebuiltQuestDraft(pin) {
   assertOwner_(pin);
   const props = PropertiesService.getScriptProperties();
@@ -1934,6 +1969,9 @@ function getPrebuiltQuestDraft(pin) {
   }
 }
 
+/**
+ * Reads the planner recommendation, generates a draft, and stores its Drive file ID for later preview.
+ */
 function nightlyPrebuildKavyaQuest() {
   const props = PropertiesService.getScriptProperties();
   const savedPin = props.getProperty("PARENT_PIN") || DEFAULT_PARENT_PIN;
@@ -1963,6 +2001,9 @@ function nightlyPrebuildKavyaQuest() {
   }
 }
 
+/**
+ * Replaces the nightly prebuild trigger with a daily trigger in the 3 a.m. New York hour.
+ */
 function setupNightlyPrebuildTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) {
@@ -1979,12 +2020,18 @@ function setupNightlyPrebuildTrigger() {
   Logger.log("✅ Nightly pre-build trigger set for 3:00 AM America/New_York.");
 }
 
+/**
+ * Deletes every trigger returned by Apps Script for the current project and user.
+ */
 function util_deleteAllTriggers() {
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) { ScriptApp.deleteTrigger(t); });
   Logger.log("✅ Deleted " + triggers.length + " triggers.");
 }
 
+/**
+ * Deletes all Script Properties outside the local allowlist, including quest pointers and guest keys.
+ */
 function util_purgeEverythingExceptCore() {
   const props = PropertiesService.getScriptProperties();
   const all = props.getProperties();
