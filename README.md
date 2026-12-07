@@ -6,3 +6,4 @@ Created from gas-tools extension
 2. Run `showAdminLink()` and open the logged `/exec` link. Open it once from the published `/exec` URL so guest links use it.
 3. Deploy: **Deploy > Manage deployments > Edit**, set **Who has access: Anyone**, then deploy. Editing `appsscript.json` alone does not change an existing deployment. Guest and quest links must use the `/exec` URL, since `/dev` always asks for a Google sign-in.
 4. Optional, for dollar estimates on the guest dashboard: run `setGuestModelRates({"model-id": {input: <USD per 1M tokens>, output: <USD per 1M tokens>}})` with current provider prices.
+5. Optional, keeps Script Properties from filling up: run `cleanupScriptProperties(true)` for a dry run, then `setupWeeklyCleanupTrigger()` to clean automatically every Sunday. It only removes finished quest pointers older than 30 days, legacy quests older than 60 days, and settings for removed guest links.
