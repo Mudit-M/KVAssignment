@@ -81,7 +81,8 @@ function getAdminKey_() {
  * Logs the owner link in the Apps Script execution log.
  */
 function showAdminLink() {
-  const url = ScriptApp.getService().getUrl();
+  const serviceUrl = ScriptApp.getService().getUrl();
+  const url = guestLinkBaseUrl_(serviceUrl) || serviceUrl;
   Logger.log(`🔐 Your private admin link:\n${url}?admin=${getAdminKey_()}`);
 }
 
@@ -147,9 +148,6 @@ function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl) {
  */
 function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
   assertOwner_(parentPin);
-  if (!guestLinkBaseUrl_(ScriptApp.getService().getUrl())) {
-    throw new Error("Open your published owner link once to enable guest sharing from this test builder.");
-  }
   const name = String(studentName || "").trim();
   if (!name) throw new Error("Enter a name for the friend first.");
   if (name.toLowerCase() === "kavya") throw new Error("Guest keys cannot be bound to 'Kavya'.");
@@ -210,13 +208,13 @@ function getGuestFeedbackSummaryFromWebApp(parentPin) {
   const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
   const ss = SpreadsheetApp.openById(spreadsheetId);
   const sheet = ss.getSheetByName("Guest Feedback");
-  if (!sheet) return { count: 0, url: "" };
+  if (!sheet) return { count: 0 };
 
   const rowCount = Math.max(0, sheet.getLastRow() - 1);
   const count = rowCount
     ? sheet.getRange(2, 1, rowCount, 1).getValues().filter(function(row) { return row[0] !== ""; }).length
     : 0;
-  return { count: count, url: ss.getUrl() + "#gid=" + sheet.getSheetId() };
+  return { count: count };
 }
 
 function summarizeGuestUsage_(keys) {
@@ -321,6 +319,7 @@ function getAdminQuickLinksFromWebApp(parentPin) {
       ["Assignments Tracker", "📝 Assignments Tracker"],
       ["Usage Log", "📈 Usage Log"],
       ["Guest Tracker", "👥 Guest Tracker"],
+      ["Guest Feedback", "💬 Guest Feedback"],
       ["MasteryState", "🎯 Mastery State"]
     ].forEach(function(pair) {
       const sheet = ss.getSheetByName(pair[0]);
