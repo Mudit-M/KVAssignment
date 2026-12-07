@@ -94,8 +94,17 @@ function getAdminKey_() {
  */
 function showAdminLink() {
   const serviceUrl = ScriptApp.getService().getUrl();
-  const url = guestLinkBaseUrl_(serviceUrl) || serviceUrl;
-  Logger.log(`🔐 Your private admin link:\n${url}?admin=${getAdminKey_()}`);
+  const publicUrl = guestLinkBaseUrl_(serviceUrl);
+  const key = getAdminKey_();
+  if (publicUrl) {
+    Logger.log("🔐 Your private admin link (bookmark it):\n" + publicUrl + "?admin=" + key);
+  } else {
+    Logger.log(
+      "🔐 Your admin key is: " + key + "\n" +
+      "Open your public link from Deploy > Manage deployments (the one ending in /exec) and add ?admin=" + key + " to the end.\n" +
+      "After that one visit this function prints the full link by itself."
+    );
+  }
 }
 
 /**
@@ -143,13 +152,13 @@ function normalizePublishedWebAppUrl_(value) {
 /**
  * Uses the active /exec URL or the saved URL when the builder is running on /dev.
  */
-function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl) {
+function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl, overwriteSaved) {
   const publishedUrl = normalizePublishedWebAppUrl_(serviceUrl);
   if (publishedUrl && !rememberPublishedUrl) return publishedUrl;
 
   const props = PropertiesService.getScriptProperties();
   const savedUrl = normalizePublishedWebAppUrl_(props.getProperty("PUBLISHED_WEB_APP_URL"));
-  if (publishedUrl && !savedUrl) {
+  if (publishedUrl && (!savedUrl || (overwriteSaved && savedUrl !== publishedUrl))) {
     props.setProperty("PUBLISHED_WEB_APP_URL", publishedUrl);
   }
   return publishedUrl || savedUrl;
@@ -425,9 +434,13 @@ function setParentPin(newPin) {
  * @param {string} webAppUrl The published /exec Web App URL.
  */
 function setPublishedWebAppUrl(webAppUrl) {
+  if (webAppUrl === undefined) {
+    Logger.log("Nothing to do: the app saves its public address the first time you open your /exec admin link. Run showAdminLink for that link.");
+    return;
+  }
   const normalized = normalizePublishedWebAppUrl_(webAppUrl);
   if (!normalized) {
-    throw new Error("Invalid published Web App URL. Pass your /exec URL from Deploy > Manage deployments.");
+    throw new Error("That is not a /exec URL. Copy it from Deploy > Manage deployments.");
   }
   PropertiesService.getScriptProperties().setProperty("PUBLISHED_WEB_APP_URL", normalized);
   Logger.log("✅ PUBLISHED_WEB_APP_URL updated: " + normalized);
@@ -453,6 +466,8 @@ function setGuestModelRates(rates) {
  */
 function doGet(e) {
   const params = (e && e.parameter) || {};
+  // Any visit to the public /exec address saves it, so guest links can be built from every admin page.
+  try { guestLinkBaseUrl_(ScriptApp.getService().getUrl(), true); } catch (err) { Logger.log("URL not saved: " + err.message); }
   const page = String(params.page || "").trim().toLowerCase();
   if (page === "about" || params.about === "1") {
     return HtmlService.createHtmlOutputFromFile("About")
@@ -501,7 +516,8 @@ function doGet(e) {
   template.guestGenerationPaused = Boolean(guestControls && guestControls.paused);
   const appUrl = ScriptApp.getService().getUrl();
   template.appUrl = appUrl;
-  template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true) : "";
+  // The owner page always refreshes the saved public address, so a new deployment URL is picked up automatically.
+  template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true, true) : "";
 
   return template.evaluate()
     .setTitle(mode === "owner" ? "Kid's Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
