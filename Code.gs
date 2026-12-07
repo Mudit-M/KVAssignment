@@ -170,6 +170,27 @@ function assertGuestKey_(guestKey) {
   return entry.studentName;
 }
 
+function normalizePublishedWebAppUrl_(value) {
+  const url = String(value || "").trim();
+  const match = url.match(/^https:\/\/script\.google\.com\/(?:macros|a\/macros\/[A-Za-z0-9.-]+|a\/[A-Za-z0-9.-]+\/macros)\/s\/[A-Za-z0-9_-]+\/exec\/?$/);
+  return match ? url.replace(/\/$/, "") : "";
+}
+
+function guestLinkBaseUrl_(serviceUrl) {
+  return normalizePublishedWebAppUrl_(serviceUrl) ||
+    normalizePublishedWebAppUrl_(PropertiesService.getScriptProperties().getProperty("PUBLISHED_WEB_APP_URL"));
+}
+
+function setPublishedGuestUrlFromWebApp(parentPin, url) {
+  assertOwner_(parentPin);
+  const publishedUrl = normalizePublishedWebAppUrl_(url);
+  if (!publishedUrl) {
+    throw new Error("Enter the Web app URL ending in /exec from Deploy → Manage deployments.");
+  }
+  PropertiesService.getScriptProperties().setProperty("PUBLISHED_WEB_APP_URL", publishedUrl);
+  return publishedUrl;
+}
+
 /**
  * WEB-UI VERSION of addGuestKey — callable from the admin page's "Guest
  * Access" box instead of the Apps Script editor. PIN-gated (owner only).
@@ -178,6 +199,9 @@ function assertGuestKey_(guestKey) {
  */
 function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
   assertOwner_(parentPin);
+  if (!guestLinkBaseUrl_(ScriptApp.getService().getUrl())) {
+    throw new Error("Set the published Web app URL before creating a guest link.");
+  }
   const name = String(studentName || "").trim();
   if (!name) throw new Error("Enter a name for the friend first.");
   if (name.toLowerCase() === "kavya") throw new Error("Guest keys cannot be bound to 'Kavya'.");
@@ -384,10 +408,10 @@ function doGet(e) {
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
-  // Apps Script's web app is actually served from an internal redirect URL
-  // (script.googleusercontent.com) — window.location.href inside the page
-  // reflects that URL. Use the service URL to construct shareable links.
-  template.appUrl = ScriptApp.getService().getUrl();
+  const appUrl = ScriptApp.getService().getUrl();
+  template.appUrl = appUrl;
+  template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl) : "";
+  template.showGuestUrlSettings = isOwner && !normalizePublishedWebAppUrl_(appUrl);
 
   return template.evaluate()
     .setTitle(mode === "owner" ? "Kid's Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
@@ -2247,6 +2271,7 @@ function util_purgeEverythingExceptCore() {
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
     "PARENT_PIN",
+    "PUBLISHED_WEB_APP_URL",
     "SPREADSHEET_ID",
     "PREBUILT_NEXT_FILE_ID"
   ];
