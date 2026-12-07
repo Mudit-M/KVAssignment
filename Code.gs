@@ -73,7 +73,6 @@ function assertOwner_(pin) {
  * trusted from the client — this is what stops a guest link from being used
  * to spoof "Kavya" and reach Classroom posting or the master tracking sheet.
  */
-const GUEST_WEEKLY_CAP = 3; // soft cap on guest-initiated generations per week, protects your free LLM quota
 
 function getGuestKeyMap_() {
   const raw = PropertiesService.getScriptProperties().getProperty("GUEST_KEYS");
@@ -357,30 +356,18 @@ function removeGuestLinkFromWebApp(parentPin, key) {
 }
 
 /**
- * Logs EVERY generation — yours and guests' — (date, who, model, token usage)
- * to a "Usage Log" sheet. The soft weekly cap/counter only tracks GUEST
- * generations (your own runs never count against it or inflate it). Never
- * throws/blocks. Returns { weekCount, capLimit, overCap } for guest calls so
- * the guest page can show a non-blocking warning once the soft cap is
- * passed; returns null for owner calls (no cap applies to you).
+ * Records model and token usage for successful quest generations.
+ * Reporting failures do not interrupt quest generation.
  */
 function logUsage_(guestKey, studentName, model, usage, isComplex) {
-  const props = PropertiesService.getScriptProperties();
-  const isGuest = Boolean(guestKey);
-  let weekCount = null;
-  if (isGuest) {
-    const weekKey = "GUEST_GEN_COUNT_" + Utilities.formatDate(new Date(), "America/New_York", "YYYY-ww");
-    weekCount = parseInt(props.getProperty(weekKey) || "0", 10) + 1;
-    props.setProperty(weekKey, String(weekCount));
-  }
-
   try {
+    const props = PropertiesService.getScriptProperties();
     const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
     const ss = SpreadsheetApp.openById(spreadsheetId);
     let sheet = ss.getSheetByName("Usage Log");
     if (!sheet) {
       sheet = ss.insertSheet("Usage Log");
-      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens", "Guest Week Count So Far"]);
+      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens"]);
     }
     // Leading apostrophe forces Sheets to store this as literal text instead
     // of auto-detecting it as a date/time value and re-rendering it with the
@@ -389,14 +376,12 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
     const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     const u = usage || {};
     sheet.appendRow([
-      date, isGuest ? "Guest" : "Owner", guestKey || "", studentName || "", model || "", Boolean(isComplex),
-      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0, weekCount === null ? "" : weekCount
+      date, guestKey ? "Guest" : "Owner", guestKey || "", studentName || "", model || "", Boolean(isComplex),
+      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0
     ]);
   } catch (e) {
     Logger.log("⚠️ Could not log usage: " + e.message);
   }
-
-  return isGuest ? { weekCount: weekCount, capLimit: GUEST_WEEKLY_CAP, overCap: weekCount > GUEST_WEEKLY_CAP } : null;
 }
 
 function setGeminiApiKey(apiKey) {
@@ -1082,7 +1067,7 @@ function generateQuestDraft(params) {
     seededData.guestKey = params.guestKey || null;
     seededData.speedMode = false;
     seededData.timeLimitSeconds = null;
-    seededData.guestUsage = logUsage_(params.guestKey || "", studentName, seededData.source, seededData.primaryUsage, true);
+    logUsage_(params.guestKey || "", studentName, seededData.source, seededData.primaryUsage, true);
     delete seededData.primaryUsage;
     return seededData;
   }
@@ -1219,7 +1204,7 @@ function generateQuestDraft(params) {
   questData.speedMode = speedMode;
   questData.timeLimitSeconds = timeLimitSeconds;
   questData.guestKey = params.guestKey || null;
-  questData.guestUsage = logUsage_(params.guestKey || "", studentName, result.model, result.usage, isComplex);
+  logUsage_(params.guestKey || "", studentName, result.model, result.usage, isComplex);
 
   return applyLearnerRole_(questData, studentName, speedMode ? "" : preferredRole || cleanLearnerRole_(questData.learnerRole));
 }

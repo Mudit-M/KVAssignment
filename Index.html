@@ -314,7 +314,6 @@
 
 
     <div id="statusBanner" class="status-banner"></div>
-    <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
 
     <? if (mode === "owner") { ?>
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
@@ -631,13 +630,6 @@
       return el ? ((el.value || "").trim() || "2026") : "";
     }
 
-    function showUsageWarning(htmlContent) {
-      const el = document.getElementById("usageWarningBanner");
-      if (!el) return;
-      el.innerHTML = htmlContent;
-      el.style.display = "block";
-    }
-
     function showStatus(htmlContent, isError) {
       const el = document.getElementById("statusBanner");
       el.innerHTML = htmlContent;
@@ -838,9 +830,6 @@
           btn.textContent = "⚡ Generate Quest Draft";
           currentDraft = draft;
           renderPreview(draft);
-          if (draft.guestUsage && draft.guestUsage.overCap) {
-            showUsageWarning(`⚠️ Soft weekly limit passed: ${draft.guestUsage.weekCount} quests generated this week (limit ${draft.guestUsage.capLimit}). Still generating — Kavya's dad is just keeping an eye on usage.`);
-          }
         })
         .withFailureHandler(function(err) {
           clearTimeout(watchdog);
