@@ -359,9 +359,11 @@
         </div>
       </div>
 
+      <? if (mode === "owner") { ?>
       <div id="guestNote" class="guest-note">
         🛡️ <strong>Guest Mode Active:</strong> Uses this friend's name, skips Google Classroom, and stays off the main tracking sheet.
       </div>
+      <? } ?>
 
       <div class="grid-2">
         <div>
@@ -643,17 +645,19 @@
       const guest = isGuestMode();
       const name = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
       const badge = document.getElementById("modeBadge");
-      const note = document.getElementById("guestNote");
+      const note = document.getElementById("guestNote"); // owner view only
       const classBtn = document.getElementById("classroomBtn");
+      const guestLink = "<?= mode ?>" === "guest";
 
       if (guest) {
-        badge.textContent = `{name} !`;
+        // Friends just see their own name; the owner still sees the Guest Mode label.
+        badge.textContent = guestLink ? `👋 ${name}` : `Guest (${name})`;
         badge.classList.remove("hidden");
-        note.style.display = "block";
+        if (note) note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
       } else {
         badge.classList.add("hidden");
-        note.style.display = "none";
+        if (note) note.style.display = "none";
         if (classBtn) classBtn.disabled = false;
       }
     }
