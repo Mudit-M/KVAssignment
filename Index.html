@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Kids Quest Studio 🧭✨</title>
+  <title>Kid's Quest Studio 🧭✨</title>
   <style>
     :root {
       --bg: #f6f8fc;
@@ -270,7 +270,7 @@
     </div>
   <? } else { ?>
     <header>
-      <h1>🧭 <?= mode === "owner" ? "Kids Quest Studio" : "Practice Quest Builder" ?></h1>
+      <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio" : "Practice Quest Builder" ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
@@ -301,10 +301,10 @@
       <div class="grid-2" style="margin-bottom: 14px;">
         <div>
           <? if (mode === "owner") { ?>
-          <label for="studentName">Student / Agent Name (Guest Mode if not Kavya)</label>
+          <label for="studentName">Student name (guest practice for friends)</label>
           <input type="text" id="studentName" value="Kavya" oninput="handleStudentNameChange()" placeholder="Kavya" />
           <? } else { ?>
-          <label for="studentName">Student / Agent Name</label>
+          <label for="studentName">Student name</label>
           <input type="text" id="studentName" value="<?= lockedName ?>" readonly style="background:#f1f5f9; cursor:not-allowed;" />
           <? } ?>
         </div>
@@ -400,6 +400,7 @@
           <button type="button" class="chip" onclick="setTheme('')">✨ Surprise Me (Auto-Invent)</button>
           <button type="button" class="chip" onclick="setTheme('🐬 Dolphin Ocean Rescue')">🐬 Dolphins</button>
           <button type="button" class="chip" onclick="setTheme('🤸‍♀️ Gymnastics Championship Scorekeepers')">🤸‍♀️ Gymnastics</button>
+          <button type="button" class="chip" onclick="setTheme('🏏 Cricket Team Championship')">🏏 Cricket Team</button>
           <button type="button" class="chip" onclick="setTheme('🧁 Deep-Sea Coral Bakery')">🧁 Coral Bakery</button>
           <button type="button" class="chip" onclick="setTheme('🚀 Quantum Time-Train Express')">🚀 Time-Train</button>
           <button type="button" class="chip" onclick="setTheme('♟️ Royal Chessboard Kingdom')">♟️ Chess Kingdom</button>
