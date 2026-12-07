@@ -223,10 +223,90 @@ function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
 function listGuestLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
   const map = getGuestKeyMap_();
-  return Object.keys(map).map(key => {
+  const keys = Object.keys(map);
+  const usageByKey = summarizeGuestUsage_(keys);
+  return keys.map(function(key) {
     const entry = resolveGuestEntry_(map, key);
-    return { key: key, studentName: entry.studentName, gradeLevel: entry.gradeLevel };
+    return { key: key, studentName: entry.studentName, gradeLevel: entry.gradeLevel, usage: usageByKey.get(key) || null };
   });
+}
+
+function summarizeGuestUsage_(keys) {
+  const summaries = new Map();
+  if (!keys.length) return summaries;
+
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const rates = readGuestModelRates_(props.getProperty("GUEST_MODEL_RATES_USD"));
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName("Usage Log");
+    keys.forEach(function(key) {
+      summaries.set(key, {
+        generations: 0, recentGenerations: 0, higherCostGenerations: 0,
+        tokens: 0, missingTokens: 0, pricedGenerations: 0, estimatedUsd: 0, modelCounts: []
+      });
+    });
+    if (!sheet) return summaries;
+
+    const cutoff = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), "America/New_York", "yyyy-MM-dd HH:mm");
+    const countsByKey = new Map(keys.map(function(key) { return [key, new Map()]; }));
+    sheet.getDataRange().getValues().slice(1).forEach(function(row) {
+      const key = String(row[2] || "");
+      const usage = summaries.get(key);
+      if (row[1] !== "Guest" || !usage) return;
+
+      const model = String(row[4] || "Unknown model");
+      const input = Math.max(0, Number(row[6]) || 0);
+      const output = Math.max(0, Number(row[7]) || 0);
+      const total = Math.max(input + output, Number(row[8]) || 0);
+      const date = row[0] instanceof Date
+        ? Utilities.formatDate(row[0], "America/New_York", "yyyy-MM-dd HH:mm")
+        : String(row[0] || "").replace(/^'/, "");
+
+      usage.generations++;
+      if (date >= cutoff) usage.recentGenerations++;
+      if (/^(?:gpt-|claude-)/i.test(model) || model === MODEL_CONFIG.gemini.heavy) usage.higherCostGenerations++;
+      usage.tokens += total;
+      if (!total) usage.missingTokens++;
+
+      const rate = rates.get(model);
+      if (rate && input + output > 0) {
+        usage.pricedGenerations++;
+        usage.estimatedUsd += (input * rate.input + output * rate.output) / 1000000;
+      }
+
+      const modelCounts = countsByKey.get(key);
+      modelCounts.set(model, (modelCounts.get(model) || 0) + 1);
+    });
+
+    summaries.forEach(function(usage, key) {
+      usage.modelCounts = Array.from(countsByKey.get(key), function(pair) {
+        return { model: pair[0], count: pair[1] };
+      }).sort(function(a, b) { return b.count - a.count; });
+    });
+    return summaries;
+  } catch (e) {
+    Logger.log("Could not summarize guest usage: " + e.message);
+    return new Map();
+  }
+}
+
+function readGuestModelRates_(raw) {
+  const rates = new Map();
+  if (!raw) return rates;
+  try {
+    const config = JSON.parse(raw) || {};
+    Object.keys(config).forEach(function(model) {
+      const rate = config[model];
+      if (rate && Number.isFinite(rate.input) && rate.input >= 0 &&
+          Number.isFinite(rate.output) && rate.output >= 0) {
+        rates.set(model, rate);
+      }
+    });
+  } catch (e) {
+    Logger.log("Could not read guest model rates: " + e.message);
+  }
+  return rates;
 }
 
 /**
@@ -1002,7 +1082,8 @@ function generateQuestDraft(params) {
     seededData.guestKey = params.guestKey || null;
     seededData.speedMode = false;
     seededData.timeLimitSeconds = null;
-    seededData.guestUsage = logUsage_(params.guestKey || "", studentName, seededData.source, {}, true);
+    seededData.guestUsage = logUsage_(params.guestKey || "", studentName, seededData.source, seededData.primaryUsage, true);
+    delete seededData.primaryUsage;
     return seededData;
   }
 
@@ -1999,6 +2080,7 @@ function generateSeededBar01Quest_(cfg) {
     story: draftMeta.story || `Welcome, ${cfg.studentName}! Solve each bar-model puzzle to unlock the vault.`,
     questions: finalQuestions,
     source: generatorModel,
+    primaryUsage: genRes.usage,
     verifierStatus: verifierStatus,
     aiRouting: cfg.aiRouting,
     studentName: cfg.studentName,
@@ -2272,6 +2354,7 @@ function util_purgeEverythingExceptCore() {
     "ANTHROPIC_API_KEY",
     "PARENT_PIN",
     "PUBLISHED_WEB_APP_URL",
+    "GUEST_MODEL_RATES_USD",
     "SPREADSHEET_ID",
     "PREBUILT_NEXT_FILE_ID"
   ];

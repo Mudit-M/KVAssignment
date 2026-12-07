@@ -263,6 +263,25 @@
     .guest-url-settings p { margin: 6px 0; font-size: .88rem; color: var(--muted); }
     .guest-url-settings p:empty { display: none; }
     .guest-url-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+    .guest-create-row {
+      display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+      align-items: end; gap: 10px;
+    }
+    .guest-create-row .btn { width: auto; white-space: nowrap; }
+    .guest-entry { margin-top: 12px; }
+    .guest-entry .link-box { flex-wrap: nowrap; }
+    .guest-entry .link-box input { flex: 1 1 auto; min-width: 0; }
+    .guest-entry .copy-btn { flex: none; }
+    .guest-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 7px; }
+    .guest-usage { color: var(--muted); font-size: .82rem; }
+    .guest-usage summary { cursor: pointer; }
+    .guest-usage p { margin: 4px 0; }
+    .guest-usage li { margin: 3px 0; }
+    .guest-remove { background: #fff; border-color: #fca5a5; color: #b91c1c; }
+    @media (max-width: 550px) {
+      .guest-create-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .guest-create-row .btn { grid-column: 1 / -1; width: 100%; }
+    }
   </style>
 </head>
 <body>
@@ -496,7 +515,7 @@
         <p id="guestUrlStatus" role="status"></p>
       </details>
       <? } ?>
-      <div class="grid-2" style="align-items: end;">
+      <div class="guest-create-row">
         <div>
           <label for="newGuestName">Friend's Name</label>
           <input type="text" id="newGuestName" placeholder="e.g., Naissa" />
@@ -514,8 +533,8 @@
             <option value="8th Grade">8th Grade</option>
           </select>
         </div>
+        <button id="createGuestLinkButton" type="button" class="btn btn-secondary" onclick="createGuestLink()" <? if (!guestLinkBaseUrl) { ?>disabled<? } ?>>➕ Create Link</button>
       </div>
-      <button id="createGuestLinkButton" type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()" <? if (!guestLinkBaseUrl) { ?>disabled<? } ?>>➕ Create Link</button>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
     </div>
     <? } ?>
@@ -682,17 +701,48 @@
         el.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">No guest links yet — add a friend\'s name above.</div>';
         return;
       }
-      el.innerHTML = links.map(l => {
-        const url = guestLinkBaseUrl ? guestLinkBaseUrl + "?build=" + encodeURIComponent(l.key) : "";
+      el.innerHTML = links.map(function(link, index) {
+        const url = guestLinkBaseUrl ? guestLinkBaseUrl + "?build=" + encodeURIComponent(link.key) : "";
         return `
-          <div class="link-box" style="margin-top: 8px;">
-            <strong style="font-size:0.85rem; min-width: 70px;">${escapeHtml(l.studentName)}</strong>
-            <span style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">${escapeHtml(l.gradeLevel || "3rd Grade")}</span>
-            ${url ? `<input type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" />
-            <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : ""}
-            <button type="button" class="copy-btn" style="background:#fff; border-color:#fca5a5; color:#b91c1c;" onclick="removeGuestLink('${l.key.replace(/'/g, "\\'")}', '${escapeHtml(l.studentName).replace(/'/g, "\\'")}')">Revoke</button>
+          <div class="guest-entry">
+            <div class="link-box">
+              ${url ? `<input type="text" readonly aria-label="Guest link for ${escapeHtml(link.studentName)}" value="${escapeHtml(url)}" onclick="this.select()" />
+              <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : ""}
+              <button type="button" class="copy-btn guest-remove" data-guest-index="${index}">Remove</button>
+            </div>
+            <div class="guest-meta">
+              <strong>${escapeHtml(link.studentName)}</strong>
+              <span class="guest-usage">${escapeHtml(link.gradeLevel || "3rd Grade")}</span>
+              ${renderGuestUsage(link.usage)}
+            </div>
           </div>`;
       }).join("");
+
+      el.querySelectorAll(".guest-remove").forEach(function(button) {
+        button.addEventListener("click", function() {
+          const link = links[Number(button.dataset.guestIndex)];
+          removeGuestLink(link.key, link.studentName);
+        });
+      });
+    }
+
+    function renderGuestUsage(usage) {
+      if (!usage) return '<span class="guest-usage">Usage unavailable</span>';
+      const dollars = usage.pricedGenerations
+        ? new Intl.NumberFormat("en-US", {
+            style: "currency", currency: "USD", maximumFractionDigits: 4
+          }).format(usage.estimatedUsd) + " estimated"
+        : "No cost estimate";
+      const unpriced = usage.generations - usage.pricedGenerations;
+      const models = usage.modelCounts.map(function(entry) {
+        return `<li>${escapeHtml(entry.model)} · ${entry.count} generations</li>`;
+      }).join("");
+      return `<details class="guest-usage">
+        <summary>${usage.generations} generated · ${usage.recentGenerations} in 7 days · ${usage.higherCostGenerations} on higher-cost routes · ${usage.tokens.toLocaleString()} logged tokens${usage.pricedGenerations ? ` · ${dollars}` : ""}</summary>
+        <p>${dollars}${unpriced ? ` · ${unpriced} unpriced generations` : ""}${usage.missingTokens ? ` · ${usage.missingTokens} without token counts` : ""}</p>
+        ${models ? `<ul>${models}</ul>` : ""}
+        <p>From the generation log. Higher-cost routes include OpenAI, Claude, and the higher Gemini tier. Estimates use configured token rates and exclude grading, retries, credits, and taxes.</p>
+      </details>`;
     }
 
     function loadGuestLinks() {
