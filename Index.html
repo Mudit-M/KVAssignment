@@ -492,7 +492,7 @@
       </div>
 
       <div style="margin-bottom: 12px;">
-        <label for="editTitle">Mission Title (A# for Primary Student / G# for Guest added automatically)</label>
+        <label for="editTitle">Mission Title<? if (mode === "owner") { ?> (A# for Primary Student / G# for Guest added automatically)<? } ?></label>
         <input type="text" id="editTitle" />
       </div>
 
