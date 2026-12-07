@@ -409,11 +409,27 @@ function setClaudeApiKey(apiKey) {
 }
 
 function setParentPin(newPin) {
-  if (!newPin || String(newPin).trim().length < 6) {
+  const pin = newPin;
+  if (!pin || String(pin).trim().length < 6) {
     throw new Error("Parent PIN must be at least 6 characters.");
   }
-  PropertiesService.getScriptProperties().setProperty("PARENT_PIN", String(newPin).trim());
+  PropertiesService.getScriptProperties().setProperty("PARENT_PIN", String(pin).trim());
   Logger.log("✅ PARENT_PIN updated.");
+}
+
+/**
+ * Sets or updates PUBLISHED_WEB_APP_URL in Script Properties from the Apps Script editor.
+ * Run once from the editor with the /exec URL from Deploy > Manage deployments:
+ *   setPublishedWebAppUrl("https://script.google.com/macros/s/.../exec")
+ * @param {string} webAppUrl The published /exec Web App URL.
+ */
+function setPublishedWebAppUrl(webAppUrl) {
+  const normalized = normalizePublishedWebAppUrl_(webAppUrl);
+  if (!normalized) {
+    throw new Error("Invalid published Web App URL. Pass your /exec URL from Deploy > Manage deployments.");
+  }
+  PropertiesService.getScriptProperties().setProperty("PUBLISHED_WEB_APP_URL", normalized);
+  Logger.log("✅ PUBLISHED_WEB_APP_URL updated: " + normalized);
 }
 
 /**
@@ -2147,67 +2163,6 @@ function setupNightlyPrebuildTrigger() {
 }
 
 /**
- * Self-cleaning for Script Properties (500 KB total cap). Safe by design:
- *  - finished quest pointers older than 30 days (the quest file stays in Drive)
- *  - legacy inline quests older than 60 days
- *  - guest settings whose guest link was removed
- * Never touches keys, PIN, counters, guest links, folder/sheet IDs or any other property.
- * Run cleanupScriptProperties(true) first for a dry run that only logs what it would delete.
- */
-function cleanupScriptProperties(dryRun) {
-  const props = PropertiesService.getScriptProperties();
-  const all = props.getProperties();
-  const now = Date.now();
-  const DAY = 86400000;
-  const guestKeys = getGuestKeyMap_();
-  const stats = { donePointers: 0, legacyQuests: 0, orphanGuestSettings: 0, bytesFreed: 0 };
-
-  function drop(key, bucket) {
-    stats[bucket]++;
-    stats.bytesFreed += key.length + String(all[key]).length;
-    if (!dryRun) props.deleteProperty(key);
-  }
-
-  Object.keys(all).forEach(function(key) {
-    try {
-      if (key.indexOf("QUEST_PTR_") === 0) {
-        const ptr = JSON.parse(all[key]);
-        const doneAt = ptr.completedAt ? Date.parse(ptr.completedAt) : NaN;
-        if (ptr.status === "completed" && !isNaN(doneAt) && now - doneAt > 30 * DAY) drop(key, "donePointers");
-      } else if (key.indexOf("ASSIGNMENT_") === 0 && key !== "ASSIGNMENT_CODE_COUNTER") {
-        const made = Date.parse(JSON.parse(all[key]).createdAt);
-        if (!isNaN(made) && now - made > 60 * DAY) drop(key, "legacyQuests");
-      } else if (key.indexOf("GUEST_CONTROLS_") === 0) {
-        if (!guestKeys[key.slice("GUEST_CONTROLS_".length)]) drop(key, "orphanGuestSettings");
-      }
-    } catch (e) {
-      Logger.log("⚠️ Skipped " + key + ": " + e.message);
-    }
-  });
-
-  Logger.log((dryRun ? "🔍 DRY RUN — would remove " : "🧹 Removed ") +
-    stats.donePointers + " finished quest pointers, " + stats.legacyQuests + " old legacy quests, " +
-    stats.orphanGuestSettings + " orphan guest settings (~" + Math.round(stats.bytesFreed / 1024) + " KB).");
-  return stats;
-}
-
-/**
- * Runs cleanupScriptProperties every Sunday at 4 AM. Run this once to turn on automatic cleanup.
- */
-function setupWeeklyCleanupTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getHandlerFunction() === "cleanupScriptProperties") ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger("cleanupScriptProperties")
-    .timeBased()
-    .onWeekDay(ScriptApp.WeekDay.SUNDAY)
-    .atHour(4)
-    .inTimezone("America/New_York")
-    .create();
-  Logger.log("✅ Weekly Script Properties cleanup set for Sundays 4:00 AM America/New_York.");
-}
-
-/**
  * Deletes every trigger returned by Apps Script for the current project and user.
  */
 function util_deleteAllTriggers() {
@@ -2246,4 +2201,61 @@ function util_purgeEverythingExceptCore() {
     }
   });
   Logger.log("✅ Done. Deleted " + deleted + " stale properties.");
+}
+
+/**
+ * Self-cleaning for Script Properties (500 KB total cap). Safe by design:
+ *  - finished quest pointers older than 30 days (the quest file stays in Drive)
+ *  - guest settings whose guest link was removed
+ * Never touches quests still waiting to be done, the PIN, keys, counters, guest links or IDs.
+ * Run cleanupScriptProperties(true) first for a dry run that only logs what it would delete.
+ */
+function cleanupScriptProperties(dryRun) {
+  const props = PropertiesService.getScriptProperties();
+  const all = props.getProperties();
+  const now = Date.now();
+  const DAY = 86400000;
+  const guestKeys = getGuestKeyMap_();
+  const stats = { donePointers: 0, orphanGuestSettings: 0, bytesFreed: 0 };
+
+  function drop(key, bucket) {
+    stats[bucket]++;
+    stats.bytesFreed += key.length + String(all[key]).length;
+    if (!dryRun) props.deleteProperty(key);
+  }
+
+  Object.keys(all).forEach(function(key) {
+    try {
+      if (key.indexOf("QUEST_PTR_") === 0) {
+        const ptr = JSON.parse(all[key]);
+        const doneAt = ptr.completedAt ? Date.parse(ptr.completedAt) : NaN;
+        if (ptr.status === "completed" && !isNaN(doneAt) && now - doneAt > 30 * DAY) drop(key, "donePointers");
+      } else if (key.indexOf("GUEST_CONTROLS_") === 0) {
+        if (!guestKeys[key.slice("GUEST_CONTROLS_".length)]) drop(key, "orphanGuestSettings");
+      }
+    } catch (e) {
+      Logger.log("⚠️ Skipped " + key + ": " + e.message);
+    }
+  });
+
+  Logger.log((dryRun ? "🔍 DRY RUN — would remove " : "🧹 Removed ") +
+    stats.donePointers + " finished quest pointers and " + stats.orphanGuestSettings +
+    " orphan guest settings (~" + Math.round(stats.bytesFreed / 1024) + " KB).");
+  return stats;
+}
+
+/**
+ * Runs cleanupScriptProperties every Sunday at 4 AM. Run this once to turn on automatic cleanup.
+ */
+function setupWeeklyCleanupTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === "cleanupScriptProperties") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("cleanupScriptProperties")
+    .timeBased()
+    .onWeekDay(ScriptApp.WeekDay.SUNDAY)
+    .atHour(4)
+    .inTimezone("America/New_York")
+    .create();
+  Logger.log("✅ Weekly Script Properties cleanup set for Sundays 4:00 AM America/New_York.");
 }
