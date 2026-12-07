@@ -596,7 +596,7 @@
       const classBtn = document.getElementById("classroomBtn");
 
       if (guest) {
-        badge.textContent = `Guest (${name})`;
+        badge.textContent = `{name} !`;
         badge.classList.remove("hidden");
         note.style.display = "block";
         if (classBtn) classBtn.disabled = true;
