@@ -479,6 +479,16 @@
     <!-- GUEST ACCESS CARD (Admin Only) -->
     <div class="card" style="margin-top: 14px;">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
+      <? if (showGuestUrlSettings) { ?>
+      <details id="guestUrlSettings" style="margin-bottom: 14px;" <? if (!guestLinkBaseUrl) { ?>open<? } ?>>
+        <summary>Published Web app URL</summary>
+        <p>Copy the <strong>/exec</strong> URL from <strong>Deploy → Manage deployments</strong>. Guest links use this URL while you test the builder.</p>
+        <label for="publishedGuestUrl">Published Web app URL</label>
+        <input type="url" id="publishedGuestUrl" value="<?= guestLinkBaseUrl ?>" placeholder="https://script.google.com/macros/s/…/exec" />
+        <button type="button" id="savePublishedGuestUrl" class="copy-btn" style="margin-top: 8px;" onclick="saveGuestUrl()">Save URL</button>
+        <p id="guestUrlStatus" role="status"></p>
+      </details>
+      <? } ?>
       <div class="grid-2" style="align-items: end;">
         <div>
           <label for="newGuestName">Friend's Name</label>
@@ -498,7 +508,7 @@
           </select>
         </div>
       </div>
-      <button type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()">➕ Create Link</button>
+      <button id="createGuestLinkButton" type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()" <? if (!guestLinkBaseUrl) { ?>disabled<? } ?>>➕ Create Link</button>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
     </div>
     <? } ?>
@@ -508,7 +518,7 @@
   <script>
     const MODE = "<?= mode ?>";
     const GUEST_KEY = "<?= guestKey ?>";
-    const APP_URL = "<?= appUrl ?>";
+    let guestLinkBaseUrl = "<?= guestLinkBaseUrl ?>";
 
     const FOCUS_MAP = {
       "Math": [
@@ -633,12 +643,27 @@
       }
     }
 
-    // NOT window.location.href — Apps Script serves the page from an internal
-    // redirect URL (script.googleusercontent.com) that's tied to the current
-    // viewer's own session. A link built from it can silently fail to work
-    // for anyone else it's shared with. APP_URL comes from the server
-    // (ScriptApp.getService().getUrl()) and is the one stable public address.
-    function baseAppUrl() { return APP_URL; }
+    function saveGuestUrl() {
+      const input = document.getElementById("publishedGuestUrl");
+      const button = document.getElementById("savePublishedGuestUrl");
+      const status = document.getElementById("guestUrlStatus");
+      button.disabled = true;
+      status.textContent = "Saving…";
+      google.script.run
+        .withSuccessHandler(function(url) {
+          guestLinkBaseUrl = url;
+          input.value = url;
+          document.getElementById("createGuestLinkButton").disabled = false;
+          button.disabled = false;
+          status.textContent = "Saved. Guest links now use the published URL.";
+          loadGuestLinks();
+        })
+        .withFailureHandler(function(err) {
+          button.disabled = false;
+          status.textContent = err.message;
+        })
+        .setPublishedGuestUrlFromWebApp(getPinValue(), input.value);
+    }
 
     function renderGuestLinkList(links) {
       const el = document.getElementById("guestLinkList");
@@ -647,13 +672,13 @@
         return;
       }
       el.innerHTML = links.map(l => {
-        const url = baseAppUrl() + "?build=" + encodeURIComponent(l.key);
+        const url = guestLinkBaseUrl ? guestLinkBaseUrl + "?build=" + encodeURIComponent(l.key) : "";
         return `
           <div class="link-box" style="margin-top: 8px;">
             <strong style="font-size:0.85rem; min-width: 70px;">${escapeHtml(l.studentName)}</strong>
             <span style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">${escapeHtml(l.gradeLevel || "3rd Grade")}</span>
-            <input type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" />
-            <button type="button" class="copy-btn" onclick="copyText(this, '${url.replace(/'/g, "\\'")}')">Copy</button>
+            ${url ? `<input type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" />
+            <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : ""}
             <button type="button" class="copy-btn" style="background:#fff; border-color:#fca5a5; color:#b91c1c;" onclick="removeGuestLink('${l.key.replace(/'/g, "\\'")}', '${escapeHtml(l.studentName).replace(/'/g, "\\'")}')">Revoke</button>
           </div>`;
       }).join("");
