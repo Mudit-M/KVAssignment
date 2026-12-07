@@ -732,17 +732,20 @@
         const url = guestLinkBaseUrl ? guestLinkBaseUrl + "?build=" + encodeURIComponent(link.key) : "";
         return `
           <div class="guest-entry">
-            <div class="link-box">
-              ${url ? `<input type="text" readonly aria-label="Guest link for ${escapeHtml(link.studentName)}" value="${escapeHtml(url)}" onclick="this.select()" />
-              <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : '<span class="guest-usage">Open your /exec admin link once to see the link</span>'}
-              <button type="button" class="copy-btn guest-remove" data-guest-index="${index}">Remove</button>
-            </div>
             <div class="guest-meta">
               <strong>${escapeHtml(link.studentName)}</strong>
               <span class="guest-usage">${escapeHtml(link.gradeLevel || "3rd Grade")}</span>
               ${renderGuestUsage(link.usage)}
             </div>
-            ${renderGuestControls(link.controls, index)}
+            <details class="guest-usage guest-link-details">
+              <summary>Link &amp; settings</summary>
+              <div class="link-box" style="margin-top:8px;">
+                ${url ? `<input type="text" readonly aria-label="Guest link for ${escapeHtml(link.studentName)}" value="${escapeHtml(url)}" onclick="this.select()" />
+                <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : '<span class="guest-usage">Open your /exec admin link once to see the link</span>'}
+                <button type="button" class="copy-btn guest-remove" data-guest-index="${index}">Remove</button>
+              </div>
+              ${renderGuestControls(link.controls, index)}
+            </details>
           </div>`;
       }).join("");
 
