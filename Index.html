@@ -91,7 +91,7 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
     label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--text); }
-    select, input[type="text"], textarea {
+    select, input[type="text"], input[type="url"], textarea {
       width: 100%;
       padding: 10px 12px;
       border: 1px solid var(--border);
@@ -101,7 +101,7 @@
       background: #fff;
       color: var(--text);
     }
-    select:focus, input[type="text"]:focus, textarea:focus {
+    select:focus, input[type="text"]:focus, input[type="url"]:focus, textarea:focus {
       outline: none;
       border-color: var(--primary);
       box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
@@ -258,6 +258,11 @@
       display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
       border-radius: 999px; font-size: 0.8rem; color: var(--primary); text-decoration: none;
     }
+    .guest-url-settings { margin-bottom: 14px; }
+    .guest-url-settings summary { cursor: pointer; color: var(--primary); font-size: .9rem; font-weight: 700; }
+    .guest-url-settings p { margin: 6px 0; font-size: .88rem; color: var(--muted); }
+    .guest-url-settings p:empty { display: none; }
+    .guest-url-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
   </style>
 </head>
 <body>
@@ -480,12 +485,14 @@
     <div class="card" style="margin-top: 14px;">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
       <? if (showGuestUrlSettings) { ?>
-      <details id="guestUrlSettings" style="margin-bottom: 14px;" <? if (!guestLinkBaseUrl) { ?>open<? } ?>>
-        <summary>Published Web app URL</summary>
-        <p>Copy the <strong>/exec</strong> URL from <strong>Deploy → Manage deployments</strong>. Guest links use this URL while you test the builder.</p>
-        <label for="publishedGuestUrl">Published Web app URL</label>
-        <input type="url" id="publishedGuestUrl" value="<?= guestLinkBaseUrl ?>" placeholder="https://script.google.com/macros/s/…/exec" />
-        <button type="button" id="savePublishedGuestUrl" class="copy-btn" style="margin-top: 8px;" onclick="saveGuestUrl()">Save URL</button>
+      <details id="guestUrlSettings" class="guest-url-settings" <? if (!guestLinkBaseUrl) { ?>open<? } ?>>
+        <summary id="guestUrlSummary"><?= guestLinkBaseUrl ? "Change sharing URL" : "Set up guest sharing" ?></summary>
+        <p id="guestUrlHelp">Paste the /exec URL from Deploy → Manage deployments.</p>
+        <form class="guest-url-form" onsubmit="saveGuestUrl(); return false;">
+          <input type="url" id="publishedGuestUrl" value="<?= guestLinkBaseUrl ?>" required
+            aria-label="Published Web app URL" aria-describedby="guestUrlHelp" placeholder="Published /exec URL" />
+          <button type="submit" id="savePublishedGuestUrl" class="copy-btn">Save</button>
+        </form>
         <p id="guestUrlStatus" role="status"></p>
       </details>
       <? } ?>
@@ -655,7 +662,11 @@
           input.value = url;
           document.getElementById("createGuestLinkButton").disabled = false;
           button.disabled = false;
-          status.textContent = "Saved. Guest links now use the published URL.";
+          status.textContent = "";
+          const summary = document.getElementById("guestUrlSummary");
+          summary.textContent = "Change sharing URL";
+          document.getElementById("guestUrlSettings").open = false;
+          summary.focus();
           loadGuestLinks();
         })
         .withFailureHandler(function(err) {
