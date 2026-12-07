@@ -43,15 +43,6 @@ function assertOwner_(pin) {
 }
 
 /**
- * GUEST BUILDER AUTH (separate from the parent PIN — never exposed to guests).
- * A guest key is a personal, hard-to-guess token bound to exactly one student
- * name, minted ONLY from the Apps Script editor via addGuestKey(). Any web
- * call carrying a guestKey has its studentName *derived from the key*, never
- * trusted from the client — this is what stops a guest link from being used
- * to spoof "Kavya" and reach Classroom posting or the master tracking sheet.
- */
-
-/**
  * Loads the guest keys and learner profiles from Script Properties.
  */
 function getGuestKeyMap_() {
@@ -117,13 +108,6 @@ function addGuestKey(key, studentName, gradeLevel) {
   };
   PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
   Logger.log(`✅ Guest key "${key}" -> "${studentName}" registered.`);
-}
-
-/**
- * Editor shortcut that registers the original guest profile.
- */
-function setupNaissaKey() {
-  addGuestKey("naissa2026", "Naissa");
 }
 
 /**
