@@ -1355,6 +1355,40 @@ function submitGuestFeedback(questId, title, studentName, rating, comment) {
 }
 
 /**
+ * Saves feedback from a parent's builder link into the same Guest Feedback sheet.
+ * Quest ID is "PARENT" so these rows are easy to tell apart from kid feedback.
+ */
+function submitParentFeedback(guestKey, rating, comment) {
+  try {
+    const studentName = assertGuestKey_(guestKey);
+    const cleanRating = String(rating || "").trim();
+    const cleanComment = String(comment || "").trim();
+    if (!cleanRating && !cleanComment) return { success: false };
+    const props = PropertiesService.getScriptProperties();
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+    let sheet = ss.getSheetByName("Guest Feedback");
+    if (!sheet) {
+      sheet = ss.insertSheet("Guest Feedback");
+      sheet.appendRow(["Date", "Guest Name", "Quest ID", "Quest Title", "Fun Rating", "Comment"]);
+    }
+    const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
+    sheet.appendRow([
+      date,
+      neutralizeSheetText_(studentName, 80),
+      "PARENT",
+      "Parent feedback (builder link)",
+      neutralizeSheetText_(cleanRating, 20),
+      neutralizeSheetText_(cleanComment, 500)
+    ]);
+    return { success: true };
+  } catch (e) {
+    Logger.log("⚠️ Could not log parent feedback: " + e.message);
+    return { success: false };
+  }
+}
+
+/**
  * Trims text and stops Sheets from running it as a formula (values starting with = + - @).
  */
 function neutralizeSheetText_(value, maxLength) {
