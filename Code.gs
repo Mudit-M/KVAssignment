@@ -13,6 +13,9 @@
  */
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
+// AI engine used for every friend link (free tier only). Change here to allow failover.
+const GUEST_AI_ROUTING = "gemini_only";
+
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
 
 // Public /exec address of the deployed app. It is the same link guests already receive, so it is not secret.
@@ -752,7 +755,8 @@ function generateQuestDraft(params) {
 
   const validModes = ["mcq_only", "hybrid", "written_only"];
   let questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
-  const aiRouting = params.aiRouting || "gemini_only";
+  // Friends never choose the AI engine (it costs money); only the owner does.
+  const aiRouting = params.guestKey ? GUEST_AI_ROUTING : (params.aiRouting || "gemini_only");
   const theme = (params.theme && params.theme.trim())
     ? params.theme.trim()
     : `Invent a fresh, colorful ${gradeLevel} adventure theme (dolphins, gymnastics, bakery, time-train, or chess kingdom)`;
@@ -970,7 +974,7 @@ function publishQuestFromWebApp(data) {
       studentName: studentName,
       learnerRole: cleanLearnerRole_(data.learnerRole),
       gradeLevel: data.gradeLevel || "3rd Grade",
-      aiRouting: data.aiRouting || "gemini_only",
+      aiRouting: data.guestKey ? GUEST_AI_ROUTING : (data.aiRouting || "gemini_only"),
       source: data.source || "",
       verifierStatus: data.verifierStatus || "",
       isGuest: isGuest,
