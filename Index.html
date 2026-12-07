@@ -504,17 +504,18 @@
     </div>
 
     <? if (mode === "guest") { ?>
-    <section class="card" aria-labelledby="parentFeedbackTitle" style="margin-top: 16px;">
-      <h2 id="parentFeedbackTitle" style="font-size: 1rem; margin: 0 0 6px;">💬 Tell us how it went</h2>
-      <p style="color: var(--muted); font-size: 0.9rem; margin: 0 0 10px;">Too easy? Too hard? Something broken? One line helps a lot.</p>
-      <div style="display:flex; gap:10px; margin-bottom:10px;" id="parentRatingRow">
-        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="selectParentRating(this,'😐 Meh')">😐</button>
-        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="selectParentRating(this,'🙂 Good')">🙂</button>
-        <button type="button" class="btn btn-secondary" style="flex:1;" onclick="selectParentRating(this,'🤩 Awesome')">🤩</button>
+    <section aria-labelledby="parentFeedbackTitle" style="margin-top: 20px; text-align: center;">
+      <div id="parentFeedbackTitle" style="font-size: 0.85rem; color: var(--muted); margin-bottom: 6px;">How is this working for you?</div>
+      <div style="display:flex; gap:8px; justify-content:center;" id="parentRatingRow">
+        <button type="button" class="copy-btn" style="flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectParentRating(this,'😐 Meh')" aria-label="Meh">😐</button>
+        <button type="button" class="copy-btn" style="flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectParentRating(this,'🙂 Good')" aria-label="Good">🙂</button>
+        <button type="button" class="copy-btn" style="flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectParentRating(this,'🤩 Awesome')" aria-label="Awesome">🤩</button>
       </div>
-      <textarea id="parentFeedbackComment" rows="2" maxlength="500" placeholder="Your feedback…" aria-label="Your feedback"></textarea>
-      <button id="parentFeedbackBtn" type="button" class="btn btn-secondary" style="margin-top:10px;" onclick="sendParentFeedback()">Send Feedback</button>
-      <p id="parentFeedbackStatus" role="status" style="margin: 8px 0 0; font-size: 0.9rem;"></p>
+      <div id="parentFeedbackMore" class="hidden" style="margin-top: 10px;">
+        <textarea id="parentFeedbackComment" rows="2" maxlength="500" placeholder="Want to add a line? (optional)" aria-label="Your feedback"></textarea>
+        <button id="parentFeedbackBtn" type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="sendParentFeedback()">Send</button>
+      </div>
+      <p id="parentFeedbackStatus" role="status" style="margin: 8px 0 0; font-size: 0.85rem;"></p>
     </section>
     <? } ?>
 
@@ -605,6 +606,7 @@
       document.querySelectorAll("#parentRatingRow button").forEach(function(b) { b.style.outline = ""; });
       btn.style.outline = "3px solid #6366f1";
       parentRating = value;
+      document.getElementById("parentFeedbackMore").classList.remove("hidden");
     }
 
     function sendParentFeedback() {

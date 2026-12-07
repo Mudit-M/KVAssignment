@@ -348,16 +348,18 @@
       </div>
       <div id="breakdownContainer"></div>
 
-      <div id="guestFeedbackBox" class="q-card hidden">
-        <div class="q-text" style="margin-bottom:10px;">How fun was this quest? 🎉</div>
-        <div style="display:flex; gap:10px; margin-bottom:12px;" id="funRatingRow">
-          <button type="button" class="option-label" style="justify-content:center; flex:1;" onclick="selectFunRating(this,'😐 Meh')">😐</button>
-          <button type="button" class="option-label" style="justify-content:center; flex:1;" onclick="selectFunRating(this,'🙂 Good')">🙂</button>
-          <button type="button" class="option-label" style="justify-content:center; flex:1;" onclick="selectFunRating(this,'🤩 Awesome')">🤩</button>
+      <div id="guestFeedbackBox" class="hidden" style="margin-top:18px; text-align:center;">
+        <div style="font-size:0.85rem; color:var(--muted); margin-bottom:6px;">How was this quest?</div>
+        <div style="display:flex; gap:8px; justify-content:center;" id="funRatingRow">
+          <button type="button" class="option-label" style="justify-content:center; flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectFunRating(this,'😐 Meh')" aria-label="Meh">😐</button>
+          <button type="button" class="option-label" style="justify-content:center; flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectFunRating(this,'🙂 Good')" aria-label="Good">🙂</button>
+          <button type="button" class="option-label" style="justify-content:center; flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectFunRating(this,'🤩 Awesome')" aria-label="Awesome">🤩</button>
         </div>
-        <textarea class="open-textarea" id="feedbackComment" placeholder="One line about this quest (optional)..." style="min-height:50px;"></textarea>
-        <button id="sendGuestFeedback" class="submit-btn" style="margin-top:10px;" onclick="handleSendFeedback()">Send Feedback</button>
-        <p id="guestFeedbackStatus" role="status"></p>
+        <div id="feedbackMore" class="hidden" style="margin-top:10px;">
+          <textarea class="open-textarea" id="feedbackComment" placeholder="Want to add a line? (optional)" style="min-height:44px;"></textarea>
+          <button id="sendGuestFeedback" class="submit-btn" style="margin-top:8px;" onclick="handleSendFeedback()">Send</button>
+        </div>
+        <p id="guestFeedbackStatus" role="status" style="font-size:0.85rem;"></p>
       </div>
       <div id="feedbackThanks" class="center-msg hidden" role="status" style="margin-top:14px;">
         <div style="font-size:1.8rem;">💌</div>
@@ -775,6 +777,7 @@
       });
       btn.classList.add("selected");
       selectedFunRating = value;
+      document.getElementById("feedbackMore").classList.remove("hidden");
     }
 
     function handleSendFeedback() {
