@@ -258,11 +258,6 @@
       display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
       border-radius: 999px; font-size: 0.8rem; color: var(--primary); text-decoration: none;
     }
-    .guest-url-settings { margin-bottom: 14px; }
-    .guest-url-settings summary { cursor: pointer; color: var(--primary); font-size: .9rem; font-weight: 700; }
-    .guest-url-settings p { margin: 6px 0; font-size: .88rem; color: var(--muted); }
-    .guest-url-settings p:empty { display: none; }
-    .guest-url-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
     .guest-create-row {
       display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
       align-items: end; gap: 10px;
@@ -502,17 +497,8 @@
     <!-- GUEST ACCESS CARD (Admin Only) -->
     <div class="card" style="margin-top: 14px;">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
-      <? if (showGuestUrlSettings) { ?>
-      <details id="guestUrlSettings" class="guest-url-settings" <? if (!guestLinkBaseUrl) { ?>open<? } ?>>
-        <summary id="guestUrlSummary"><?= guestLinkBaseUrl ? "Change sharing URL" : "Set up guest sharing" ?></summary>
-        <p id="guestUrlHelp">Paste the /exec URL from Deploy → Manage deployments.</p>
-        <form class="guest-url-form" onsubmit="saveGuestUrl(); return false;">
-          <input type="url" id="publishedGuestUrl" value="<?= guestLinkBaseUrl ?>" required
-            aria-label="Published Web app URL" aria-describedby="guestUrlHelp" placeholder="Published /exec URL" />
-          <button type="submit" id="savePublishedGuestUrl" class="copy-btn">Save</button>
-        </form>
-        <p id="guestUrlStatus" role="status"></p>
-      </details>
+      <? if (!guestLinkBaseUrl) { ?>
+      <p class="guest-usage">Open your published owner link once to enable guest sharing from this test builder.</p>
       <? } ?>
       <div class="guest-create-row">
         <div>
@@ -543,7 +529,7 @@
   <script>
     const MODE = "<?= mode ?>";
     const GUEST_KEY = "<?= guestKey ?>";
-    let guestLinkBaseUrl = "<?= guestLinkBaseUrl ?>";
+    const guestLinkBaseUrl = "<?= guestLinkBaseUrl ?>";
 
     const FOCUS_MAP = {
       "Math": [
@@ -659,32 +645,6 @@
           setTimeout(() => { btn.textContent = original; }, 1500);
         }).catch(() => {});
       }
-    }
-
-    function saveGuestUrl() {
-      const input = document.getElementById("publishedGuestUrl");
-      const button = document.getElementById("savePublishedGuestUrl");
-      const status = document.getElementById("guestUrlStatus");
-      button.disabled = true;
-      status.textContent = "Saving…";
-      google.script.run
-        .withSuccessHandler(function(url) {
-          guestLinkBaseUrl = url;
-          input.value = url;
-          document.getElementById("createGuestLinkButton").disabled = false;
-          button.disabled = false;
-          status.textContent = "";
-          const summary = document.getElementById("guestUrlSummary");
-          summary.textContent = "Change sharing URL";
-          document.getElementById("guestUrlSettings").open = false;
-          summary.focus();
-          loadGuestLinks();
-        })
-        .withFailureHandler(function(err) {
-          button.disabled = false;
-          status.textContent = err.message;
-        })
-        .setPublishedGuestUrlFromWebApp(getPinValue(), input.value);
     }
 
     function renderGuestLinkList(links) {

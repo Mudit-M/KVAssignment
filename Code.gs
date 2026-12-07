@@ -187,16 +187,6 @@ function guestLinkBaseUrl_(serviceUrl, rememberPublishedUrl) {
   return publishedUrl || savedUrl;
 }
 
-function setPublishedGuestUrlFromWebApp(parentPin, url) {
-  assertOwner_(parentPin);
-  const publishedUrl = normalizePublishedWebAppUrl_(url);
-  if (!publishedUrl) {
-    throw new Error("Enter the Web app URL ending in /exec from Deploy → Manage deployments.");
-  }
-  PropertiesService.getScriptProperties().setProperty("PUBLISHED_WEB_APP_URL", publishedUrl);
-  return publishedUrl;
-}
-
 /**
  * WEB-UI VERSION of addGuestKey — callable from the admin page's "Guest
  * Access" box instead of the Apps Script editor. PIN-gated (owner only).
@@ -206,7 +196,7 @@ function setPublishedGuestUrlFromWebApp(parentPin, url) {
 function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
   assertOwner_(parentPin);
   if (!guestLinkBaseUrl_(ScriptApp.getService().getUrl())) {
-    throw new Error("Set the published Web app URL before creating a guest link.");
+    throw new Error("Open your published owner link once to enable guest sharing from this test builder.");
   }
   const name = String(studentName || "").trim();
   if (!name) throw new Error("Enter a name for the friend first.");
@@ -483,7 +473,6 @@ function doGet(e) {
   const appUrl = ScriptApp.getService().getUrl();
   template.appUrl = appUrl;
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true) : "";
-  template.showGuestUrlSettings = isOwner && !normalizePublishedWebAppUrl_(appUrl);
 
   return template.evaluate()
     .setTitle(mode === "owner" ? "Kid's Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
