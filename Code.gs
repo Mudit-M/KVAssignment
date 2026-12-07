@@ -73,7 +73,6 @@ function assertOwner_(pin) {
  * trusted from the client — this is what stops a guest link from being used
  * to spoof "Kavya" and reach Classroom posting or the master tracking sheet.
  */
-const GUEST_WEEKLY_CAP = 3; // soft cap on guest-initiated generations per week, protects your free LLM quota
 
 function getGuestKeyMap_() {
   const raw = PropertiesService.getScriptProperties().getProperty("GUEST_KEYS");
@@ -223,10 +222,90 @@ function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
 function listGuestLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
   const map = getGuestKeyMap_();
-  return Object.keys(map).map(key => {
+  const keys = Object.keys(map);
+  const usageByKey = summarizeGuestUsage_(keys);
+  return keys.map(function(key) {
     const entry = resolveGuestEntry_(map, key);
-    return { key: key, studentName: entry.studentName, gradeLevel: entry.gradeLevel };
+    return { key: key, studentName: entry.studentName, gradeLevel: entry.gradeLevel, usage: usageByKey.get(key) || null };
   });
+}
+
+function summarizeGuestUsage_(keys) {
+  const summaries = new Map();
+  if (!keys.length) return summaries;
+
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const rates = readGuestModelRates_(props.getProperty("GUEST_MODEL_RATES_USD"));
+    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName("Usage Log");
+    keys.forEach(function(key) {
+      summaries.set(key, {
+        generations: 0, recentGenerations: 0, higherCostGenerations: 0,
+        tokens: 0, missingTokens: 0, pricedGenerations: 0, estimatedUsd: 0, modelCounts: []
+      });
+    });
+    if (!sheet) return summaries;
+
+    const cutoff = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), "America/New_York", "yyyy-MM-dd HH:mm");
+    const countsByKey = new Map(keys.map(function(key) { return [key, new Map()]; }));
+    sheet.getDataRange().getValues().slice(1).forEach(function(row) {
+      const key = String(row[2] || "");
+      const usage = summaries.get(key);
+      if (row[1] !== "Guest" || !usage) return;
+
+      const model = String(row[4] || "Unknown model");
+      const input = Math.max(0, Number(row[6]) || 0);
+      const output = Math.max(0, Number(row[7]) || 0);
+      const total = Math.max(input + output, Number(row[8]) || 0);
+      const date = row[0] instanceof Date
+        ? Utilities.formatDate(row[0], "America/New_York", "yyyy-MM-dd HH:mm")
+        : String(row[0] || "").replace(/^'/, "");
+
+      usage.generations++;
+      if (date >= cutoff) usage.recentGenerations++;
+      if (/^(?:gpt-|claude-)/i.test(model) || model === MODEL_CONFIG.gemini.heavy) usage.higherCostGenerations++;
+      usage.tokens += total;
+      if (!total) usage.missingTokens++;
+
+      const rate = rates.get(model);
+      if (rate && input + output > 0) {
+        usage.pricedGenerations++;
+        usage.estimatedUsd += (input * rate.input + output * rate.output) / 1000000;
+      }
+
+      const modelCounts = countsByKey.get(key);
+      modelCounts.set(model, (modelCounts.get(model) || 0) + 1);
+    });
+
+    summaries.forEach(function(usage, key) {
+      usage.modelCounts = Array.from(countsByKey.get(key), function(pair) {
+        return { model: pair[0], count: pair[1] };
+      }).sort(function(a, b) { return b.count - a.count; });
+    });
+    return summaries;
+  } catch (e) {
+    Logger.log("Could not summarize guest usage: " + e.message);
+    return new Map();
+  }
+}
+
+function readGuestModelRates_(raw) {
+  const rates = new Map();
+  if (!raw) return rates;
+  try {
+    const config = JSON.parse(raw) || {};
+    Object.keys(config).forEach(function(model) {
+      const rate = config[model];
+      if (rate && Number.isFinite(rate.input) && rate.input >= 0 &&
+          Number.isFinite(rate.output) && rate.output >= 0) {
+        rates.set(model, rate);
+      }
+    });
+  } catch (e) {
+    Logger.log("Could not read guest model rates: " + e.message);
+  }
+  return rates;
 }
 
 /**
@@ -277,30 +356,18 @@ function removeGuestLinkFromWebApp(parentPin, key) {
 }
 
 /**
- * Logs EVERY generation — yours and guests' — (date, who, model, token usage)
- * to a "Usage Log" sheet. The soft weekly cap/counter only tracks GUEST
- * generations (your own runs never count against it or inflate it). Never
- * throws/blocks. Returns { weekCount, capLimit, overCap } for guest calls so
- * the guest page can show a non-blocking warning once the soft cap is
- * passed; returns null for owner calls (no cap applies to you).
+ * Records model and token usage for successful quest generations.
+ * Reporting failures do not interrupt quest generation.
  */
 function logUsage_(guestKey, studentName, model, usage, isComplex) {
-  const props = PropertiesService.getScriptProperties();
-  const isGuest = Boolean(guestKey);
-  let weekCount = null;
-  if (isGuest) {
-    const weekKey = "GUEST_GEN_COUNT_" + Utilities.formatDate(new Date(), "America/New_York", "YYYY-ww");
-    weekCount = parseInt(props.getProperty(weekKey) || "0", 10) + 1;
-    props.setProperty(weekKey, String(weekCount));
-  }
-
   try {
+    const props = PropertiesService.getScriptProperties();
     const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
     const ss = SpreadsheetApp.openById(spreadsheetId);
     let sheet = ss.getSheetByName("Usage Log");
     if (!sheet) {
       sheet = ss.insertSheet("Usage Log");
-      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens", "Guest Week Count So Far"]);
+      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens"]);
     }
     // Leading apostrophe forces Sheets to store this as literal text instead
     // of auto-detecting it as a date/time value and re-rendering it with the
@@ -309,14 +376,12 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
     const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     const u = usage || {};
     sheet.appendRow([
-      date, isGuest ? "Guest" : "Owner", guestKey || "", studentName || "", model || "", Boolean(isComplex),
-      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0, weekCount === null ? "" : weekCount
+      date, guestKey ? "Guest" : "Owner", guestKey || "", studentName || "", model || "", Boolean(isComplex),
+      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0
     ]);
   } catch (e) {
     Logger.log("⚠️ Could not log usage: " + e.message);
   }
-
-  return isGuest ? { weekCount: weekCount, capLimit: GUEST_WEEKLY_CAP, overCap: weekCount > GUEST_WEEKLY_CAP } : null;
 }
 
 function setGeminiApiKey(apiKey) {
@@ -1002,7 +1067,8 @@ function generateQuestDraft(params) {
     seededData.guestKey = params.guestKey || null;
     seededData.speedMode = false;
     seededData.timeLimitSeconds = null;
-    seededData.guestUsage = logUsage_(params.guestKey || "", studentName, seededData.source, {}, true);
+    logUsage_(params.guestKey || "", studentName, seededData.source, seededData.primaryUsage, true);
+    delete seededData.primaryUsage;
     return seededData;
   }
 
@@ -1138,7 +1204,7 @@ function generateQuestDraft(params) {
   questData.speedMode = speedMode;
   questData.timeLimitSeconds = timeLimitSeconds;
   questData.guestKey = params.guestKey || null;
-  questData.guestUsage = logUsage_(params.guestKey || "", studentName, result.model, result.usage, isComplex);
+  logUsage_(params.guestKey || "", studentName, result.model, result.usage, isComplex);
 
   return applyLearnerRole_(questData, studentName, speedMode ? "" : preferredRole || cleanLearnerRole_(questData.learnerRole));
 }
@@ -1999,6 +2065,7 @@ function generateSeededBar01Quest_(cfg) {
     story: draftMeta.story || `Welcome, ${cfg.studentName}! Solve each bar-model puzzle to unlock the vault.`,
     questions: finalQuestions,
     source: generatorModel,
+    primaryUsage: genRes.usage,
     verifierStatus: verifierStatus,
     aiRouting: cfg.aiRouting,
     studentName: cfg.studentName,
@@ -2272,6 +2339,7 @@ function util_purgeEverythingExceptCore() {
     "ANTHROPIC_API_KEY",
     "PARENT_PIN",
     "PUBLISHED_WEB_APP_URL",
+    "GUEST_MODEL_RATES_USD",
     "SPREADSHEET_ID",
     "PREBUILT_NEXT_FILE_ID"
   ];

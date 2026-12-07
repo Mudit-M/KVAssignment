@@ -91,7 +91,7 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
     label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--text); }
-    select, input[type="text"], textarea {
+    select, input[type="text"], input[type="url"], textarea {
       width: 100%;
       padding: 10px 12px;
       border: 1px solid var(--border);
@@ -101,7 +101,7 @@
       background: #fff;
       color: var(--text);
     }
-    select:focus, input[type="text"]:focus, textarea:focus {
+    select:focus, input[type="text"]:focus, input[type="url"]:focus, textarea:focus {
       outline: none;
       border-color: var(--primary);
       box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
@@ -258,6 +258,30 @@
       display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
       border-radius: 999px; font-size: 0.8rem; color: var(--primary); text-decoration: none;
     }
+    .guest-url-settings { margin-bottom: 14px; }
+    .guest-url-settings summary { cursor: pointer; color: var(--primary); font-size: .9rem; font-weight: 700; }
+    .guest-url-settings p { margin: 6px 0; font-size: .88rem; color: var(--muted); }
+    .guest-url-settings p:empty { display: none; }
+    .guest-url-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+    .guest-create-row {
+      display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+      align-items: end; gap: 10px;
+    }
+    .guest-create-row .btn { width: auto; white-space: nowrap; }
+    .guest-entry { margin-top: 12px; }
+    .guest-entry .link-box { flex-wrap: nowrap; }
+    .guest-entry .link-box input { flex: 1 1 auto; min-width: 0; }
+    .guest-entry .copy-btn { flex: none; }
+    .guest-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 7px; }
+    .guest-usage { color: var(--muted); font-size: .82rem; }
+    .guest-usage summary { cursor: pointer; }
+    .guest-usage p { margin: 4px 0; }
+    .guest-usage li { margin: 3px 0; }
+    .guest-remove { background: #fff; border-color: #fca5a5; color: #b91c1c; }
+    @media (max-width: 550px) {
+      .guest-create-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .guest-create-row .btn { grid-column: 1 / -1; width: 100%; }
+    }
   </style>
 </head>
 <body>
@@ -290,7 +314,6 @@
 
 
     <div id="statusBanner" class="status-banner"></div>
-    <div id="usageWarningBanner" class="status-banner status-error" style="display:none;"></div>
 
     <? if (mode === "owner") { ?>
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
@@ -480,19 +503,21 @@
     <div class="card" style="margin-top: 14px;">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
       <? if (showGuestUrlSettings) { ?>
-      <details id="guestUrlSettings" style="margin-bottom: 14px;" <? if (!guestLinkBaseUrl) { ?>open<? } ?>>
-        <summary>Published Web app URL</summary>
-        <p>Copy the <strong>/exec</strong> URL from <strong>Deploy → Manage deployments</strong>. Guest links use this URL while you test the builder.</p>
-        <label for="publishedGuestUrl">Published Web app URL</label>
-        <input type="url" id="publishedGuestUrl" value="<?= guestLinkBaseUrl ?>" placeholder="https://script.google.com/macros/s/…/exec" />
-        <button type="button" id="savePublishedGuestUrl" class="copy-btn" style="margin-top: 8px;" onclick="saveGuestUrl()">Save URL</button>
+      <details id="guestUrlSettings" class="guest-url-settings" <? if (!guestLinkBaseUrl) { ?>open<? } ?>>
+        <summary id="guestUrlSummary"><?= guestLinkBaseUrl ? "Change sharing URL" : "Set up guest sharing" ?></summary>
+        <p id="guestUrlHelp">Paste the /exec URL from Deploy → Manage deployments.</p>
+        <form class="guest-url-form" onsubmit="saveGuestUrl(); return false;">
+          <input type="url" id="publishedGuestUrl" value="<?= guestLinkBaseUrl ?>" required
+            aria-label="Published Web app URL" aria-describedby="guestUrlHelp" placeholder="Published /exec URL" />
+          <button type="submit" id="savePublishedGuestUrl" class="copy-btn">Save</button>
+        </form>
         <p id="guestUrlStatus" role="status"></p>
       </details>
       <? } ?>
-      <div class="grid-2" style="align-items: end;">
+      <div class="guest-create-row">
         <div>
           <label for="newGuestName">Friend's Name</label>
-          <input type="text" id="newGuestName" placeholder="e.g., Naissa" />
+          <input type="text" id="newGuestName" />
         </div>
         <div>
           <label for="newGuestGrade">Default Grade</label>
@@ -507,8 +532,8 @@
             <option value="8th Grade">8th Grade</option>
           </select>
         </div>
+        <button id="createGuestLinkButton" type="button" class="btn btn-secondary" onclick="createGuestLink()" <? if (!guestLinkBaseUrl) { ?>disabled<? } ?>>➕ Create Link</button>
       </div>
-      <button id="createGuestLinkButton" type="button" class="btn btn-secondary" style="margin: 10px 0 0;" onclick="createGuestLink()" <? if (!guestLinkBaseUrl) { ?>disabled<? } ?>>➕ Create Link</button>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
     </div>
     <? } ?>
@@ -605,13 +630,6 @@
       return el ? ((el.value || "").trim() || "2026") : "";
     }
 
-    function showUsageWarning(htmlContent) {
-      const el = document.getElementById("usageWarningBanner");
-      if (!el) return;
-      el.innerHTML = htmlContent;
-      el.style.display = "block";
-    }
-
     function showStatus(htmlContent, isError) {
       const el = document.getElementById("statusBanner");
       el.innerHTML = htmlContent;
@@ -655,7 +673,11 @@
           input.value = url;
           document.getElementById("createGuestLinkButton").disabled = false;
           button.disabled = false;
-          status.textContent = "Saved. Guest links now use the published URL.";
+          status.textContent = "";
+          const summary = document.getElementById("guestUrlSummary");
+          summary.textContent = "Change sharing URL";
+          document.getElementById("guestUrlSettings").open = false;
+          summary.focus();
           loadGuestLinks();
         })
         .withFailureHandler(function(err) {
@@ -671,17 +693,48 @@
         el.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">No guest links yet — add a friend\'s name above.</div>';
         return;
       }
-      el.innerHTML = links.map(l => {
-        const url = guestLinkBaseUrl ? guestLinkBaseUrl + "?build=" + encodeURIComponent(l.key) : "";
+      el.innerHTML = links.map(function(link, index) {
+        const url = guestLinkBaseUrl ? guestLinkBaseUrl + "?build=" + encodeURIComponent(link.key) : "";
         return `
-          <div class="link-box" style="margin-top: 8px;">
-            <strong style="font-size:0.85rem; min-width: 70px;">${escapeHtml(l.studentName)}</strong>
-            <span style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">${escapeHtml(l.gradeLevel || "3rd Grade")}</span>
-            ${url ? `<input type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" />
-            <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : ""}
-            <button type="button" class="copy-btn" style="background:#fff; border-color:#fca5a5; color:#b91c1c;" onclick="removeGuestLink('${l.key.replace(/'/g, "\\'")}', '${escapeHtml(l.studentName).replace(/'/g, "\\'")}')">Revoke</button>
+          <div class="guest-entry">
+            <div class="link-box">
+              ${url ? `<input type="text" readonly aria-label="Guest link for ${escapeHtml(link.studentName)}" value="${escapeHtml(url)}" onclick="this.select()" />
+              <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : ""}
+              <button type="button" class="copy-btn guest-remove" data-guest-index="${index}">Remove</button>
+            </div>
+            <div class="guest-meta">
+              <strong>${escapeHtml(link.studentName)}</strong>
+              <span class="guest-usage">${escapeHtml(link.gradeLevel || "3rd Grade")}</span>
+              ${renderGuestUsage(link.usage)}
+            </div>
           </div>`;
       }).join("");
+
+      el.querySelectorAll(".guest-remove").forEach(function(button) {
+        button.addEventListener("click", function() {
+          const link = links[Number(button.dataset.guestIndex)];
+          removeGuestLink(link.key, link.studentName);
+        });
+      });
+    }
+
+    function renderGuestUsage(usage) {
+      if (!usage) return '<span class="guest-usage">Usage unavailable</span>';
+      const dollars = usage.pricedGenerations
+        ? new Intl.NumberFormat("en-US", {
+            style: "currency", currency: "USD", maximumFractionDigits: 4
+          }).format(usage.estimatedUsd) + " estimated"
+        : "No cost estimate";
+      const unpriced = usage.generations - usage.pricedGenerations;
+      const models = usage.modelCounts.map(function(entry) {
+        return `<li>${escapeHtml(entry.model)} · ${entry.count} generations</li>`;
+      }).join("");
+      return `<details class="guest-usage">
+        <summary>${usage.generations} generated · ${usage.recentGenerations} in 7 days · ${usage.higherCostGenerations} on higher-cost routes · ${usage.tokens.toLocaleString()} logged tokens${usage.pricedGenerations ? ` · ${dollars}` : ""}</summary>
+        <p>${dollars}${unpriced ? ` · ${unpriced} unpriced generations` : ""}${usage.missingTokens ? ` · ${usage.missingTokens} without token counts` : ""}</p>
+        ${models ? `<ul>${models}</ul>` : ""}
+        <p>From the generation log. Higher-cost routes include OpenAI, Claude, and the higher Gemini tier. Estimates use configured token rates and exclude grading, retries, credits, and taxes.</p>
+      </details>`;
     }
 
     function loadGuestLinks() {
@@ -777,9 +830,6 @@
           btn.textContent = "⚡ Generate Quest Draft";
           currentDraft = draft;
           renderPreview(draft);
-          if (draft.guestUsage && draft.guestUsage.overCap) {
-            showUsageWarning(`⚠️ Soft weekly limit passed: ${draft.guestUsage.weekCount} quests generated this week (limit ${draft.guestUsage.capLimit}). Still generating — Kavya's dad is just keeping an eye on usage.`);
-          }
         })
         .withFailureHandler(function(err) {
           clearTimeout(watchdog);
