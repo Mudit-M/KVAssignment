@@ -515,7 +515,7 @@
     <div class="card" style="margin-top: 14px;">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
       <? if (!guestLinkBaseUrl) { ?>
-      <p class="guest-usage">You can add friends here. Open the published owner page to copy their links.</p>
+      <p class="guest-usage">Friends are added here, but links appear only on your public admin page: open <strong>showAdminLink</strong>'s /exec link once and the Copy buttons show up everywhere.</p>
       <? } ?>
       <div class="guest-create-row">
         <div>
@@ -683,7 +683,7 @@
           <div class="guest-entry">
             <div class="link-box">
               ${url ? `<input type="text" readonly aria-label="Guest link for ${escapeHtml(link.studentName)}" value="${escapeHtml(url)}" onclick="this.select()" />
-              <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : '<span class="guest-usage">Link available on the published owner page</span>'}
+              <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : '<span class="guest-usage">Open your /exec admin link once to see the link</span>'}
               <button type="button" class="copy-btn guest-remove" data-guest-index="${index}">Remove</button>
             </div>
             <div class="guest-meta">
