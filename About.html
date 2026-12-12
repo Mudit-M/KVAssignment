@@ -1,464 +1,182 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>About Kid's Quest Studio</title>
-  <style>
-    :root {
-      --navy: #19324d;
-      --teal: #086b64;
-      --ink: #17283c;
-      --muted: #40596b;
-      --line: #d8e3e0;
-      --paper: #faf7ef;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: radial-gradient(ellipse at 90% 0%, #dfedf2, transparent 34rem), var(--paper);
-      color: var(--ink);
-      font: 1rem/1.55 system-ui, sans-serif;
-    }
-    main { max-width: 950px; margin: auto; padding: clamp(14px, 4vw, 36px); }
-    header, section {
-      border-radius: 22px;
-      padding: clamp(18px, 4vw, 32px);
-    }
-    header {
-      display: grid;
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-      align-items: center;
-      gap: 24px;
-      background: var(--navy);
-      color: white;
-    }
-    .brand { color: #fff1c7; font-weight: 700; margin: 0 0 10px; }
-    h1, h2, h3 { margin: 0; line-height: 1.16; }
-    h1 { font-size: clamp(2rem, 5vw, 3.25rem); max-width: 15ch; }
-    h2 { font-size: clamp(1.35rem, 3vw, 1.8rem); }
-    h3 { font-size: 1.03rem; }
-    p { margin: 8px 0 0; }
-    .intro { color: #e2edf3; max-width: 54ch; }
-    section { margin-top: 16px; border: 1px solid var(--line); background: white; }
-    .scene {
-      position: relative;
-      isolation: isolate;
-      overflow: hidden;
-      min-height: 185px;
-      border-radius: 16px;
-      background: linear-gradient(#214c65 0%, #3e7c86 68%, #19565e 68%);
-    }
-    .scene::before {
-      content: "";
-      position: absolute;
-      width: 44px;
-      height: 44px;
-      top: 19px;
-      right: 20px;
-      border-radius: 50%;
-      background: #fff1c7;
-    }
-    .scene::after {
-      content: "";
-      position: absolute;
-      inset: 73% 0 0;
-      background: repeating-linear-gradient(0deg, transparent 0 12px, #83bec0 12px 14px);
-      opacity: .45;
-    }
-    .shore {
-      position: absolute;
-      z-index: 1;
-      bottom: 14%;
-      left: -12%;
-      width: 63%;
-      height: 29%;
-      border-radius: 70% 65% 10% 0;
-      background: #27463f;
-    }
-    .tower {
-      position: absolute;
-      z-index: 2;
-      bottom: 31%;
-      left: 23%;
-      width: 29px;
-      height: 78px;
-      background: repeating-linear-gradient(#fff1d4 0 19px, #bb553b 19px 36px);
-      border-radius: 4px 4px 2px 2px;
-    }
-    .tower::before {
-      content: "";
-      position: absolute;
-      inset: -17px -4px auto;
-      height: 21px;
-      background: #ffe49a;
-      border: 5px solid #243b4c;
-      border-radius: 10px 10px 2px 2px;
-    }
-    .beam {
-      position: absolute;
-      bottom: calc(31% + 60px);
-      left: calc(23% + 22px);
-      right: 0;
-      height: 56px;
-      background: linear-gradient(90deg, #ffe49abf, #ffe49a13);
-      clip-path: polygon(0 44%, 100% 0, 100% 100%, 0 57%);
-    }
-    .flow {
-      list-style: none;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 22px;
-      margin: 16px 0 0;
-      padding: 0;
-    }
-    .flow li { position: relative; background: #edf6f3; border-radius: 12px; padding: 14px; }
-    .flow li + li::before {
-      content: "→";
-      position: absolute;
-      left: -19px;
-      top: 12px;
-      font-weight: 700;
-      color: var(--teal);
-    }
-    .flow p, .muted { color: var(--muted); }
-    .example { background: #fff8e7; border-color: #eadbbc; }
-    figure { margin: 16px 0 0; }
-    .bars {
-      max-width: 310px;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 5px;
-    }
-    .bars span {
-      display: grid;
-      place-items: center;
-      min-height: 42px;
-      border: 1px solid #82b7ad;
-      border-radius: 6px;
-      background: #dcefe9;
-      font-weight: 700;
-    }
-    .bars .remaining { background: white; border-style: dashed; }
-    figcaption { margin-top: 6px; color: var(--muted); font-size: .9rem; }
-    details { margin-top: 12px; }
-    summary { color: var(--teal); font-weight: 700; cursor: pointer; padding-block: 6px; }
-    summary:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
-    .notes { margin: 10px 0 0; padding-inline-start: 20px; }
-    .notes li + li { margin-top: 8px; }
-
-    nav.jump { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-    nav.jump a {
-      color: var(--teal); font-weight: 700; text-decoration: none;
-      border: 1px solid var(--line); background: white; border-radius: 999px; padding: 8px 16px;
-    }
-    nav.jump a:hover, nav.jump a:focus-visible { background: #edf6f3; outline: none; border-color: var(--teal); }
-    .part { margin: 34px 4px 0; }
-    .part .kicker { color: var(--teal); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .78rem; margin: 0; }
-    .part h2 { margin-top: 4px; font-size: clamp(1.5rem, 3.4vw, 2.1rem); }
-    .part p { color: var(--muted); max-width: 62ch; }
-    .gives { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
-    .gives li { background: #edf6f3; border-radius: 12px; padding: 14px; }
-    .gives p { color: var(--muted); }
-    .decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
-    .decisions li { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: #fcfdfc; }
-    .decisions .why { color: var(--muted); }
-    .tag { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #8a4b0b; background: #fff1d6; border-radius: 999px; padding: 2px 9px; margin-bottom: 6px; }
-    .chart { list-style: none; margin: 16px 0 0; padding: 0; max-width: 680px; }
-    .chart > li { position: relative; }
-    .chart > li + li { margin-top: 26px; }
-    .chart > li + li::before {
-      content: "↓"; position: absolute; left: 22px; top: -25px; font-weight: 800; color: var(--teal); font-size: 1.1rem;
-    }
-    .chart details { margin: 0; background: #edf6f3; border: 1px solid #b9d8d0; border-radius: 14px; }
-    .chart details[open] { background: white; border-color: var(--teal); box-shadow: 0 4px 14px rgba(8, 107, 100, .12); }
-    .chart summary {
-      display: flex; align-items: center; gap: 12px; list-style: none; padding: 12px 16px;
-      color: var(--ink); font-weight: 700;
-    }
-    .chart summary::-webkit-details-marker { display: none; }
-    .chart summary::after { content: "＋"; margin-left: auto; color: var(--teal); font-weight: 800; }
-    .chart details[open] summary::after { content: "−"; }
-    .chart .num {
-      flex: none; width: 30px; height: 30px; display: grid; place-items: center;
-      border-radius: 50%; background: var(--teal); color: white; font-size: .9rem;
-    }
-    .chart .who { display: block; font-weight: 500; color: var(--muted); font-size: .86rem; }
-    .chart .behind { padding: 0 16px 14px 58px; }
-    .chart .behind p { color: var(--ink); }
-    .chart .behind .label { color: var(--teal); font-weight: 800; font-size: .74rem; letter-spacing: .07em; text-transform: uppercase; margin: 0; }
-    .hint { color: var(--muted); font-size: .9rem; margin-top: 10px; }
-    .closing { background: var(--navy); color: #e2edf3; border: 0; }
-    .closing h2 { color: #fff1c7; }
-
-    .core { background: #fff8e7; border-color: #eadbbc; }
-    .lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
-    .lane { border-radius: 14px; padding: 14px 16px; border: 1px solid var(--line); background: white; }
-    .lane.code { border-color: #82b7ad; background: #f1f9f6; }
-    .lane.story { border-color: #e6c98c; background: #fffdf6; }
-    .lane .who { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; border-radius: 999px; padding: 2px 10px; margin-bottom: 6px; }
-    .lane.code .who { background: #d3ece5; color: #0a5a54; }
-    .lane.story .who { background: #fbe7c0; color: #8a4b0b; }
-    .lane ul { margin: 8px 0 0; padding-inline-start: 20px; color: var(--muted); }
-    .join { text-align: center; font-weight: 700; color: var(--teal); margin-top: 12px; }
-    .remember { margin-top: 16px; padding: 14px 16px; border-left: 5px solid var(--teal); background: white; border-radius: 0 12px 12px 0; font-weight: 600; }
-
-    .formula { margin-top: 14px; display: grid; gap: 8px; font-size: 1.05rem; }
-    .formula > div { background: #edf6f3; border-radius: 10px; padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .formula .v { display: block; font-family: system-ui, sans-serif; font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--teal); margin-bottom: 2px; }
-    .ramp { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-    .ramp .row { display: grid; grid-template-columns: 1.3fr .8fr .9fr 1.1fr 1.4fr; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: .92rem; }
-    .ramp .row.head { background: var(--navy); color: white; font-weight: 700; border-top: 0; font-size: .8rem; }
-    .ramp .row:nth-child(2) { background: #f4fbf8; } .ramp .row:nth-child(3) { background: #fffdf6; } .ramp .row:nth-child(4) { background: #fff4e0; }
-    @media (max-width: 580px) {
-      header, .flow, .gives, .decisions, .lanes { grid-template-columns: 1fr; }
-      .chart .behind { padding-left: 16px; }
-      .ramp .row { grid-template-columns: 1fr 1fr; }
-      .ramp .row.head { display: none; }
-      .scene { min-height: 160px; }
-      .flow li + li::before { content: "↓"; top: -23px; left: 15px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About Kid's Quest Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fffaf0;color:#123450;font:17px/1.55 system-ui,sans-serif}
+main{width:min(1080px,92%);margin:auto}
+nav,nav a,.row{display:flex;align-items:center;gap:12px}
+nav{justify-content:space-between;padding:22px 0;font-weight:800}
+a{color:#075e61;text-underline-offset:4px}
+main>header{background:#c3f2ef;border-radius:32px;overflow:hidden;display:grid;grid-template-columns:46% 54%;align-items:center}
+.intro{padding:42px 0 42px 10%;position:relative;z-index:1}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.1;letter-spacing:-.04em}
+h1{font-size:clamp(42px,5.2vw,66px);font-weight:850}
+h2{font-size:clamp(30px,4vw,42px);margin-bottom:20px}
+h3{font-size:23px}
+p{margin-top:12px}
+.intro p{max-width:36ch}
+.button{display:inline-block;background:#123450;color:white;border-radius:30px;text-decoration:none;padding:12px 22px;font-weight:700;margin-top:22px}
+.sea{width:100%;height:100%;display:block}
+section{margin:54px auto;scroll-margin-top:20px}
+small{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:13px;font-weight:800;color:#056761;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+article svg{width:100%;height:112px;border-radius:20px;margin-bottom:14px}
+article p{margin-top:8px}
+.note{border-left:4px solid #ef9748;padding-left:16px;margin:24px 0}
+.example{background:#103958;color:white;padding:clamp(22px,4vw,46px);border-radius:28px}
+.example small{color:#82e7d4}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center}
+figure{margin:0;background:#fffaf0;color:#123450;border-radius:20px;padding:24px}
+.row{margin:10px 0;gap:4px;font-weight:700}
+.row span{width:23%;font-size:15px}
+.row b{width:21%;text-align:center;background:#80e0ce;border-radius:6px;padding:8px 0}
+.row b:last-child{background:#ffd06c}
+figcaption{font-size:15px}
+details{border-top:1px solid #b6cfce;padding:16px 0}
+summary{cursor:pointer;font-weight:750}
+summary::marker{color:#08736b}
+details p{max-width:75ch}
+.example details{margin-top:22px;padding-bottom:0}
+.example figure summary::marker{color:#075e61}
+table{width:100%;font-size:15px;text-align:left;border-collapse:collapse;margin-top:14px}
+td,th{padding:8px;border-bottom:1px solid #7895a6}
+footer{padding:20px 0 44px;border-top:1px solid #b6cfce}
+@media(max-width:760px){
+body{font-size:16px}
+nav{font-size:14px}
+main>header,.split,.grid{grid-template-columns:1fr}
+.intro{padding:28px 24px 0}
+.sea{height:auto;margin-top:-12px}
+section{margin:36px auto}
+article{display:grid;grid-template-columns:84px 1fr;gap:14px;align-items:center}
+article svg{height:84px;margin:0}
+h3{font-size:20px}
+.split{gap:20px}
+figure{padding:14px}
+td,th{font-size:13px;padding:6px 2px}
+}
+</style>
 </head>
 <body>
-  <main>
-    <header>
-      <div>
-        <p class="brand">Kid's Quest Studio</p>
-        <h1>What if the story needed their math?</h1>
-        <p class="intro">An ocean rescuer plots a route. A gymnast compares routines. Your child works through the math to decide what their character should do next.</p>
-      </div>
-      <div class="scene" role="img" aria-label="A lighthouse shining a beam across the water at dusk">
-        <div class="beam"></div>
-        <div class="shore"></div>
-        <div class="tower"></div>
-      </div>
-    </header>
-
-    <nav class="jump" aria-label="Jump to a section">
-      <a href="#start">Start here</a>
-      <a href="#built">How it's built</a>
-    </nav>
-
-    <div class="part" id="start">
-      <p class="kicker">Part 1 · For everyone</p>
-      <h2>Start here: what this is and what you get</h2>
-      <p>Kid's Quest Studio turns one math skill into a short story-based practice quest.</p>
-      <ul class="gives">
-        <li><h3>A quest, not a worksheet</h3><p>Questions sit inside a story, so the math has a reason to exist.</p></li>
-        <li><h3>A climb in every quest</h3><p>Each quest starts with a warm-up, builds to a core challenge and ends with a boss-level question.</p></li>
-        <li><h3>Answers you can check</h3><p>You preview every question and answer key before your child ever sees it.</p></li>
-      </ul>
-    </div>
-
-    <section aria-labelledby="flow-title">
-      <h2 id="flow-title">How a quest works</h2>
-      <ol class="flow" role="list">
-        <li><h3>You set it up</h3><p>Choose the skill, difficulty and theme. Preview the questions and expected answers before sharing.</p></li>
-        <li><h3>They solve it</h3><p>Your child opens the link, takes on a role and works through the challenge at their own pace in untimed modes.</p></li>
-        <li><h3>You review together</h3><p>Read the feedback and ask your child to explain one solution. Use that conversation to pick what to practice next.</p></li>
-      </ol>
-    </section>
-
-    <section aria-labelledby="practice-title">
-      <h2 id="practice-title">Pick a mode, then step up gradually</h2>
-      <ul class="notes">
-        <li><strong>Standard</strong> follows a connected story. A good first quest is five questions on a familiar skill.</li>
-        <li><strong>Math reasoning</strong> asks for deeper, multi-step work. Ask your child to talk you through a method afterward.</li>
-        <li><strong>Speed Mode</strong> uses short, timed drills for a skill your child already knows.</li>
-      </ul>
-      <p><strong>The difficulty setting:</strong> choose Easy (3), Standard (5), Advanced (7) or Genius (9) to tell the builder how hard to aim. Move up one step only when the current one feels comfortable, and keep the theme and length the same so you can see what changed. Inside every quest the questions already climb from warm-up to boss level.</p>
-    </section>
-
-    <section aria-labelledby="trust-title">
-      <h2 id="trust-title">What you can check</h2>
-      <p>Preview every question and answer key before sharing. For the supported bar-model problems, code works out the numbers and the answer first, so the key is never an AI guess. Other AI-written content deserves a quick parent read.</p>
-      <p>Written answers may be sent to the AI provider for grading. Use a nickname if you prefer, and share the link only with your learner.</p>
-    </section>
-
-    <div class="part" id="built">
-      <p class="kicker">Part 2 · The story behind it</p>
-      <h2>How it's built</h2>
-      <p>This started as a dad's project: a way to make math practice feel like an adventure instead of homework. It grew one decision at a time. Here are the ones that shaped it, including a few things we chose <em>not</em> to do.</p>
-    </div>
-
-
-    <section class="core" aria-labelledby="core-title">
-      <h2 id="core-title">The core idea: a deterministic core with a creative shell</h2>
-      <p>Language models are creative, and that is exactly why they are unreliable at setting difficulty or being sure of an answer. The usual fix is to clamp the model down, which kills the creativity. We did the opposite: we split the job in two, so each side does only what it is good at.</p>
-      <div class="lanes">
-        <div class="lane code">
-          <span class="who">Code · fixed</span>
-          <h3>The math</h3>
-          <p>Driven only by the choices made on the dashboard:</p>
-          <ul>
-            <li>Grade and skill</li>
-            <li>Where each question sits in the quest (warm-up to boss level)</li>
-            <li>Number of questions</li>
-          </ul>
-          <p>From those, code picks the numbers from fixed ranges, so every question is solvable and as hard as its stage allows, and works out the correct answer. The numbers differ from quest to quest, but they never leave their ranges.</p>
-        </div>
-        <div class="lane story">
-          <span class="who">AI · free to be creative</span>
-          <h3>The story</h3>
-          <p>Handed the finished numbers, never allowed to change them:</p>
-          <ul>
-            <li>The theme and characters</li>
-            <li>The plot that connects the questions</li>
-            <li>The tone and the explanations</li>
-          </ul>
-          <p>It can be as imaginative as it likes, because the numbers and answers it was given are already fixed. You still check the preview.</p>
-        </div>
-      </div>
-      <p class="remember" style="border-left-color:#c98a1b;">The AI model can change, and even the same model behaves a little differently at different times of day. For the code-built skill, that only changes the flavor of the story. The question and its answer are already fixed before the model starts writing.</p>
-      <p class="join">Dashboard choices → code makes the math → AI wraps it in a story → you review it → quest</p>
-      <p class="remember">If you remember one thing: the math is controlled by the settings, the story is where the creativity lives, and the two are never mixed.</p>
-      <p class="hint">Today this covers the bar-model skill. Other skills are still AI-written and get your preview, and each new skill can join the same pattern with its own rules.</p>
-    </section>
-
-
-    <section aria-labelledby="formula-title">
-      <h2 id="formula-title">The formula behind every question</h2>
-      <p>Every bar-model question is built from a base amount <strong>u</strong>, a multiplier <strong>k</strong> and an offset <strong>d</strong>.</p>
-      <div class="formula" role="group" aria-label="The bar model formula">
-        <div><span class="v">Smaller amount</span> A = u</div>
-        <div><span class="v">Larger amount</span> B = k × u + d</div>
-        <div><span class="v">Together</span> T = A + B = (k + 1) × u + d</div>
-        <div><span class="v">The question asks for</span> B, or the difference B − A</div>
-        <div><span class="v">Solving it backwards</span> u = (T − d) ÷ (k + 1)</div>
-      </div>
-      <h3 style="margin-top:18px;">The ramp: ranges by position in the quest</h3>
-      <div class="ramp" role="table" aria-label="Number ranges by stage">
-        <div class="row head" role="row"><span role="columnheader">Stage</span><span role="columnheader">Base u</span><span role="columnheader">Multiplier k</span><span role="columnheader">Offset d</span><span role="columnheader">Asks for</span></div>
-        <div class="row" role="row"><span role="cell"><strong>Warm-up</strong><br>first 30%</span><span role="cell">6 to 10</span><span role="cell">2 or 3</span><span role="cell">none</span><span role="cell">the larger amount</span></div>
-        <div class="row" role="row"><span role="cell"><strong>Core challenge</strong><br>middle 40%</span><span role="cell">7 to 13</span><span role="cell">2 or 3</span><span role="cell">4, 5, 6 or 8</span><span role="cell">larger amount or difference</span></div>
-        <div class="row" role="row"><span role="cell"><strong>Boss level</strong><br>last 30%</span><span role="cell">9 to 15</span><span role="cell">3 or 4</span><span role="cell">6, 8, 9, 10 or 12</span><span role="cell">larger amount or difference</span></div>
-      </div>
-      <p>u, k and d are drawn at random within the row's ranges, so quests vary but never leave them. Every answer is a whole number (checked over 1,000 generated questions).</p>
-      <p>The AI then writes the story around the fixed numbers. Code confirms each question still contains T, d and k, and rewrites any that don't.</p>
-      <p class="hint">Runs for the bar-model skill in math-reasoning mode.</p>
-    </section>
-
-    <section aria-labelledby="decisions-title">
-      <h2 id="decisions-title">The decisions that shaped it</h2>
-      <ul class="decisions">
-        <li>
-          <span class="tag">Trust</span>
-          <h3>Controlled ranges, not random difficulty</h3>
-          <p class="why">Randomness is fine for variety, never for difficulty. Code draws numbers only from ranges tied to each stage of the quest, so a warm-up can never come out as hard as a boss question.</p>
-        </li>
-        <li>
-          <span class="tag">Progress</span>
-          <h3>A staged ramp inside every quest</h3>
-          <p class="why">Each quest climbs warm-up, core challenge, boss level, so effort builds gradually in one sitting. Between quests you move the difficulty setting one step at a time and change nothing else.</p>
-        </li>
-        <li>
-          <span class="tag">Trust</span>
-          <h3>Every question is checked</h3>
-          <p class="why">After the AI writes the story, code confirms each question still contains the right total, extra amount and multiplier, and rewrites any that do not.</p>
-        </li>
-        <li>
-          <span class="tag">Cost</span>
-          <h3>Free engine first</h3>
-          <p class="why">Practice should be sustainable. Friends' quests always run on the free AI engine, and the owner sees a usage and cost estimate for each friend.</p>
-        </li>
-        <li>
-          <span class="tag">Access</span>
-          <h3>One link per friend, no sign-in</h3>
-          <p class="why">Every family gets its own private link that opens straight away. It can be switched off at any time, paused, or given a short message, without touching anyone else's link.</p>
-        </li>
-        <li>
-          <span class="tag">Privacy</span>
-          <h3>Your child's results stay yours</h3>
-          <p class="why">Each family has its own link, checked on the server. Results go to the person who took the quest and to the owner, never to other families. Treat the link like a password and don't forward it.</p>
-        </li>
-        <li>
-          <span class="tag">Safety</span>
-          <h3>The controls stay private</h3>
-          <p class="why">Anything that creates links, spends money or changes settings sits behind a private PIN. Friends can only build and share quests for their own child.</p>
-        </li>
-        <li>
-          <span class="tag">Not done</span>
-          <h3>What we said no to</h3>
-          <p class="why">Letting friends pick the AI engine (it costs money), asking friends to sign in (friction), and showing technical details to families (noise).</p>
-        </li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="chart-title">
-      <h2 id="chart-title">What happens when you press the buttons</h2>
-      <p class="muted">Tap any step to see what is happening behind the scenes.</p>
-      <ol class="chart">
-        <li>
-          <details>
-            <summary><span class="num">1</span><span>You choose a skill and press "Generate"<span class="who">You</span></span></summary>
-            <div class="behind">
-              <p class="label">Behind the scenes</p>
-              <p>The builder checks that the link is genuine and not paused. It then hands your choices (grade, skill, difficulty, theme, number of questions) to the free AI engine along with the rules for that skill.</p>
-            </div>
-          </details>
-        </li>
-        <li>
-          <details>
-            <summary><span class="num">2</span><span>A draft quest is built<span class="who">The studio</span></span></summary>
-            <div class="behind">
-              <p class="label">Behind the scenes</p>
-              <p>For bar-model problems, code first decides the numbers and the correct answer. The AI then wraps them in a story and writes the explanations. Any question that fails its checks is repaired before you see it.</p>
-            </div>
-          </details>
-        </li>
-        <li>
-          <details>
-            <summary><span class="num">3</span><span>You read it, edit it and press "Approve and Share"<span class="who">You</span></span></summary>
-            <div class="behind">
-              <p class="label">Behind the scenes</p>
-              <p>Nothing reaches a child until you approve it. The title, story and every question can be edited first. On approval, the quest is saved and given its own link.</p>
-            </div>
-          </details>
-        </li>
-        <li>
-          <details>
-            <summary><span class="num">4</span><span>Your child opens the link and plays<span class="who">Your child</span></span></summary>
-            <div class="behind">
-              <p class="label">Behind the scenes</p>
-              <p>The link opens straight into the quest with no account needed. Each quest can be submitted once, so a double tap or a slow connection can't create duplicate attempts.</p>
-            </div>
-          </details>
-        </li>
-        <li>
-          <details>
-            <summary><span class="num">5</span><span>They press "Submit" and get graded<span class="who">The studio</span></span></summary>
-            <div class="behind">
-              <p class="label">Behind the scenes</p>
-              <p>Multiple-choice answers are checked instantly by code. Number answers are compared by value, so ½, 0.5 and 2/4 all count. Written answers are read by AI, which gives encouraging feedback, and anything unclear is saved for you to review.</p>
-            </div>
-          </details>
-        </li>
-        <li>
-          <details>
-            <summary><span class="num">6</span><span>Results, explanations and a quick rating<span class="who">Your child, then you</span></span></summary>
-            <div class="behind">
-              <p class="label">Behind the scenes</p>
-              <p>Every question comes back with the right answer and a short explanation. A small face rating and optional comment go straight to a private feedback sheet that only the owner can see. Parents get the same option on the builder page.</p>
-            </div>
-          </details>
-        </li>
-        <li>
-          <details>
-            <summary><span class="num">7</span><span>Housekeeping runs quietly<span class="who">The studio</span></span></summary>
-            <div class="behind">
-              <p class="label">Behind the scenes</p>
-              <p>Usage is logged per friend, so cost is visible. A weekly sweep clears finished quests and abandoned settings so the system stays small and fast. Friends' quests are kept apart from the main child's own tracking.</p>
-            </div>
-          </details>
-        </li>
-      </ol>
-    </section>
-
-    <section class="closing" aria-labelledby="honest-title">
-      <h2 id="honest-title">Honest limits</h2>
-      <p>This is a personal learning experiment, not a school product. Code-verified math covers a growing but limited set of skills. Everything else is AI-written and deserves a quick parent read in the preview. Next up: more verified skills, stronger checks on generated content, and using practice history to suggest the next quest.</p>
-    </section>
-  </main>
+<main id="top">
+<nav><span>✦ Kid’s Quest Studio</span><a href="#build">How it works ↓</a></nav>
+<header>
+<div class="intro">
+<h1>What if the story needed their math?</h1>
+<p>Pick a skill and a theme. Your child gets a short adventure where solving each problem moves the story forward.</p>
+<a class="button" href="#dive">Try a rescue mission ↓</a>
+</div>
+<svg class="sea" viewBox="0 0 550 440" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A little yellow submarine follows a trail of bubbles to a smiling whale among coral and fish.">
+<defs>
+<linearGradient id="water" x2="0" y2="1"><stop stop-color="#46cfc9"/><stop offset="1" stop-color="#11638b"/></linearGradient>
+<g id="fish" fill="#ff9665"><path d="M0 0Q18-19 37 0Q18 19 0 0L-12 10V-10Z"/><circle cx="26" cy="-2" r="2.5" fill="#123450"/></g>
+<path id="weed" d="M0 0Q-36-46-4-102Q-6-59 8-52Q8-75 33-83Q11-42 18 0" fill="#149886"/>
+</defs>
+<circle cx="406" cy="83" r="55" fill="#ffcf61"/>
+<path fill="white" d="M55 82a23 23 0 0 1 25-23a36 36 0 0 1 70 2a20 20 0 0 1 24 21Z"/>
+<path d="M235 53q12-10 22 2q8-14 22-9m23 33q10-10 18 0q8-10 18-7" fill="none" stroke="#123450" stroke-width="4" stroke-linecap="round"/>
+<path fill="url(#water)" d="M0 440C105 360 28 117 206 124S350 164 550 100V440Z"/>
+<path fill="#fff" opacity=".13" d="M367 140L160 440H49L334 140M400 135L280 440H230Z"/>
+<g stroke="#fff" fill="none" stroke-width="3" opacity=".8">
+<circle cx="101" cy="209" r="8"/><circle cx="81" cy="186" r="5"/><circle cx="111" cy="163" r="12"/><circle cx="334" cy="260" r="6"/><circle cx="357" cy="238" r="11"/><circle cx="342" cy="210" r="4"/>
+</g>
+<g transform="translate(126 187) rotate(9 86 40)" stroke="#123450" stroke-width="5" stroke-linejoin="round">
+<path fill="#ff8857" d="M26 42L-9 15V77L26 54M62 10V-18H83V-42H116V-27H99V10"/>
+<rect width="180" height="92" rx="46" fill="#ffcb46"/>
+<path d="M18 70Q98 97 165 65" fill="none" stroke="#ed8a34" stroke-width="10"/>
+<circle cx="125" cy="44" r="32" fill="white"/><circle cx="125" cy="44" r="24" fill="#52bbce"/>
+<path d="M114 41l10-10" stroke="white" stroke-linecap="round"/>
+<path d="M31 36h28M31 50h28" stroke-linecap="round"/>
+</g>
+<g transform="translate(316 277)">
+<path d="M0 60C0-3 83-31 132 18Q173 58 194 17Q156 21 150-21Q187-23 200 0Q207-32 244-36Q243 9 213 17Q203 110 79 110Q0 109 0 60" fill="#153f70"/>
+<path d="M4 75Q75 96 163 85Q132 111 73 110Q19 108 4 75" fill="#afece5"/>
+<path d="M89 65q43 3 48 34q-35 6-48-34" fill="#326599"/>
+<circle cx="41" cy="46" r="6" fill="white"/><circle cx="40" cy="47" r="4"/>
+<ellipse cx="55" cy="59" rx="10" ry="5" fill="#fa9878"/>
+<path d="M2 63q18 12 28-1" stroke="white" stroke-width="3" fill="none"/>
+</g>
+<use href="#fish" x="140" y="342"/><use href="#fish" transform="translate(207 367) scale(.7)"/><use href="#fish" transform="translate(486 187) scale(-.8 .8)"/>
+<path d="M0 440Q119 388 244 417T550 392V440" fill="#124865"/>
+<use href="#weed" x="86" y="443"/><use href="#weed" x="527" y="454"/>
+<path stroke="#ff8963" stroke-width="13" fill="none" stroke-linecap="round" d="M459 443v-53m0 27q-26 0-26-20m26 12q21 0 21-28"/>
+</svg>
+</header>
+<section>
+<small>For parents</small>
+<h2>One link, three steps</h2>
+<div class="grid">
+<article>
+<svg aria-hidden="true" viewBox="0 0 130 110" style="background:#ffebbf" fill="none" stroke="#123450" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="34" y="16" width="60" height="78" rx="7" fill="white"/><path d="M46 36h35M46 51h28M46 66h15"/><circle cx="88" cy="74" r="19" fill="#73dfc5"/><path d="M79 74l7 7 12-15"/></svg>
+<div><h3>Preview the quest</h3><p>Choose a theme and skill. Check the story, questions and answer key, then approve and share the link.</p></div>
+</article>
+<article>
+<svg aria-hidden="true" viewBox="0 0 130 110" style="background:#cbefed" fill="none" stroke="#123450" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path fill="#ffcc52" d="M13 89l31-42 16 20 26-34 30 56Z"/><path d="M86 34V10l22 8-22 7" fill="#ff8259"/><path d="M35 89l14-14 16 6 20-24" stroke-dasharray="3 7"/></svg>
+<div><h3>Let them play</h3><p>Your child opens the link without signing in. The questions build from a warm-up to a final boss challenge.</p></div>
+</article>
+<article>
+<svg aria-hidden="true" viewBox="0 0 130 110" style="background:#e6e0fb" fill="none" stroke="#123450" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path fill="white" d="M14 21h72v49H42L24 85V70H14Z"/><path fill="#ff956e" d="M63 48h53v35h-9v12L91 83H63Z"/><path d="M31 37h35M31 51h15M77 66h1m10 0h1m10 0h1"/></svg>
+<div><h3>Talk it through</h3><p>Read the feedback together. Ask “How did you figure that out?” Let their explanation guide the next quest.</p></div>
+</article>
+</div>
+<p class="note"><strong>First quest?</strong> Try five Standard questions on a familiar skill. Use Math reasoning for multi-step puzzles or Speed Mode for timed practice on a skill they know.</p>
+<details><summary>How do I choose the difficulty?</summary>
+<p>Start where your child feels comfortable. Move up from Easy (3) to Standard (5), Advanced (7) or Genius (9), one step at a time. Keep the theme and length the same. These settings guide the AI. The bar-model generator uses the question’s position to set number ranges.</p></details>
+</section>
+<section id="dive" class="example">
+<div class="split">
+<div><small>Sample quest · Math reasoning</small>
+<h2>Help the rescue team</h2>
+<p>Two subs have 28 air tanks between them. The yellow sub carries three times as many as the blue one. How many tanks can the yellow sub deliver to the rescue team?</p></div>
+<figure>
+<figcaption><strong>28 tanks in all</strong> · Each block is an equal share.</figcaption>
+<div class="row"><span>Blue</span><b style="background:#a0dcff">?</b></div>
+<div class="row"><span>Yellow</span><b style="background:#ffd06c">?</b><b style="background:#ffd06c">?</b><b>?</b></div>
+<details><summary style="color:#075e61">Reveal the answer</summary><p>Four equal shares mean 28 ÷ 4 = 7 tanks per share. The yellow sub carries three shares, so it can deliver <strong>3 × 7 = 21 tanks</strong>.</p></details>
+</figure>
+</div>
+</section>
+<section id="build">
+<small>How it works · Bar models in Math reasoning</small>
+<h2>The math comes first. Then the story.</h2>
+<div class="split">
+<div><h3>Code sets the numbers</h3><p>For the rescue mission, code could pick 7 and a multiplier of 3. It calculates the total (28) and answer (21) before a word of the story is written.</p></div>
+<div><h3>AI creates the adventure</h3><p>Those same numbers could become air tanks on submarines or gems on a treasure hunt. Code checks the story for the required numbers and rewrites questions that fail the check.</p></div>
+</div>
+<p class="note"><strong>Always preview before sharing.</strong> This check covers bar models in Math reasoning. Other skills use AI-written questions and answers. Even when the numbers match, check that the story makes sense.</p>
+<details><summary>See the formula and difficulty ranges</summary>
+<p>The smaller amount is <strong>u</strong>. The larger amount is <strong>k × u + d</strong>, where k is the multiplier and d is the extra amount. Together they make <strong>T = (k + 1) × u + d</strong>. Work backwards with <strong>u = (T − d) ÷ (k + 1)</strong>.</p>
+<table><thead><tr><th>Stage</th><th>Base u</th><th>Factor k</th><th>Extra d</th></tr></thead>
+<tbody><tr><td>Warm-up<br>First 30%</td><td>6–10</td><td>2 or 3</td><td>0</td></tr>
+<tr><td>Core<br>Middle 40%</td><td>7–13</td><td>2 or 3</td><td>4, 5, 6, 8</td></tr>
+<tr><td>Boss<br>Last 30%</td><td>9–15</td><td>3 or 4</td><td>6, 8, 9, 10, 12</td></tr></tbody></table>
+<p>Code draws values randomly within each row. Warm-ups ask for the larger amount. Later questions may ask for the difference instead. The construction gives whole-number answers.</p></details>
+<details><summary>From Generate to results in seven steps</summary>
+<ol>
+<li><strong>Generate.</strong> The studio checks your link and reads your settings.</li>
+<li><strong>Draft.</strong> It builds the quest and runs the checks for your skill.</li>
+<li><strong>Approve and Share.</strong> Edit the draft before saving it to a new link.</li>
+<li><strong>Play.</strong> Your child opens the quest and can submit it once.</li>
+<li><strong>Grade.</strong> Code checks choices and equivalent numbers such as ½ and 0.5. AI reviews written answers.</li>
+<li><strong>Review.</strong> Read the answers and explanations. Optional ratings and comments go to the owner.</li>
+<li><strong>Clean up.</strong> The studio logs usage by family and periodically clears finished quests and abandoned settings.</li>
+</ol></details>
+</section>
+<section>
+<small>Before you share</small>
+<h2>Who sees what?</h2>
+<p>Keep your family link private and send the quest link only to your learner. The learner and studio owner can see results. Written answers may go to the AI provider for grading. A nickname is fine.</p>
+<details style="margin-top:20px"><summary>Family links, costs and owner controls</summary>
+<p>Each family gets its own link. The owner can pause or disable it independently. Guest quests use the free AI engine. The owner sees usage estimates and manages links and settings behind a PIN.</p></details>
+<details><summary>Why a dad built this</summary>
+<p>This started with a dad wondering whether math practice could feel like an adventure. It’s a personal experiment. The next goals are to verify more skills, improve question checks and use practice history to suggest what to try next.</p></details>
+</section>
+<footer><a href="#top">Back to top ↑</a></footer>
+</main>
 </body>
 </html>
