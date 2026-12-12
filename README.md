@@ -2,6 +2,8 @@
 Created from gas-tools extension
 
 ## One-time setup (Apps Script editor)
+These helpers only run when the project owner runs them from the Apps Script editor. They refuse calls from the web app, and the first run may ask you to authorize your email address.
+
 1. Run `setParentPin('at-least-6-characters')`. The app has no default PIN and locks owner actions for 15 minutes after about 6 wrong PIN attempts.
 2. Run `showAdminLink()` and open the logged `/exec` link. Open it once from the published `/exec` URL so guest links use it.
 3. Deploy: **Deploy > Manage deployments > Edit**, set **Who has access: Anyone**, then deploy. Editing `appsscript.json` alone does not change an existing deployment. Guest and quest links must use the `/exec` URL, since `/dev` always asks for a Google sign-in.
