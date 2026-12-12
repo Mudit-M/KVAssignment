@@ -503,6 +503,27 @@
     </div>
 
     <? if (mode === "guest") { ?>
+    <details id="familySheetCard" style="margin-top: 20px;">
+      <summary style="cursor:pointer; font-weight:700;">Keep scores in your own Google Sheet (optional)</summary>
+      <div style="margin-top:10px; font-size:0.92rem; color: var(--muted);">
+        <p style="margin:0 0 8px;">Finished quests are added to a Sheet that you own, so your child's progress stays with you. Without a Sheet, results show on screen only.</p>
+        <ol style="margin:0 0 10px; padding-left:20px;">
+          <li>Create a new Google Sheet (or open one you already use).</li>
+          <li>Choose <strong>Share</strong> and add <strong id="familyShareEmail">the Google account of whoever sent you this link</strong> as an <strong>Editor</strong>.</li>
+          <li>Paste the Sheet's link below and press Connect.</li>
+        </ol>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="text" id="familySheetLink" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="Link to your Google Sheet" style="flex:1; min-width:220px;" />
+          <button type="button" id="familySheetBtn" class="btn btn-secondary" onclick="connectFamilySheetNow()">Connect</button>
+          <button type="button" id="familySheetOffBtn" class="btn btn-secondary hidden" onclick="disconnectFamilySheetNow()">Disconnect</button>
+        </div>
+        <p id="familySheetStatus" role="status" style="margin: 8px 0 0;"></p>
+        <p style="margin: 8px 0 0;">Google Classroom connection: coming soon.</p>
+      </div>
+    </details>
+    <? } ?>
+
+    <? if (mode === "guest") { ?>
     <section aria-labelledby="parentFeedbackTitle" style="margin-top: 20px; text-align: center;">
       <div id="parentFeedbackTitle" style="font-size: 0.85rem; color: var(--muted); margin-bottom: 6px;">How is this working for you?</div>
       <div style="display:flex; gap:8px; justify-content:center;" id="parentRatingRow">
@@ -636,6 +657,62 @@
         })
         .submitParentFeedback(GUEST_KEY, parentRating, comment);
     }
+
+    function showFamilySheetState(connected) {
+      document.getElementById("familySheetBtn").classList.toggle("hidden", connected);
+      document.getElementById("familySheetOffBtn").classList.toggle("hidden", !connected);
+      document.getElementById("familySheetLink").classList.toggle("hidden", connected);
+      if (connected) document.getElementById("familySheetStatus").textContent = "Connected. Each finished quest is added to your Sheet.";
+    }
+
+    function loadFamilySheetStatus() {
+      if (!document.getElementById("familySheetCard")) return;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.shareEmail) document.getElementById("familyShareEmail").textContent = res.shareEmail;
+          showFamilySheetState(Boolean(res && res.connected));
+        })
+        .withFailureHandler(function() {})
+        .getFamilySheetStatus(GUEST_KEY);
+    }
+
+    function connectFamilySheetNow() {
+      const status = document.getElementById("familySheetStatus");
+      const link = (document.getElementById("familySheetLink").value || "").trim();
+      if (!link) { status.textContent = "Paste your Sheet's link first."; return; }
+      const button = document.getElementById("familySheetBtn");
+      button.disabled = true;
+      status.textContent = "Checking…";
+      google.script.run
+        .withSuccessHandler(function(res) {
+          button.disabled = false;
+          if (res && res.ok) {
+            document.getElementById("familySheetLink").value = "";
+            showFamilySheetState(true);
+          } else {
+            status.textContent = (res && res.message) || "Couldn't connect that Sheet.";
+          }
+        })
+        .withFailureHandler(function() {
+          button.disabled = false;
+          status.textContent = "Couldn't connect that Sheet. Please try again.";
+        })
+        .connectFamilySheet(GUEST_KEY, link);
+    }
+
+    function disconnectFamilySheetNow() {
+      google.script.run
+        .withSuccessHandler(function() {
+          document.getElementById("familySheetStatus").textContent = "Disconnected. Your Sheet and its rows stay yours.";
+          showFamilySheetState(false);
+        })
+        .withFailureHandler(function() {
+          document.getElementById("familySheetStatus").textContent = "Couldn't disconnect. Please try again.";
+        })
+        .disconnectFamilySheet(GUEST_KEY);
+    }
+
+    loadFamilySheetStatus();
 
     function isGuestMode() {
       const name = (document.getElementById("studentName").value || "").trim();

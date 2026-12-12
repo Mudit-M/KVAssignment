@@ -345,6 +345,7 @@
         <div id="surpriseHeadline" style="font-size: 1.25rem; font-weight: 800; letter-spacing: 0.03em;"></div>
         <div class="score-big" id="finalScoreText"></div>
         <div id="finalSubText" style="font-size: 0.98rem; opacity: 0.95;"></div>
+        <div id="familySheetNote" style="font-size: 0.85rem; opacity: 0.85; margin-top: 4px;"></div>
       </div>
       <div id="breakdownContainer"></div>
 
@@ -716,10 +717,19 @@
 
       if (res.aiFallbackUsed) {
         document.getElementById("finalScoreText").textContent = `${res.totalScore} / ${res.maxScore} + Pending`;
-        document.getElementById("finalSubText").textContent = `Auto-graded questions scored! Your typed answers were saved for review.`;
+        document.getElementById("finalSubText").textContent = res.isGuest
+          ? `Auto-graded questions scored! Your typed answers need a quick look from a grown-up.`
+          : `Auto-graded questions scored! Your typed answers were saved for review.`;
       } else {
         document.getElementById("finalScoreText").textContent = `${res.totalScore} / ${res.maxScore} (${res.pctNum}%)`;
         document.getElementById("finalSubText").textContent = `Mission complete across ${res.totalQuestions} challenges!`;
+      }
+
+      const sheetNote = document.getElementById("familySheetNote");
+      if (sheetNote) {
+        sheetNote.textContent = res.familySheet === "saved"
+          ? "Saved to your family Sheet."
+          : (res.familySheet === "failed" ? "Couldn't save to your family Sheet. A grown-up can check that it's still shared as Editor." : "");
       }
 
       const container = document.getElementById("breakdownContainer");

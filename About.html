@@ -181,8 +181,9 @@ td,th{font-size:13px;padding:6px 2px}
 </section>
 <section>
 <details>
-<summary>How I keep it private</summary>
-<p>Each family gets its own link. From my PIN-protected dashboard I can pause new drafts or revoke one family’s link without touching anyone else’s.</p>
+<summary>How each family stays separate</summary>
+<p>Each family gets its own link, so one family’s quests and results never mix with another’s. I can pause or revoke a single family’s link without touching anyone else’s.</p>
+<p>If you connect your own Google Sheet, every finished quest is added there, and I keep no guest scores in my own spreadsheet. While a Sheet is shared with the app, the app’s account can reach it, so a stronger privacy design is in progress. Google Classroom for families is coming soon.</p>
 </details>
 </section>
 <section>
@@ -205,15 +206,14 @@ td,th{font-size:13px;padding:6px 2px}
 <li><details><summary>I preview, edit and press Approve and Share</summary><p>Nothing reaches a child before this step. The quest is saved and gets its own link.</p></details></li>
 <li><details><summary>The child opens the link and plays</summary><p>No sign-in. Each quest can be submitted once, so a double tap cannot record two attempts.</p></details></li>
 <li><details><summary>The child presses Submit</summary><p>Code grades multiple choice. Number answers compare by value, so ½, 0.5 and 2/4 all match. The AI reads written answers and gives encouraging feedback, and unclear ones are held for my review.</p></details></li>
-<li><details><summary>Results and feedback</summary><p>The child sees the right answer and a short explanation for each question, plus an optional face rating. Parents can leave feedback from the builder page. Both go to a private sheet only I can see.</p></details></li>
-<li><details><summary>Housekeeping</summary><p>Usage is logged per family. A weekly cleanup removes finished quests and abandoned settings. Friends’ quests stay out of my own child’s tracking.</p></details></li>
+<li><details><summary>Results and feedback</summary><p>The child sees the right answer and a short explanation for each question, plus an optional face rating. If the family connected a Sheet, the finished quest is added to it. Face ratings and comments, from children and from parents, go to a feedback sheet without names.</p></details></li>
+<li><details><summary>Housekeeping</summary><p>Usage counts (model and tokens) are logged per family, without the child’s name. After a child submits, the saved quest file is moved to the trash. A weekly cleanup removes finished quest records and abandoned settings. Friends’ quests stay out of my own child’s tracking.</p></details></li>
 </ol>
 <h3 style="margin-top:28px">Decisions I made on purpose</h3>
 <ul class="checks">
 <li><strong>Free engine first.</strong> Practice has to stay affordable, so friends’ quests always run on the free tier.</li>
 <li><strong>One link per family, no sign-in.</strong> A link opens straight away and can be paused or revoked on its own.</li>
 <li><strong>Controls behind a PIN.</strong> Anything that creates links or changes settings is owner-only.</li>
-<li><strong>What I said no to.</strong> Letting guests pick the engine, asking families to sign in, and showing technical details to parents.</li>
 </ul>
 <h3 style="margin-top:28px">Honest limits</h3>
 <ul class="checks">
