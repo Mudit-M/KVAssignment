@@ -477,11 +477,7 @@
         <span class="badge" id="metaBadge"></span>
       </div>
 
-      <!-- Approve buttons live right here, directly below Generate, so you
-           never have to scroll past the full question list just to publish.
-           The result link (via showStatus) lands in the banner at the very
-           top of the page, right above this card — scroll down once to
-           approve, then up once to grab the link. -->
+      <!-- Approve buttons -->
       <div class="grid-2" style="margin-bottom: 16px;">
         <button id="shareBtn" class="btn btn-secondary" onclick="handlePublish(true)">
           🔗 Approve and Share
@@ -699,7 +695,7 @@
       loadGuestFeedbackSummary();
     }
 
-    // Friends have no engine picker; the server picks the engine for them anyway.
+    // Guests have no engine picker; the server chooses their engine.
     function getRouting() {
       const el = document.getElementById("aiRouting");
       return el ? el.value : "gemini_only";
@@ -722,7 +718,7 @@
       document.getElementById("generateError").style.display = "none";
     }
 
-    // Generation failures show right under the Generate button, where the person is looking.
+    // Shows a generation error under the Generate button.
     function showGenerateError(htmlContent) {
       const el = document.getElementById("generateError");
       el.innerHTML = htmlContent;
@@ -1060,7 +1056,7 @@
 
           let modeText;
           if (MODE === "guest") {
-            // Guest parent is looking at this screen themselves — plain, no admin/internal jargon.
+            // Plain wording for guest parents.
             modeText = `✅ Quest ready: <strong>"${escapeHtml(res.title)}"</strong>. Share the link below with ${escapeHtml(res.studentName)} to get started.`;
           } else if (res.skippedClassroom) {
             modeText = `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from the main tracking sheet" : "Classroom skipped"}).`;

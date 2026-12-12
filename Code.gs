@@ -1,15 +1,10 @@
 /**
  * Kid's Quest Studio Apps Script backend.
- * Routes web requests, generates and grades quests, and stores quest and usage records.
- * Model IDs are configured in MODEL_CONFIG.
- */
-
-/**
- * Kid's Quest Studio Apps Script backend.
  * Builder: doGet → generateQuestDraft → publishQuestFromWebApp.
  * Player: doGet → getQuestForStudent → submitStudentQuest.
  * Nightly trigger: nightlyPrebuildKavyaQuest generates a draft for the owner to review.
  * Drive stores quests, Script Properties indexes them, and Sheets records usage and results.
+ * Model IDs are configured in MODEL_CONFIG.
  */
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
@@ -18,8 +13,7 @@ const GUEST_AI_ROUTING = "gemini_only";
 
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
 
-// Public /exec address of the deployed app. It is the same link guests already receive, so it is not secret.
-// It is only a fallback: the app saves the address it is actually served from and prefers that.
+// Fallback public /exec address (not secret). The address the app is served from takes priority.
 const PUBLISHED_WEB_APP_URL_FALLBACK = "https://script.google.com/macros/s/AKfycby6u5vNtiHQQttYSkyAhpNLWKZ2XBEML1qTe5NybEXsf7EawG8ZFiGCRULPtocs22Nz/exec";
 
 const MODEL_CONFIG = {
@@ -47,8 +41,7 @@ function assertOwner_(pin) {
     throw new Error("No Parent PIN is set. Run setParentPin('your-pin') once in the Apps Script editor.");
   }
 
-  // Block brute-force guessing: 20 wrong tries lock owner actions for 15 minutes.
-  // (The admin page makes 3 calls per attempt, so this allows about 6 mistyped PINs.)
+  // Lock owner actions for 15 minutes after 20 wrong PINs (the admin page makes 3 calls per attempt).
   const cache = CacheService.getScriptCache();
   const failures = Number(cache.get("PIN_FAILURES") || 0);
   if (failures >= 20) {
@@ -514,7 +507,7 @@ function doGet(e) {
   template.guestGenerationPaused = Boolean(guestControls && guestControls.paused);
   const appUrl = ScriptApp.getService().getUrl();
   template.appUrl = appUrl;
-  // The owner page always refreshes the saved public address, so a new deployment URL is picked up automatically.
+  // Refresh the saved public address so a new deployment URL is picked up.
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true, true) : "";
 
   return template.evaluate()
@@ -755,7 +748,7 @@ function generateQuestDraft(params) {
 
   const validModes = ["mcq_only", "hybrid", "written_only"];
   let questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
-  // Friends never choose the AI engine (it costs money); only the owner does.
+  // Guests always use GUEST_AI_ROUTING; only the owner chooses the engine.
   const aiRouting = params.guestKey ? GUEST_AI_ROUTING : (params.aiRouting || "gemini_only");
   const theme = (params.theme && params.theme.trim())
     ? params.theme.trim()
@@ -932,7 +925,7 @@ function generateQuestDraft(params) {
 function publishQuestFromWebApp(data) {
   let studentName;
   if (data.guestKey) {
-    studentName = assertGuestKey_(data.guestKey); // Resolve the learner again at publish time.
+    studentName = assertGuestKey_(data.guestKey); // Re-resolve the learner at publish time.
   } else {
     assertOwner_(data.parentPin);
     studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
