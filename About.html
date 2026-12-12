@@ -28,21 +28,12 @@ small{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:13px
 article svg{width:100%;height:112px;border-radius:20px;margin-bottom:14px}
 article p{margin-top:8px}
 .note{border-left:4px solid #ef9748;padding-left:16px;margin:24px 0}
-.example{background:#103958;color:white;padding:clamp(22px,4vw,46px);border-radius:28px}
-.example small{color:#82e7d4}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center}
-figure{margin:0;background:#fffaf0;color:#123450;border-radius:20px;padding:24px}
-.row{margin:10px 0;gap:4px;font-weight:700}
-.row span{width:23%;font-size:15px}
-.row b{width:21%;text-align:center;background:#80e0ce;border-radius:6px;padding:8px 0}
-.row b:last-child{background:#ffd06c}
 figcaption{font-size:15px}
 details{border-top:1px solid #b6cfce;padding:16px 0}
 summary{cursor:pointer;font-weight:750}
 summary::marker{color:#08736b}
 details p{max-width:75ch}
-.example details{margin-top:22px;padding-bottom:0}
-.example figure summary::marker{color:#075e61}
 table{width:100%;font-size:15px;text-align:left;border-collapse:collapse;margin-top:14px}
 td,th{padding:8px;border-bottom:1px solid #7895a6}
 footer{padding:20px 0 44px;border-top:1px solid #b6cfce}
@@ -59,12 +50,11 @@ nav{font-size:14px}
 main>header,.split,.grid{grid-template-columns:1fr}
 .intro{padding:28px 24px 0}
 .sea{height:auto;margin-top:-12px}
+.split{gap:20px}
 section{margin:36px auto}
 article{display:grid;grid-template-columns:84px 1fr;gap:14px;align-items:center}
 article svg{height:84px;margin:0}
 h3{font-size:20px}
-.split{gap:20px}
-figure{padding:14px}
 td,th{font-size:13px;padding:6px 2px}
 }
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end;margin:24px 0}
@@ -90,7 +80,7 @@ td,th{font-size:13px;padding:6px 2px}
 <div class="intro">
 <h1>What if the story needed their math?</h1>
 <p>Your child practices one math skill through a story they help solve. You choose the adventure, preview the answers and decide when they’re ready for more.</p>
-<a class="button" href="#dive">Try a rescue mission ↓</a>
+<a class="button" href="#build">Read why I built it ↓</a>
 </div>
 <svg class="sea" viewBox="0 0 550 440" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A little yellow submarine follows a trail of bubbles to a smiling whale among coral and fish.">
 <defs>
@@ -147,19 +137,6 @@ td,th{font-size:13px;padding:6px 2px}
 </div>
 <p class="note"><strong>First quest?</strong> Try five Standard questions on a familiar skill. Use Math reasoning for multi-step puzzles or Speed Mode for timed practice on a skill they know.</p>
 
-</section>
-<section id="dive" class="example">
-<div class="split">
-<div><small>Sample quest · Math reasoning</small>
-<h2>Help the rescue team</h2>
-<p>Two subs have 28 air tanks between them. The yellow sub carries three times as many as the blue one. How many tanks can the yellow sub deliver to the rescue team?</p></div>
-<figure>
-<figcaption><strong>28 tanks in all</strong> · Each block is an equal share.</figcaption>
-<div class="row"><span>Blue</span><b style="background:#a0dcff">?</b></div>
-<div class="row"><span>Yellow</span><b style="background:#ffd06c">?</b><b style="background:#ffd06c">?</b><b>?</b></div>
-<p style="margin-top:14px"><strong>Answer: 21 tanks.</strong> Four equal shares make 28 ÷ 4 = 7 per share, and the yellow sub carries three shares: 3 × 7 = 21.</p>
-</figure>
-</div>
 </section>
 <section id="build">
 <small>Why I built it · A dad’s perspective</small>
