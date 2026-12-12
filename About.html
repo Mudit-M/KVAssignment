@@ -190,8 +190,20 @@
     .hint { color: var(--muted); font-size: .9rem; margin-top: 10px; }
     .closing { background: var(--navy); color: #e2edf3; border: 0; }
     .closing h2 { color: #fff1c7; }
+
+    .core { background: #fff8e7; border-color: #eadbbc; }
+    .lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .lane { border-radius: 14px; padding: 14px 16px; border: 1px solid var(--line); background: white; }
+    .lane.code { border-color: #82b7ad; background: #f1f9f6; }
+    .lane.story { border-color: #e6c98c; background: #fffdf6; }
+    .lane .who { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; border-radius: 999px; padding: 2px 10px; margin-bottom: 6px; }
+    .lane.code .who { background: #d3ece5; color: #0a5a54; }
+    .lane.story .who { background: #fbe7c0; color: #8a4b0b; }
+    .lane ul { margin: 8px 0 0; padding-inline-start: 20px; color: var(--muted); }
+    .join { text-align: center; font-weight: 700; color: var(--teal); margin-top: 12px; }
+    .remember { margin-top: 16px; padding: 14px 16px; border-left: 5px solid var(--teal); background: white; border-radius: 0 12px 12px 0; font-weight: 600; }
     @media (max-width: 580px) {
-      header, .flow, .gives, .decisions { grid-template-columns: 1fr; }
+      header, .flow, .gives, .decisions, .lanes { grid-template-columns: 1fr; }
       .chart .behind { padding-left: 16px; }
       .scene { min-height: 160px; }
       .flow li + li::before { content: "↓"; top: -23px; left: 15px; }
@@ -260,13 +272,46 @@
       <p>This started as a dad's project: a way to make math practice feel like an adventure instead of homework. It grew one decision at a time. Here are the ones that shaped it, including a few things we chose <em>not</em> to do.</p>
     </div>
 
+
+    <section class="core" aria-labelledby="core-title">
+      <h2 id="core-title">The core idea: a deterministic core with a creative shell</h2>
+      <p>Language models are creative, and that is exactly why they are unreliable at setting difficulty or being sure of an answer. The usual fix is to clamp the model down, which kills the creativity. We did the opposite: we split the job in two, so each side does only what it is good at.</p>
+      <div class="lanes">
+        <div class="lane code">
+          <span class="who">Code · fixed</span>
+          <h3>The math</h3>
+          <p>Driven only by the choices made on the dashboard:</p>
+          <ul>
+            <li>Grade and skill</li>
+            <li>Difficulty step</li>
+            <li>Number of questions</li>
+          </ul>
+          <p>From those, code builds the quantities, sets how hard each question is, and works out the correct answer. Same choices, same quality of math, every time.</p>
+        </div>
+        <div class="lane story">
+          <span class="who">AI · free to be creative</span>
+          <h3>The story</h3>
+          <p>Handed the finished numbers, never allowed to change them:</p>
+          <ul>
+            <li>The theme and characters</li>
+            <li>The plot that connects the questions</li>
+            <li>The tone and the explanations</li>
+          </ul>
+          <p>It can be as imaginative as it likes, because the numbers and answers it was given are already fixed. You still check the preview.</p>
+        </div>
+      </div>
+      <p class="join">Dashboard choices → code makes the math → AI wraps it in a story → you review it → quest</p>
+      <p class="remember">If you remember one thing: the math is controlled by the settings, the story is where the creativity lives, and the two are never mixed.</p>
+      <p class="hint">Today this covers the bar-model skill. Other skills are still AI-written and get your preview, and each new skill can join the same pattern with its own rules.</p>
+    </section>
+
     <section aria-labelledby="decisions-title">
       <h2 id="decisions-title">The decisions that shaped it</h2>
       <ul class="decisions">
         <li>
           <span class="tag">Trust</span>
-          <h3>Deterministic where it matters, creative where it's safe</h3>
-          <p class="why">Code builds the math, sets the difficulty and works out the answer. The AI never decides how hard a question is or what its answer is, and it only writes the story around numbers already fixed. Difficulty is set by design, not by the model's mood.</p>
+          <h3>Difficulty belongs to code, not the model</h3>
+          <p class="why">A model that picks its own difficulty drifts. So the dashboard sets it, code enforces it, and the model never gets a vote. Difficulty is set by design, not by the model's mood.</p>
         </li>
         <li>
           <span class="tag">Progress</span>
