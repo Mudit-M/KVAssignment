@@ -33,6 +33,26 @@ const MODEL_CONFIG = {
 };
 
 /**
+ * Setup and maintenance helpers are run by hand from the Apps Script editor. Every public function in this project can also be
+ * called from the browser by anyone who opens the web app, so these helpers check who is calling.
+ * A visitor to the web app has no email address in this runtime; only the owner running the helper matches the deploying account.
+ * If the email cannot be read, the check fails closed.
+ */
+function assertEditorRun_() {
+  let active = "";
+  let owner = "";
+  try {
+    active = Session.getActiveUser().getEmail();
+    owner = Session.getEffectiveUser().getEmail();
+  } catch (e) {
+    active = "";
+  }
+  if (!active || active !== owner) {
+    throw new Error("This helper can only be run by the project owner from the Apps Script editor.");
+  }
+}
+
+/**
  * Checks the Parent PIN for owner actions called by the builder.
  */
 function assertOwner_(pin) {
@@ -93,6 +113,7 @@ function getAdminKey_() {
  * Logs the owner link in the Apps Script execution log.
  */
 function showAdminLink() {
+  assertEditorRun_();
   const serviceUrl = ScriptApp.getService().getUrl();
   const base = guestLinkBaseUrl_(serviceUrl) || serviceUrl;
   Logger.log("🔐 Your private admin link (bookmark it, never share it):\n" + base + "?admin=" + getAdminKey_());
@@ -102,6 +123,7 @@ function showAdminLink() {
  * Removes the current owner key. showAdminLink creates the replacement.
  */
 function rotateAdminKey() {
+  assertEditorRun_();
   PropertiesService.getScriptProperties().deleteProperty(ADMIN_KEY_PROP);
   Logger.log("🔄 Admin key rotated. Run showAdminLink() to get your new URL.");
 }
@@ -110,6 +132,12 @@ function rotateAdminKey() {
  * Stores a guest key with its learner name and default grade.
  */
 function addGuestKey(key, studentName, gradeLevel) {
+  assertEditorRun_();
+  addGuestKey_(key, studentName, gradeLevel);
+}
+
+/** Registers a guest key. Called after the owner’s PIN is checked, or by addGuestKey from the editor. */
+function addGuestKey_(key, studentName, gradeLevel) {
   if (!key || !studentName) throw new Error("addGuestKey(key, studentName) needs both arguments.");
   if (String(studentName).trim().toLowerCase() === "kavya") {
     throw new Error("Guest keys cannot be bound to 'Kavya'.");
@@ -169,7 +197,7 @@ function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
   const key = `${slug}${suffix}`;
   const grade = (gradeLevel && String(gradeLevel).trim()) || "3rd Grade";
 
-  addGuestKey(key, name, grade);
+  addGuestKey_(key, name, grade);
   return { key: key, studentName: name, gradeLevel: grade };
 }
 
@@ -387,6 +415,7 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
 }
 
 function setGeminiApiKey(apiKey) {
+  assertEditorRun_();
   if (!apiKey || (!apiKey.startsWith("AIza") && !apiKey.startsWith("AQ."))) {
     throw new Error("Invalid Gemini API key format. Expected key starting with 'AQ.' or 'AIza'.");
   }
@@ -395,6 +424,7 @@ function setGeminiApiKey(apiKey) {
 }
 
 function setOpenAiApiKey(apiKey) {
+  assertEditorRun_();
   if (!apiKey || !apiKey.startsWith("sk-")) {
     throw new Error("Invalid OpenAI API key format. Expected key starting with 'sk-'.");
   }
@@ -403,6 +433,7 @@ function setOpenAiApiKey(apiKey) {
 }
 
 function setClaudeApiKey(apiKey) {
+  assertEditorRun_();
   if (!apiKey || !apiKey.startsWith("sk-ant-")) {
     throw new Error("Invalid Anthropic Claude API key format. Expected key starting with 'sk-ant-'.");
   }
@@ -411,6 +442,7 @@ function setClaudeApiKey(apiKey) {
 }
 
 function setParentPin(newPin) {
+  assertEditorRun_();
   const pin = newPin;
   if (!pin || String(pin).trim().length < 6) {
     throw new Error("Parent PIN must be at least 6 characters.");
@@ -426,6 +458,7 @@ function setParentPin(newPin) {
  * @param {string} webAppUrl The published /exec Web App URL.
  */
 function setPublishedWebAppUrl(webAppUrl) {
+  assertEditorRun_();
   if (webAppUrl === undefined) {
     Logger.log("Nothing to do: the app saves its public address the first time you open your /exec admin link. Run showAdminLink for that link.");
     return;
@@ -444,6 +477,7 @@ function setPublishedWebAppUrl(webAppUrl) {
  * Use the current prices from each provider's pricing page; models without a rate show tokens only.
  */
 function setGuestModelRates(rates) {
+  assertEditorRun_();
   const parsed = typeof rates === "string" ? JSON.parse(rates) : rates;
   const checked = readGuestModelRates_(JSON.stringify(parsed || {}));
   if (!checked.size) throw new Error("Pass {modelId: {input: <USD per 1M>, output: <USD per 1M>}}.");
@@ -1005,7 +1039,7 @@ function publishQuestFromWebApp(data) {
     }
 
     if (!isGuest) {
-      logToMasterSpreadsheet(spreadsheetId, questId, data, studentUrl);
+      logToMasterSpreadsheet_(spreadsheetId, questId, data, studentUrl);
     }
 
     return {
@@ -1280,7 +1314,7 @@ function submitStudentQuest(questId, submissionPayload) {
     });
   } else {
     safely_("Master sheet update", function() {
-      updateMasterSpreadsheet(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed, totalTimeSec);
+      updateMasterSpreadsheet_(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed, totalTimeSec);
     });
     safely_("Mastery log", function() {
       logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate);
@@ -1607,7 +1641,7 @@ function publishClassroomAssignment_(courseId, greeting, title, questUrl, maxPoi
 /**
  * Creates an Assigned row for the primary learner’s quest.
  */
-function logToMasterSpreadsheet(spreadsheetId, questId, data, url) {
+function logToMasterSpreadsheet_(spreadsheetId, questId, data, url) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
     const sheet = ss.getSheetByName("Assignments Tracker");
@@ -1640,7 +1674,7 @@ function logToMasterSpreadsheet(spreadsheetId, questId, data, url) {
 /**
  * Updates the existing assignment row by quest ID after grading.
  */
-function updateMasterSpreadsheet(spreadsheetId, questId, equivalentCorrect, pct, date, isPending, totalTimeSec) {
+function updateMasterSpreadsheet_(spreadsheetId, questId, equivalentCorrect, pct, date, isPending, totalTimeSec) {
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
     const sheet = ss.getSheetByName("Assignments Tracker");
@@ -1799,6 +1833,7 @@ function generateBar01Seed_(stageIndex, totalCount) {
  * Runs 1,000 BAR-01 seeds through the integer, range, and answer checks.
  */
 function test_bar01Seed1000() {
+  assertEditorRun_();
   for (let i = 0; i < 1000; i++) {
     const seed = generateBar01Seed_(i % 10, 10);
     const p = seed.params;
@@ -2277,6 +2312,7 @@ function getPrebuiltQuestDraft(pin) {
  * Reads the planner recommendation, generates a draft, and stores its Drive file ID for later preview.
  */
 function nightlyPrebuildKavyaQuest() {
+  assertEditorRun_();
   const props = PropertiesService.getScriptProperties();
   const savedPin = props.getProperty("PARENT_PIN");
   if (!savedPin) { Logger.log("⚠️ Nightly prebuild skipped: no PARENT_PIN set."); return; }
@@ -2310,6 +2346,7 @@ function nightlyPrebuildKavyaQuest() {
  * Replaces the nightly prebuild trigger with a daily trigger in the 3 a.m. New York hour.
  */
 function setupNightlyPrebuildTrigger() {
+  assertEditorRun_();
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) {
     if (t.getHandlerFunction() === "nightlyPrebuildKavyaQuest") {
@@ -2329,6 +2366,7 @@ function setupNightlyPrebuildTrigger() {
  * Deletes every trigger returned by Apps Script for the current project and user.
  */
 function util_deleteAllTriggers() {
+  assertEditorRun_();
   const triggers = ScriptApp.getProjectTriggers();
   triggers.forEach(function(t) { ScriptApp.deleteTrigger(t); });
   Logger.log("✅ Deleted " + triggers.length + " triggers.");
@@ -2338,6 +2376,7 @@ function util_deleteAllTriggers() {
  * Deletes all Script Properties outside the local allowlist, including quest pointers and guest keys.
  */
 function util_purgeEverythingExceptCore() {
+  assertEditorRun_();
   const props = PropertiesService.getScriptProperties();
   const all = props.getProperties();
   const ALLOWLIST = [
@@ -2413,6 +2452,7 @@ function cleanupScriptProperties(dryRun) {
  * Runs cleanupScriptProperties every Sunday at 4 AM. Run this once to turn on automatic cleanup.
  */
 function setupWeeklyCleanupTrigger() {
+  assertEditorRun_();
   ScriptApp.getProjectTriggers().forEach(function(t) {
     if (t.getHandlerFunction() === "cleanupScriptProperties") ScriptApp.deleteTrigger(t);
   });
