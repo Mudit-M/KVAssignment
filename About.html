@@ -60,15 +60,29 @@ h3{font-size:20px}
 figure{padding:14px}
 td,th{font-size:13px;padding:6px 2px}
 }
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end;margin:24px 0}
+.steps div{padding:20px;background:#caf1ec;border-radius:18px}
+.steps div:nth-child(2){background:#ffebbf;padding-top:44px}
+.steps div:last-child{background:#e6e0fb;padding-top:68px}
+.steps strong{font-size:21px}
+.steps span{display:block;font-size:15px;margin-top:8px}
+.steps b{display:block;margin-top:12px;font-variant-numeric:tabular-nums}
+.story{max-width:68ch;font-size:1.1em}
+@media(max-width:760px){
+.steps{grid-template-columns:1fr}
+.steps div:nth-child(n){padding:16px}
+.steps div:nth-child(2){margin-left:12px}
+.steps div:last-child{margin-left:24px}
+}
 </style>
 </head>
 <body>
 <main id="top">
-<nav><span>✦ Kid’s Quest Studio</span><a href="#build">How it works ↓</a></nav>
+<nav><span>✦ Kid’s Quest Studio</span><a href="#build">Why I built it ↓</a></nav>
 <header>
 <div class="intro">
 <h1>What if the story needed their math?</h1>
-<p>Pick a skill and a theme. Your child gets a short adventure where solving each problem moves the story forward.</p>
+<p>Your child practices one math skill through a story they help solve. You choose the adventure, preview the answers and decide when they’re ready for more.</p>
 <a class="button" href="#dive">Try a rescue mission ↓</a>
 </div>
 <svg class="sea" viewBox="0 0 550 440" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A little yellow submarine follows a trail of bubbles to a smiling whale among coral and fish.">
@@ -125,8 +139,7 @@ td,th{font-size:13px;padding:6px 2px}
 </article>
 </div>
 <p class="note"><strong>First quest?</strong> Try five Standard questions on a familiar skill. Use Math reasoning for multi-step puzzles or Speed Mode for timed practice on a skill they know.</p>
-<details><summary>How do I choose the difficulty?</summary>
-<p>Start where your child feels comfortable. Move up from Easy (3) to Standard (5), Advanced (7) or Genius (9), one step at a time. Keep the theme and length the same. These settings guide the AI. The bar-model generator uses the question’s position to set number ranges.</p></details>
+
 </section>
 <section id="dive" class="example">
 <div class="split">
@@ -142,13 +155,33 @@ td,th{font-size:13px;padding:6px 2px}
 </div>
 </section>
 <section id="build">
-<small>How it works · Bar models in Math reasoning</small>
-<h2>The math comes first. Then the story.</h2>
-<div class="split">
-<div><h3>Code sets the numbers</h3><p>For the rescue mission, code could pick 7 and a multiplier of 3. It calculates the total (28) and answer (21) before a word of the story is written.</p></div>
-<div><h3>AI creates the adventure</h3><p>Those same numbers could become air tanks on submarines or gems on a treasure hunt. Code checks the story for the required numbers and rewrites questions that fail the check.</p></div>
+<small>Why I built it · A dad’s perspective</small>
+<h2>I wanted the surprise to be in the story.</h2>
+<div class="story">
+<p>It’s easy to ask AI for five more math questions. What bothered me as a dad was what could happen on day two. Same skill, same settings, and suddenly the first question could be harder than yesterday’s last one.</p>
+<p>Imagine finishing a quest feeling proud, then getting stuck right away the next day. I didn’t want my child to think, “I’m getting worse at this,” just because the questions had changed.</p>
+<p>I wanted a child to meet a new adventure and recognize a way in. <strong>“I know how to start this one.”</strong> That’s the feeling I wanted to build on.</p>
 </div>
-<p class="note"><strong>Always preview before sharing.</strong> This check covers bar models in Math reasoning. Other skills use AI-written questions and answers. Even when the numbers match, check that the story makes sense.</p>
+</section>
+<section>
+<small>The design · Grade 3 bar models in Math reasoning</small>
+<h2>A different adventure, the same first step</h2>
+<p class="story">Today two submarines share 28 tanks. Tomorrow two dragons share 28 gems. If one has three times as many as the other, your child can draw the same four blocks both days.</p>
+<div class="split" style="margin-top:26px">
+<div><h3>Code plans the challenge</h3><p>Each question’s place in the quest determines the rules. Code picks numbers within those limits and calculates the answer before the story is written.</p></div>
+<div><h3>AI imagines the world</h3><p>The language model invents characters, stakes and a reason to solve the puzzle. Change the model or the theme and the same math can take your child somewhere new.</p></div>
+</div>
+</section>
+<section>
+<small>Inside one quest</small>
+<h2>How the challenge grows</h2>
+<p>Follow the yellow sub through three possible questions. Each builds on the same idea of equal shares.</p>
+<div class="steps">
+<div><small>01 · Warm-up</small><strong>Find equal shares</strong><span>28 tanks in all. Yellow has 3 times as many as Blue.</span><b>28 ÷ 4 = 7</b><span>Yellow has 3 × 7 = <strong>21</strong>.</span></div>
+<div><small>02 · Core</small><strong>Handle an extra</strong><span>36 tanks in all. Yellow has 4 more than 3 times Blue’s count. Set those 4 aside first.</span><b>(36 − 4) ÷ 4 = 8</b><span>Yellow has 3 × 8 + 4 = <strong>28</strong>.</span></div>
+<div><small>03 · Boss</small><strong>Find the difference</strong><span>58 tanks in all. Yellow has 8 more than 4 times Blue’s count. How many more tanks does Yellow have?</span><b>(58 − 8) ÷ 5 = 10</b><span>Yellow has 48. The gap is 48 − 10 = <strong>38</strong>.</span></div>
+</div>
+<p class="story">The numbers can vary each time. The progression follows the same rules. A warm-up always starts with equal shares, while later questions add an extra amount and may ask for the difference.</p>
 <details><summary>See the formula and difficulty ranges</summary>
 <p>The smaller amount is <strong>u</strong>. The larger amount is <strong>k × u + d</strong>, where k is the multiplier and d is the extra amount. Together they make <strong>T = (k + 1) × u + d</strong>. Work backwards with <strong>u = (T − d) ÷ (k + 1)</strong>.</p>
 <table><thead><tr><th>Stage</th><th>Base u</th><th>Factor k</th><th>Extra d</th></tr></thead>
@@ -156,27 +189,15 @@ td,th{font-size:13px;padding:6px 2px}
 <tr><td>Core<br>Middle 40%</td><td>7–13</td><td>2 or 3</td><td>4, 5, 6, 8</td></tr>
 <tr><td>Boss<br>Last 30%</td><td>9–15</td><td>3 or 4</td><td>6, 8, 9, 10, 12</td></tr></tbody></table>
 <p>Code draws values randomly within each row. Warm-ups ask for the larger amount. Later questions may ask for the difference instead. The construction gives whole-number answers.</p></details>
-<details><summary>From Generate to results in seven steps</summary>
-<ol>
-<li><strong>Generate.</strong> The studio checks your link and reads your settings.</li>
-<li><strong>Draft.</strong> It builds the quest and runs the checks for your skill.</li>
-<li><strong>Approve and Share.</strong> Edit the draft before saving it to a new link.</li>
-<li><strong>Play.</strong> Your child opens the quest and can submit it once.</li>
-<li><strong>Grade.</strong> Code checks choices and equivalent numbers such as ½ and 0.5. AI reviews written answers.</li>
-<li><strong>Review.</strong> Read the answers and explanations. Optional ratings and comments go to the owner.</li>
-<li><strong>Clean up.</strong> The studio logs usage by family and periodically clears finished quests and abandoned settings.</li>
-</ol></details>
 </section>
 <section>
-<small>Before you share</small>
-<h2>Who sees what?</h2>
-<p>Keep your family link private and send the quest link only to your learner. The learner and studio owner can see results. Written answers may go to the AI provider for grading. A nickname is fine.</p>
-<details style="margin-top:20px"><summary>Family links, costs and owner controls</summary>
-<p>Each family gets its own link. The owner can pause or disable it independently. Guest quests use the free AI engine. The owner sees usage estimates and manages links and settings behind a PIN.</p></details>
-<details><summary>Why a dad built this</summary>
-<p>This started with a dad wondering whether math practice could feel like an adventure. It’s a personal experiment. The next goals are to verify more skills, improve question checks and use practice history to suggest what to try next.</p></details>
+<small>From one quest to the next</small>
+<h2>Let confidence set the pace.</h2>
+<p class="story">After a quest, ask, “Why did you take away those four tanks before dividing?” If your child can explain it comfortably, try the next step. If they’re unsure, stay with the same skill and give it a fresh story.</p>
+<p class="note"><strong>You choose when to move up.</strong> Easy (3), Standard (5), Advanced (7) and Genius (9) guide the AI. The bar-model stages above follow their own formula. The studio doesn’t automatically advance your child.</p>
 </section>
-<footer><a href="#top">Back to top ↑</a></footer>
+<footer><p><strong>Before sharing</strong> · The formula applies to Grade 3 multiplicative comparison bar models in Math reasoning. Other skills use AI-written questions. Preview every quest, keep links private and remember that written answers may go to the AI provider for grading.</p>
+<p><a href="#top">Back to top ↑</a></p></footer>
 </main>
 </body>
 </html>
