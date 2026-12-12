@@ -46,6 +46,13 @@ details p{max-width:75ch}
 table{width:100%;font-size:15px;text-align:left;border-collapse:collapse;margin-top:14px}
 td,th{padding:8px;border-bottom:1px solid #7895a6}
 footer{padding:20px 0 44px;border-top:1px solid #b6cfce}
+.flow{list-style:none;margin:18px 0 0;padding:0;counter-reset:s;max-width:760px}
+.flow>li{counter-increment:s}
+.flow>li>details{border:1px solid #b6cfce;border-radius:16px;padding:12px 16px;margin-top:10px;background:#fff}
+.flow>li>details[open]{border-color:#08736b}
+.flow summary::before{content:counter(s);display:inline-grid;place-items:center;width:26px;height:26px;margin-right:10px;border-radius:50%;background:#08736b;color:#fff;font-size:14px}
+.checks{margin:14px 0 0;padding-left:20px;max-width:75ch}
+.checks li{margin-top:8px}
 @media(max-width:760px){
 body{font-size:16px}
 nav{font-size:14px}
@@ -78,7 +85,7 @@ td,th{font-size:13px;padding:6px 2px}
 </head>
 <body>
 <main id="top">
-<nav><span>✦ Kid’s Quest Studio</span><a href="#build">Why I built it ↓</a></nav>
+<nav><span>✦ Kid’s Quest Studio</span><span style="display:flex;gap:20px"><a href="#build">Why I built it ↓</a><a href="#builders" onclick="document.getElementById('builders').open=true">For builders ↓</a></span></nav>
 <header>
 <div class="intro">
 <h1>What if the story needed their math?</h1>
@@ -202,6 +209,44 @@ td,th{font-size:13px;padding:6px 2px}
 <details>
 <summary>How I keep it private and affordable</summary>
 <p>Each family gets its own link. From my PIN-protected dashboard I can pause new drafts or revoke one family’s link without touching anyone else’s. Friends’ quests run on Gemini, and I can see usage and estimated cost per family once model rates are set.</p>
+</details>
+</section>
+<section>
+<details id="builders">
+<summary style="font-size:19px">For builders: how I kept an LLM creative without surprising a child</summary>
+<small style="margin-top:22px">The AI engineering behind it</small>
+<h2>Code owns what must be right. The model owns what can be imaginative.</h2>
+<p>An LLM varies its output by model and even by time of day. That is fine for a story, and unacceptable for a child’s difficulty level. So I split one request into two jobs: code builds the math from the dashboard settings, and the model writes the story around numbers it cannot change.</p>
+<h3 style="margin-top:28px">How I check it</h3>
+<ul class="checks">
+<li>A 1,000-run test generates questions and fails on any answer that is not a whole number, any value outside its range, or any total that does not add up.</li>
+<li>After the model writes the story, code confirms each question still contains the total, the extra amount and the multiplier, and rejects wording like “times more than”. Failures go back to be rewritten.</li>
+<li>Friends cannot choose the AI engine. The server always uses the free one, so a guest cannot spend my money.</li>
+</ul>
+<h3 style="margin-top:28px">What happens when I press the buttons</h3>
+<p>Tap a step to see what runs behind it.</p>
+<ol class="flow">
+<li><details><summary>I choose the quest and press Generate</summary><p>I set skill, grade, difficulty, theme and length. The server checks the link is genuine and not paused, then sends my choices and the skill’s rules to the AI engine.</p></details></li>
+<li><details><summary>The draft is built</summary><p>Code draws u, k and d from the ranges for each question’s stage and works out every answer. The model then writes the story around those fixed numbers. Any question that fails the checks is rewritten before I see it.</p></details></li>
+<li><details><summary>I preview, edit and press Approve and Share</summary><p>Nothing reaches a child before this step. The quest is saved and gets its own link.</p></details></li>
+<li><details><summary>The child opens the link and plays</summary><p>No sign-in. Each quest can be submitted once, so a double tap cannot record two attempts.</p></details></li>
+<li><details><summary>The child presses Submit</summary><p>Code grades multiple choice. Number answers compare by value, so ½, 0.5 and 2/4 all match. The AI reads written answers and gives encouraging feedback, and unclear ones are held for my review.</p></details></li>
+<li><details><summary>Results and feedback</summary><p>The child sees the right answer and a short explanation for each question, plus an optional face rating. Parents can leave feedback from the builder page. Both go to a private sheet only I can see.</p></details></li>
+<li><details><summary>Housekeeping</summary><p>Usage is logged per family. A weekly cleanup removes finished quests and abandoned settings. Friends’ quests stay out of my own child’s tracking.</p></details></li>
+</ol>
+<h3 style="margin-top:28px">Decisions I made on purpose</h3>
+<ul class="checks">
+<li><strong>Free engine first.</strong> Practice has to stay affordable, so friends’ quests always run on the free tier.</li>
+<li><strong>One link per family, no sign-in.</strong> A link opens straight away and can be paused or revoked on its own.</li>
+<li><strong>Controls behind a PIN.</strong> Anything that creates links or changes settings is owner-only.</li>
+<li><strong>What I said no to.</strong> Letting guests pick the engine, asking families to sign in, and showing technical details to parents.</li>
+</ul>
+<h3 style="margin-top:28px">Honest limits</h3>
+<ul class="checks">
+<li>Code-built math covers the Grade 3 bar-model skill in Math reasoning mode. Other skills are AI-written and rely on the preview.</li>
+<li>The Easy to Genius setting guides the AI. It does not yet change the number ranges.</li>
+<li>I have no data yet showing the stages match how children actually perform. They are designed, not proven.</li>
+</ul>
 </details>
 </section>
 <footer><p><a href="#top">Back to top ↑</a></p></footer>
