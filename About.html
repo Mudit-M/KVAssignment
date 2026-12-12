@@ -146,8 +146,53 @@
     summary:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
     .notes { margin: 10px 0 0; padding-inline-start: 20px; }
     .notes li + li { margin-top: 8px; }
+
+    nav.jump { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    nav.jump a {
+      color: var(--teal); font-weight: 700; text-decoration: none;
+      border: 1px solid var(--line); background: white; border-radius: 999px; padding: 8px 16px;
+    }
+    nav.jump a:hover, nav.jump a:focus-visible { background: #edf6f3; outline: none; border-color: var(--teal); }
+    .part { margin: 34px 4px 0; }
+    .part .kicker { color: var(--teal); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .78rem; margin: 0; }
+    .part h2 { margin-top: 4px; font-size: clamp(1.5rem, 3.4vw, 2.1rem); }
+    .part p { color: var(--muted); max-width: 62ch; }
+    .gives { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+    .gives li { background: #edf6f3; border-radius: 12px; padding: 14px; }
+    .gives p { color: var(--muted); }
+    .decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+    .decisions li { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: #fcfdfc; }
+    .decisions .why { color: var(--muted); }
+    .tag { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #8a4b0b; background: #fff1d6; border-radius: 999px; padding: 2px 9px; margin-bottom: 6px; }
+    .chart { list-style: none; margin: 16px 0 0; padding: 0; max-width: 680px; }
+    .chart > li { position: relative; }
+    .chart > li + li { margin-top: 26px; }
+    .chart > li + li::before {
+      content: "↓"; position: absolute; left: 22px; top: -25px; font-weight: 800; color: var(--teal); font-size: 1.1rem;
+    }
+    .chart details { margin: 0; background: #edf6f3; border: 1px solid #b9d8d0; border-radius: 14px; }
+    .chart details[open] { background: white; border-color: var(--teal); box-shadow: 0 4px 14px rgba(8, 107, 100, .12); }
+    .chart summary {
+      display: flex; align-items: center; gap: 12px; list-style: none; padding: 12px 16px;
+      color: var(--ink); font-weight: 700;
+    }
+    .chart summary::-webkit-details-marker { display: none; }
+    .chart summary::after { content: "＋"; margin-left: auto; color: var(--teal); font-weight: 800; }
+    .chart details[open] summary::after { content: "−"; }
+    .chart .num {
+      flex: none; width: 30px; height: 30px; display: grid; place-items: center;
+      border-radius: 50%; background: var(--teal); color: white; font-size: .9rem;
+    }
+    .chart .who { display: block; font-weight: 500; color: var(--muted); font-size: .86rem; }
+    .chart .behind { padding: 0 16px 14px 58px; }
+    .chart .behind p { color: var(--ink); }
+    .chart .behind .label { color: var(--teal); font-weight: 800; font-size: .74rem; letter-spacing: .07em; text-transform: uppercase; margin: 0; }
+    .hint { color: var(--muted); font-size: .9rem; margin-top: 10px; }
+    .closing { background: var(--navy); color: #e2edf3; border: 0; }
+    .closing h2 { color: #fff1c7; }
     @media (max-width: 580px) {
-      header, .flow { grid-template-columns: 1fr; }
+      header, .flow, .gives, .decisions { grid-template-columns: 1fr; }
+      .chart .behind { padding-left: 16px; }
       .scene { min-height: 160px; }
       .flow li + li::before { content: "↓"; top: -23px; left: 15px; }
     }
@@ -167,6 +212,22 @@
         <div class="tower"></div>
       </div>
     </header>
+
+    <nav class="jump" aria-label="Jump to a section">
+      <a href="#start">Start here</a>
+      <a href="#built">How it's built</a>
+    </nav>
+
+    <div class="part" id="start">
+      <p class="kicker">Part 1 · For everyone</p>
+      <h2>Start here: what this is and what you get</h2>
+      <p>Kid's Quest Studio turns one math skill into a short story-based practice quest.</p>
+      <ul class="gives">
+        <li><h3>A quest, not a worksheet</h3><p>Questions sit inside a story, so the math has a reason to exist.</p></li>
+        <li><h3>One step at a time</h3><p>Difficulty rises in fixed, predictable steps, so progress is steady, never a jump.</p></li>
+        <li><h3>Answers you can check</h3><p>You preview every question and answer key before your child ever sees it.</p></li>
+      </ul>
+    </div>
 
     <section aria-labelledby="flow-title">
       <h2 id="flow-title">How a quest works</h2>
@@ -213,11 +274,133 @@
       <p>For the supported bar-model problem type, code calculates the quantities and answer before AI writes the story. The same rules can produce fresh versions of that skill, and new skills can be added with their own rules and checks. That gives the approach room to grow while keeping the math checkable.</p>
       <p>AI also helps write feedback. Broader AI-generated questions and explanations still need a parent’s review. Use the preview to check the wording, difficulty, and answer key before sharing.</p>
       <p>Written answers may be sent to the selected AI provider for grading. Use a nickname if you prefer and share the quest link directly with the intended learner.</p>
-      <details>
-        <summary>How the app is built</summary>
-        <p>Google Apps Script hosts the builder and player and routes generation through the configured AI providers. Drive stores quest records, Sheets tracks attempts and usage, and Classroom can receive assignments when enabled.</p>
-        <p>This is a personal learning experiment. Future work includes broader code-verified math, better checks on generated content and testing when practice history can guide the next assignment.</p>
-      </details>
+    </section>
+
+    <div class="part" id="built">
+      <p class="kicker">Part 2 · The story behind it</p>
+      <h2>How it's built</h2>
+      <p>This started as a dad's project: a way to make math practice feel like an adventure instead of homework. It grew one decision at a time. Here are the ones that shaped it, including a few things we chose <em>not</em> to do.</p>
+    </div>
+
+    <section aria-labelledby="decisions-title">
+      <h2 id="decisions-title">The decisions that shaped it</h2>
+      <ul class="decisions">
+        <li>
+          <span class="tag">Trust</span>
+          <h3>Let code do the math, let AI tell the story</h3>
+          <p class="why">For the supported problem type, a program works out the numbers and the answer first. The AI only dresses them in a story. That way the answer key is never an AI guess.</p>
+        </li>
+        <li>
+          <span class="tag">Progress</span>
+          <h3>A fixed ladder instead of "make it harder"</h3>
+          <p class="why">Four set steps (Easy, Standard, Advanced, Genius) keep growth gradual and repeatable. Everything except the math stays the same from one quest to the next, so you can see what actually changed.</p>
+        </li>
+        <li>
+          <span class="tag">Cost</span>
+          <h3>Free engine first</h3>
+          <p class="why">Practice should be sustainable. Friends' quests always run on the free AI engine, and the owner sees a usage and cost estimate for each friend.</p>
+        </li>
+        <li>
+          <span class="tag">Access</span>
+          <h3>One link per friend, no sign-in</h3>
+          <p class="why">Every family gets its own private link that opens straight away. It can be switched off at any time, paused, or given a short message, without touching anyone else's link.</p>
+        </li>
+        <li>
+          <span class="tag">Learning</span>
+          <h3>Explain after, don't hint during</h3>
+          <p class="why">Hints inside questions did the thinking for the child. Now a child commits to an answer first, then sees a short explanation of the method. That is when it sticks.</p>
+        </li>
+        <li>
+          <span class="tag">Safety</span>
+          <h3>The controls stay private</h3>
+          <p class="why">Anything that creates links, spends money or changes settings sits behind a private PIN. Friends can only build and share quests for their own child.</p>
+        </li>
+        <li>
+          <span class="tag">Simplicity</span>
+          <h3>Adding a friend takes a few taps</h3>
+          <p class="why">Name, grade, copy the link. Every extra setup step was a reason not to use it, so we removed them.</p>
+        </li>
+        <li>
+          <span class="tag">Not done</span>
+          <h3>What we said no to</h3>
+          <p class="why">Letting friends pick the AI engine (it costs money), asking friends to sign in (friction), and showing technical details to families (noise).</p>
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="chart-title">
+      <h2 id="chart-title">What happens when you press the buttons</h2>
+      <p class="muted">Tap any step to see what is happening behind the scenes.</p>
+      <ol class="chart">
+        <li>
+          <details>
+            <summary><span class="num">1</span><span>You choose a skill and press "Generate"<span class="who">You</span></span></summary>
+            <div class="behind">
+              <p class="label">Behind the scenes</p>
+              <p>The builder checks that the link is genuine and not paused. It then hands your choices (grade, skill, difficulty, theme, number of questions) to the free AI engine along with the rules for that skill.</p>
+            </div>
+          </details>
+        </li>
+        <li>
+          <details>
+            <summary><span class="num">2</span><span>A draft quest is built<span class="who">The studio</span></span></summary>
+            <div class="behind">
+              <p class="label">Behind the scenes</p>
+              <p>For bar-model problems, code first decides the numbers and the correct answer. The AI then wraps them in a story and writes the explanations. Any question that fails its checks is repaired before you see it.</p>
+            </div>
+          </details>
+        </li>
+        <li>
+          <details>
+            <summary><span class="num">3</span><span>You read it, edit it and press "Approve and Share"<span class="who">You</span></span></summary>
+            <div class="behind">
+              <p class="label">Behind the scenes</p>
+              <p>Nothing reaches a child until you approve it. The title, story and every question can be edited first. On approval, the quest is saved and given its own link.</p>
+            </div>
+          </details>
+        </li>
+        <li>
+          <details>
+            <summary><span class="num">4</span><span>Your child opens the link and plays<span class="who">Your child</span></span></summary>
+            <div class="behind">
+              <p class="label">Behind the scenes</p>
+              <p>The link opens straight into the quest with no account needed. Each quest can be submitted once, so a double tap or a slow connection can't create duplicate attempts.</p>
+            </div>
+          </details>
+        </li>
+        <li>
+          <details>
+            <summary><span class="num">5</span><span>They press "Submit" and get graded<span class="who">The studio</span></span></summary>
+            <div class="behind">
+              <p class="label">Behind the scenes</p>
+              <p>Multiple-choice answers are checked instantly by code. Number answers are compared by value, so ½, 0.5 and 2/4 all count. Written answers are read by AI, which gives encouraging feedback, and anything unclear is saved for you to review.</p>
+            </div>
+          </details>
+        </li>
+        <li>
+          <details>
+            <summary><span class="num">6</span><span>Results, explanations and a quick rating<span class="who">Your child, then you</span></span></summary>
+            <div class="behind">
+              <p class="label">Behind the scenes</p>
+              <p>Every question comes back with the right answer and a short explanation. A small face rating and optional comment go straight to a private feedback sheet that only the owner can see. Parents get the same option on the builder page.</p>
+            </div>
+          </details>
+        </li>
+        <li>
+          <details>
+            <summary><span class="num">7</span><span>Housekeeping runs quietly<span class="who">The studio</span></span></summary>
+            <div class="behind">
+              <p class="label">Behind the scenes</p>
+              <p>Usage is logged per friend, so cost is visible. A weekly sweep clears finished quests and abandoned settings so the system stays small and fast. Friends' quests are kept apart from the main child's own tracking.</p>
+            </div>
+          </details>
+        </li>
+      </ol>
+    </section>
+
+    <section class="closing" aria-labelledby="honest-title">
+      <h2 id="honest-title">Honest limits</h2>
+      <p>This is a personal learning experiment, not a school product. Code-verified math covers a growing but limited set of skills. Everything else is AI-written and deserves a quick parent read in the preview. Next up: more verified skills, stronger checks on generated content, and using practice history to suggest the next quest.</p>
     </section>
   </main>
 </body>
