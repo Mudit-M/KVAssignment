@@ -120,7 +120,7 @@ function addGuestKey(key, studentName, gradeLevel) {
     gradeLevel: (gradeLevel && String(gradeLevel).trim()) || "3rd Grade"
   };
   PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
-  Logger.log(`✅ Guest key "${key}" -> "${studentName}" registered.`);
+  Logger.log("✅ Guest link registered.");
 }
 
 /**
@@ -357,6 +357,7 @@ function removeGuestLinkFromWebApp(parentPin, key) {
   const props = PropertiesService.getScriptProperties();
   props.setProperty("GUEST_KEYS", JSON.stringify(map));
   props.deleteProperty("GUEST_CONTROLS_" + cleanKey);
+  props.deleteProperty("GUEST_SHEET_" + cleanKey);
 }
 
 /**
@@ -377,7 +378,7 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
     const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     const u = usage || {};
     sheet.appendRow([
-      date, guestKey ? "Guest" : "Owner", guestKey || "", studentName || "", model || "", Boolean(isComplex),
+      date, guestKey ? "Guest" : "Owner", guestKey || "", guestKey ? "" : (studentName || ""), model || "", Boolean(isComplex),
       u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0
     ]);
   } catch (e) {
@@ -971,6 +972,7 @@ function publishQuestFromWebApp(data) {
       source: data.source || "",
       verifierStatus: data.verifierStatus || "",
       isGuest: isGuest,
+      familyKey: data.guestKey ? String(data.guestKey).trim() : "",
       subject: data.subject || "Math",
       subskillId: data.subskillId || "",
       topic: data.topic || "",
@@ -1123,7 +1125,7 @@ function evaluateOpenEndedBatch_(quest, openItems) {
 /**
  * Claims the active quest under a script lock, then grades and returns per-question results.
  * Scores numeric and choice answers locally. Written answers use the batch grader and can be marked pending.
- * Guest results go to Guest Tracker. Primary learner results also update mastery and Classroom when configured.
+ * Guest results go only to the family’s own Sheet, when they connected one. Primary learner results also update mastery and Classroom when configured.
  */
 function submitStudentQuest(questId, submissionPayload) {
   const cleanId = String(questId || "").trim();
@@ -1266,9 +1268,15 @@ function submitStudentQuest(questId, submissionPayload) {
   function safely_(label, fn) {
     try { fn(); } catch (err) { Logger.log("⚠️ " + label + " failed: " + err.message); }
   }
+  let familySheet = "none";
   if (quest.isGuest) {
-    safely_("Guest result log", function() {
-      logGuestResult_(spreadsheetId, quest, equivalentCorrect, accuracyPct, completedDate, totalTimeSec, summaryLines.join("\n"));
+    safely_("Family Sheet log", function() {
+      const sheetId = getFamilySheetId_(quest.familyKey);
+      if (!sheetId) return;
+      familySheet = logResultToFamilySheet_(sheetId, quest, results, equivalentCorrect, maxScore, accuracyPct, completedDate, totalTimeSec) ? "saved" : "failed";
+    });
+    safely_("Guest quest cleanup", function() {
+      if (pointer && pointer.driveFileId) DriveApp.getFileById(pointer.driveFileId).setTrashed(true);
     });
   } else {
     safely_("Master sheet update", function() {
@@ -1302,6 +1310,7 @@ function submitStudentQuest(questId, submissionPayload) {
     accuracyPct: accuracyPct,
     totalTimeSec: totalTimeSec,
     aiFallbackUsed: aiFallbackUsed,
+    familySheet: familySheet,
     results: results
   };
   } catch (gradingError) {
@@ -1318,7 +1327,7 @@ function submitStudentQuest(questId, submissionPayload) {
 }
 
 /**
- * Appends the guest’s rating and optional comment to the Guest Feedback sheet.
+ * Appends the child’s rating and optional comment to the Guest Feedback sheet. Names, quest titles and quest IDs are not stored.
  */
 function submitGuestFeedback(questId, title, studentName, rating, comment) {
   try {
@@ -1338,9 +1347,9 @@ function submitGuestFeedback(questId, title, studentName, rating, comment) {
     const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     sheet.appendRow([
       date,
-      neutralizeSheetText_(studentName, 80),
-      cleanId,
-      neutralizeSheetText_(title, 120),
+      "",
+      "CHILD",
+      "",
       neutralizeSheetText_(rating, 20),
       neutralizeSheetText_(comment, 500)
     ]);
@@ -1352,12 +1361,12 @@ function submitGuestFeedback(questId, title, studentName, rating, comment) {
 }
 
 /**
- * Saves feedback from a parent's builder link into the same Guest Feedback sheet.
- * Quest ID is "PARENT" so these rows are easy to tell apart from kid feedback.
+ * Saves feedback from a parent's builder link into the same Guest Feedback sheet, without names.
+ * Quest ID is "PARENT" so these rows are easy to tell apart from kid feedback ("CHILD").
  */
 function submitParentFeedback(guestKey, rating, comment) {
   try {
-    const studentName = assertGuestKey_(guestKey);
+    assertGuestKey_(guestKey);
     const cleanRating = String(rating || "").trim();
     const cleanComment = String(comment || "").trim();
     if (!cleanRating && !cleanComment) return { success: false };
@@ -1372,9 +1381,9 @@ function submitParentFeedback(guestKey, rating, comment) {
     const date = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     sheet.appendRow([
       date,
-      neutralizeSheetText_(studentName, 80),
+      "",
       "PARENT",
-      "Parent feedback (builder link)",
+      "",
       neutralizeSheetText_(cleanRating, 20),
       neutralizeSheetText_(cleanComment, 500)
     ]);
@@ -1393,17 +1402,128 @@ function neutralizeSheetText_(value, maxLength) {
   return /^[=+\-@]/.test(text) ? "'" + text : text;
 }
 
-function logGuestResult_(spreadsheetId, quest, equivalentCorrect, pct, date, totalTimeSec, summaryText) {
+/** Tabs the app writes to inside a family's own Google Sheet. */
+const FAMILY_DETAIL_TAB = "Quest Results";
+const FAMILY_SUMMARY_TAB = "Quest Summary";
+const FAMILY_DETAIL_HEADER = ["Date", "Child", "Quest", "Q#", "Skill", "Stage", "Question", "Answer given", "Result", "Points", "Hints used", "Time (s)"];
+const FAMILY_SUMMARY_HEADER = ["Date", "Child", "Quest", "Score", "Out of", "Accuracy", "Total time (s)"];
+
+/** Pulls the Sheet ID out of a pasted Google Sheets link, or accepts a bare ID. */
+function parseSheetId_(value) {
+  const text = String(value || "").trim();
+  const fromUrl = text.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})(?:[\/?#].*)?$/);
+  if (fromUrl) return fromUrl[1];
+  return /^[A-Za-z0-9_-]{20,}$/.test(text) ? text : "";
+}
+
+/** Returns the Sheet ID a family connected, or an empty string. */
+function getFamilySheetId_(guestKey) {
+  const key = String(guestKey || "").trim();
+  if (!key) return "";
+  return PropertiesService.getScriptProperties().getProperty("GUEST_SHEET_" + key) || "";
+}
+
+/** The account a family must share their Sheet with. Empty if this runtime cannot tell. */
+function familyShareEmail_() {
+  try { return Session.getEffectiveUser().getEmail() || ""; } catch (e) { return ""; }
+}
+
+/**
+ * Finds or creates a tab and its header row. Rewriting the first header cell also proves the app can edit the Sheet.
+ */
+function ensureFamilyTab_(ss, name, header) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(header);
+    sheet.setFrozenRows(1);
+  } else {
+    const first = sheet.getRange(1, 1);
+    first.setValue(first.getValue() || header[0]);
+  }
+  return sheet;
+}
+
+const FAMILY_SHEET_ERROR = "Couldn't write to that Sheet. Open it, choose Share, add the address shown above as an Editor, then try again.";
+
+/**
+ * Connects a family's own Sheet to their link. The app only writes two tabs of its own and never reads other tabs.
+ */
+function connectFamilySheet(guestKey, sheetLink) {
+  const key = String(guestKey || "").trim();
+  assertGuestKey_(key);
+
+  const cache = CacheService.getScriptCache();
+  const attemptsKey = "SHEETCONN_" + key;
+  const attempts = Number(cache.get(attemptsKey) || 0);
+  if (attempts >= 10) return { ok: false, message: "Too many tries. Please wait an hour and try again." };
+  cache.put(attemptsKey, String(attempts + 1), 3600);
+
+  const id = parseSheetId_(sheetLink);
+  if (!id) return { ok: false, message: "That doesn't look like a Google Sheets link. Copy it from the address bar of your Sheet." };
+
+  const props = PropertiesService.getScriptProperties();
+  const ownerSheetIds = [props.getProperty("SPREADSHEET_ID"), DEFAULT_SPREADSHEET_ID];
+  if (ownerSheetIds.indexOf(id) !== -1) return { ok: false, message: FAMILY_SHEET_ERROR };
+
   try {
-    const ss = SpreadsheetApp.openById(spreadsheetId);
-    let guestSheet = ss.getSheetByName("Guest Tracker");
-    if (!guestSheet) {
-      guestSheet = ss.insertSheet("Guest Tracker");
-      guestSheet.appendRow(["Completed Date", "Guest Name", "Grade", "Quest Title", "Score (out of Qs)", "Accuracy", "Total Time (s)", "Breakdown"]);
-    }
-    guestSheet.appendRow([date, quest.studentName, quest.gradeLevel || "3rd Grade", quest.title, equivalentCorrect, pct, totalTimeSec, summaryText]);
+    const ss = SpreadsheetApp.openById(id);
+    ensureFamilyTab_(ss, FAMILY_DETAIL_TAB, FAMILY_DETAIL_HEADER);
+    ensureFamilyTab_(ss, FAMILY_SUMMARY_TAB, FAMILY_SUMMARY_HEADER);
   } catch (e) {
-    Logger.log("⚠️ Could not log guest result: " + e.message);
+    return { ok: false, message: FAMILY_SHEET_ERROR };
+  }
+  props.setProperty("GUEST_SHEET_" + key, id);
+  return { ok: true, message: "Connected. Each finished quest will be added to your Sheet." };
+}
+
+/** Stops writing to a family's Sheet. The Sheet and its rows stay with the family. */
+function disconnectFamilySheet(guestKey) {
+  const key = String(guestKey || "").trim();
+  assertGuestKey_(key);
+  PropertiesService.getScriptProperties().deleteProperty("GUEST_SHEET_" + key);
+  return { ok: true };
+}
+
+/** Tells a guest page whether a Sheet is connected and which address to share it with. */
+function getFamilySheetStatus(guestKey) {
+  const key = String(guestKey || "").trim();
+  assertGuestKey_(key);
+  return { connected: Boolean(getFamilySheetId_(key)), shareEmail: familyShareEmail_() };
+}
+
+/**
+ * Appends one finished quest to the family's own Sheet: one row per question and one summary row.
+ * Returns true only when both writes succeed.
+ */
+function logResultToFamilySheet_(sheetId, quest, results, score, maxPoints, pct, date, totalTimeSec) {
+  try {
+    const ss = SpreadsheetApp.openById(sheetId);
+    const child = neutralizeSheetText_(quest.studentName, 80);
+    const title = neutralizeSheetText_(quest.title, 120);
+    const detail = ensureFamilyTab_(ss, FAMILY_DETAIL_TAB, FAMILY_DETAIL_HEADER);
+    const summary = ensureFamilyTab_(ss, FAMILY_SUMMARY_TAB, FAMILY_SUMMARY_HEADER);
+
+    const rows = results.map(function(r, i) {
+      const source = quest.questions[i] || {};
+      return [
+        date, child, title, i + 1,
+        neutralizeSheetText_(r.subskillId, 60),
+        neutralizeSheetText_(source.stage, 40),
+        neutralizeSheetText_(r.question, 300),
+        neutralizeSheetText_(r.studentAnswer, 200),
+        neutralizeSheetText_(r.status, 20),
+        Number(r.points) || 0,
+        Number(r.hintsUsed) || 0,
+        Number(r.timeSpentSec) || 0
+      ];
+    });
+    if (rows.length) detail.getRange(detail.getLastRow() + 1, 1, rows.length, FAMILY_DETAIL_HEADER.length).setValues(rows);
+    summary.appendRow([date, child, title, score, maxPoints / 10, neutralizeSheetText_(pct, 20), Number(totalTimeSec) || 0]);
+    return true;
+  } catch (e) {
+    Logger.log("⚠️ Could not write to a family Sheet: " + e.message);
+    return false;
   }
 }
 
@@ -2275,6 +2395,8 @@ function cleanupScriptProperties(dryRun) {
         if (ptr.status === "completed" && !isNaN(doneAt) && now - doneAt > 30 * DAY) drop(key, "donePointers");
       } else if (key.indexOf("GUEST_CONTROLS_") === 0) {
         if (!guestKeys[key.slice("GUEST_CONTROLS_".length)]) drop(key, "orphanGuestSettings");
+      } else if (key.indexOf("GUEST_SHEET_") === 0) {
+        if (!guestKeys[key.slice("GUEST_SHEET_".length)]) drop(key, "orphanGuestSettings");
       }
     } catch (e) {
       Logger.log("⚠️ Skipped " + key + ": " + e.message);
