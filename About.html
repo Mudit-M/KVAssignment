@@ -8,8 +8,6 @@
 *{box-sizing:border-box}
 body{margin:0;background:#fffaf0;color:#123450;font:17px/1.55 system-ui,sans-serif}
 main{width:min(1080px,92%);margin:auto}
-nav,nav a,.row{display:flex;align-items:center;gap:12px}
-nav{justify-content:space-between;padding:22px 0;font-weight:800}
 a{color:#075e61;text-underline-offset:4px}
 main>header{background:#c3f2ef;border-radius:32px;overflow:hidden;display:grid;grid-template-columns:46% 54%;align-items:center}
 .intro{padding:42px 0 42px 10%;position:relative;z-index:1}
@@ -46,7 +44,6 @@ footer{padding:20px 0 44px;border-top:1px solid #b6cfce}
 .checks li{margin-top:8px}
 @media(max-width:760px){
 body{font-size:16px}
-nav{font-size:14px}
 main>header,.split,.grid{grid-template-columns:1fr}
 .intro{padding:28px 24px 0}
 .sea{height:auto;margin-top:-12px}
@@ -75,7 +72,6 @@ td,th{font-size:13px;padding:6px 2px}
 </head>
 <body>
 <main id="top">
-<nav><span>✦ Kid’s Quest Studio</span><span style="display:flex;gap:20px"><a href="#build">Why I built it ↓</a><a href="#builders" onclick="document.getElementById('builders').open=true">For builders ↓</a></span></nav>
 <header>
 <div class="intro">
 <h1>What if the story needed their math?</h1>
