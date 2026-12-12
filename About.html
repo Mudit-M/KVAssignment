@@ -29,8 +29,10 @@ article p{margin-top:8px}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center}
 figcaption{font-size:15px}
 details{border-top:1px solid #b6cfce;padding:16px 0}
-summary{cursor:pointer;font-weight:750}
-summary::marker{color:#08736b}
+summary{cursor:pointer;font-weight:750;display:flex;align-items:center;gap:12px;list-style:none;min-height:36px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;margin-left:auto;width:34px;height:34px;border-radius:50%;background:#08736b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 7l6 6 6-6' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat;transition:transform .2s}
+details[open]>summary::after{transform:rotate(180deg)}
 details p{max-width:75ch}
 table{width:100%;font-size:15px;text-align:left;border-collapse:collapse;margin-top:14px}
 td,th{padding:8px;border-bottom:1px solid #7895a6}
