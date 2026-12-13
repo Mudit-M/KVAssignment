@@ -429,7 +429,7 @@
         activeSince = now;
       }
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify({ answers: answers, hints: hintsShown, time: timeSpent,
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ answers: answers, hints: hintsShown, hintOrder: hintOrder, time: timeSpent,
           elapsedSec: Math.max(0, Math.round((Date.now() - questStartedAt) / 1000)), savedAt: Date.now() }));
       } catch (e) {}
     }
@@ -455,8 +455,13 @@
           const box = document.getElementById(`open_${i}`);
           if (box && typeof value === "string") box.value = value;
         }
-        const shown = Math.min(Number((saved.hints || [])[i]) || 0, hintCount(q));
-        for (let h = 0; h < shown; h++) revealHint(i);
+      });
+      // Reopen hints in the order they were first opened, so the cost ladder stays the same.
+      const savedHints = saved.hints || [];
+      const order = (Array.isArray(saved.hintOrder) ? saved.hintOrder : [])
+        .concat(questData.questions.map(function(q, i) { return i; }));
+      order.forEach(function(i) {
+        if (questData.questions[i] && Number(savedHints[i]) > 0 && hintsShown[i] === 0) revealHint(i);
       });
       timeSpent = questData.questions.map(function(q, i) { return Number((saved.time || [])[i]) || 0; });
       if (Number(saved.elapsedSec) > 0) questStartedAt = Date.now() - Number(saved.elapsedSec) * 1000;
@@ -466,22 +471,23 @@
       updateQuestProgress();
     }
 
-    // Hint ladder: every question has hints. Hint 1 costs the star, hint 2 halves the points,
-    // hint 3 leaves a quarter, hint 4 or more leaves no points.
+    // One hint per question. Each hint opened in the quest costs more: the 1st costs only the star,
+    // the 2nd halves that question's points, the 3rd leaves a quarter, the 4th and later leave none.
     const HINT_COSTS = ["no star", "half points", "quarter points", "no points"];
+    let hintOrder = [];
 
     function hintCount(q) {
-      return (q.hints || []).length;
+      return Math.min(1, (q.hints || []).length);
     }
 
     function refreshHintButtons() {
+      const cost = HINT_COSTS[Math.min(hintOrder.length, HINT_COSTS.length - 1)];
       questData.questions.forEach(function(q, i) {
         const btn = document.getElementById(`hintBtn_${i}`);
         if (!btn) return;
         if (hintsShown[i] >= hintCount(q)) { btn.classList.add("hidden"); return; }
-        const cost = HINT_COSTS[Math.min(hintsShown[i], HINT_COSTS.length - 1)];
         btn.classList.remove("hidden");
-        btn.textContent = `💡 ${hintsShown[i] ? "Another hint" : "Need a hint?"} (${cost})`;
+        btn.textContent = `💡 Need a hint? (${cost})`;
       });
     }
 
@@ -494,6 +500,7 @@
       const li = document.createElement("li");
       li.textContent = hints[hintsShown[idx]];
       list.appendChild(li);
+      if (hintsShown[idx] === 0) hintOrder.push(idx);
       hintsShown[idx]++;
       saveProgress();
       refreshHintButtons();
@@ -717,7 +724,7 @@
           <div class="q-text">${escapeHtml(item.question)}</div>
           ${renderDiagram(item.diagram) || renderBarModel(item.visualSpec)}
           <div>${inputHtml}</div>
-          ${(HINTS_ENABLED && item.hints && item.hints.length) ? `<button type="button" class="hint-btn" id="hintBtn_${idx}" onclick="revealHint(${idx})">💡 Need a hint?</button><ol class="hint-list" id="hints_${idx}"></ol>` : ""}
+          ${(HINTS_ENABLED && item.hints && item.hints.length) ? `<button type="button" class="hint-btn" id="hintBtn_${idx}" onclick="revealHint(${idx})">💡 Need a hint?</button><ul class="hint-list" id="hints_${idx}" style="list-style:none;padding-left:0;"></ul>` : ""}
         `;
         card.addEventListener("focusin", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
         card.addEventListener("pointerdown", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
@@ -725,6 +732,7 @@
       });
 
       hintsShown = q.questions.map(function() { return 0; });
+      hintOrder = [];
       refreshHintButtons();
       timeSpent = q.questions.map(function() { return 0; });
       activeIdx = -1;
@@ -844,6 +852,7 @@
         .submitStudentQuest(QUEST_ID, {
           responses: responses,
           hintsUsed: hintsShown.slice(),
+          hintOrder: hintOrder.slice(),
           timeSpentSec: timeSpent.map(function(t) { return Math.round(t); }),
           totalTimeSec: Math.round((Date.now() - questStartedAt) / 1000)
         });

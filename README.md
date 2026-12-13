@@ -17,7 +17,7 @@ These helpers only run when the project owner runs them from the Apps Script edi
 
 **Suggested next** is one line under the Level picker. It appears on both portals, and only when there is enough recent practice to make a suggestion. It looks at the 10 latest scored, untimed answers at the same skill and level: move up at 8+ right without hints across 2+ quests, step back at 5 or fewer right or hints on more than half, otherwise stay. Choose **Multiplicative comparison (bar models)** to use the four code-verified number ranges. In the Admin Portal, **Generation errors** opens the Errors tab when failures have been recorded.
 
-**Hints** work as a ladder on every question (4 hints). Hint 1 costs only the ⭐; hint 2 halves the points; hint 3 leaves a quarter; hint 4 leaves no points. A correct answer without any hint earns a ⭐ on the results screen. Hint 1 never assumes a method or mentions pictures that aren't shown. `HINTS_ENABLED = false` in Code.gs hides hints completely. Suggested next counts any hint as help, so the step-back rule (hints on more than half of the last 10) works again.
+**Hints**: one per question, and each hint opened in a quest costs more. The 1st hinted question keeps full points (only the ⭐ is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none. A correct answer without a hint earns a ⭐. Hints never assume a method or mention pictures that aren't shown. `HINTS_ENABLED = false` in Code.gs hides hints completely.
 
 ## Release number
 Both portals show `APP_RELEASE` (top of `Code.gs`) in the top-right corner. Raise it by one with every change merged to `main`, so each new deployment shows a new number.
