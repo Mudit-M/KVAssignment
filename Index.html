@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Kid's Quest Studio 🧭✨</title>
+  <title>Kid's Quest Studio</title>
   <style>
     :root {
       --bg: #f6f8fc;
@@ -300,7 +300,7 @@
     </div>
   <? } else { ?>
     <header>
-      <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio" : ((lockedName ? lockedName + "'s " : "") + "Practice Quest Builder") ?></h1>
+      <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio – Parent Portal") ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
         <? if (mode === "owner") { ?>

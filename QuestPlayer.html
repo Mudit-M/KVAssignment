@@ -316,12 +316,13 @@
     <div id="notFoundBox" class="center-msg hidden">
       <div style="font-size: 2.4rem; margin-bottom: 8px;">🏁</div>
       <h2>Mission Already Completed or Expired</h2>
-      <p style="color: var(--muted);">Ask Kavya's dad for a brand-new quest link!</p>
+      <p style="color: var(--muted);">Ask the grown-up who sent this link for a brand-new quest!</p>
     </div>
 
     <div id="questView" class="hidden">
       <div id="missionIllustration"></div>
       <div class="mission-header">
+        <div id="playerName" style="font-size:.85rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; opacity:.85; margin-bottom:6px;"></div>
         <div class="learner-pill" id="learnerBadge"></div>
         <h1 id="missionTitle"></h1>
         <div class="story-box" id="missionStory"></div>
@@ -595,6 +596,7 @@
       const learner = q.learnerRole ? `${q.learnerRole} ${q.studentName}` : q.studentName;
       document.getElementById("learnerBadge").textContent =
         [learner, q.gradeLevel, q.subject].filter(Boolean).join(" • ");
+      document.getElementById("playerName").textContent = `🎮 ${q.studentName}'s Quest Player`;
       document.getElementById("missionTitle").textContent = q.title;
       document.getElementById("missionStory").textContent = q.story;
       renderMissionIllustration(q.title, q.story);
