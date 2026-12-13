@@ -339,33 +339,27 @@ function readGuestModelRates_(raw) {
 }
 
 /**
- * Builds owner links to the quest archive and available spreadsheet tabs.
+ * Builds the owner's links: the progress report, guest feedback and the usage log.
  */
 function getAdminQuickLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
   const props = PropertiesService.getScriptProperties();
   const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
-  const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
-
-  const links = [
-    { label: "📁 Quest Archive", url: `https://drive.google.com/drive/folders/${folderId}` }
-  ];
+  const links = [];
 
   try {
     const ss = SpreadsheetApp.openById(spreadsheetId);
-    links.push({ label: "📊 Spreadsheet", url: ss.getUrl() });
-
-    [
-      ["Assignments Tracker", "📝 Assignments Tracker"],
-      ["Usage Log", "📈 Usage Log"],
-      ["Guest Tracker", "👥 Guest Tracker"],
-      ["Guest Feedback", "💬 Guest Feedback"],
-      ["MasteryState", "🎯 Mastery State"]
-    ].forEach(function(pair) {
-      const sheet = ss.getSheetByName(pair[0]);
-      if (sheet) {
-        links.push({ label: pair[1], url: `${ss.getUrl()}#gid=${sheet.getSheetId()}` });
-      }
+    const tabUrl = function(name) {
+      const sheet = ss.getSheetByName(name);
+      return sheet ? `${ss.getUrl()}#gid=${sheet.getSheetId()}` : "";
+    };
+    // PROGRESS_SPREADSHEET_ID points at the new progress Sheet once it exists; until then the tracker tab is used.
+    const progressId = props.getProperty("PROGRESS_SPREADSHEET_ID");
+    const progressUrl = progressId ? SpreadsheetApp.openById(progressId).getUrl() : (tabUrl("Assignments Tracker") || ss.getUrl());
+    links.push({ id: "progress", label: "Progress Report", url: progressUrl });
+    [["feedback", "Guest Feedback"], ["usage", "Usage Log"]].forEach(function(pair) {
+      const url = tabUrl(pair[1]);
+      if (url) links.push({ id: pair[0], label: pair[1], url: url });
     });
   } catch (e) {
     Logger.log("⚠️ Could not resolve spreadsheet quick links: " + e.message);
