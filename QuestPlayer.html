@@ -596,7 +596,7 @@
       const learner = q.learnerRole ? `${q.learnerRole} ${q.studentName}` : q.studentName;
       document.getElementById("learnerBadge").textContent =
         [learner, q.gradeLevel, q.subject].filter(Boolean).join(" • ");
-      document.getElementById("playerName").textContent = `🎮 ${q.studentName}'s Quest Player`;
+      document.getElementById("playerName").textContent = `📝 ${q.studentName}'s Assignment`;
       document.getElementById("missionTitle").textContent = q.title;
       document.getElementById("missionStory").textContent = q.story;
       renderMissionIllustration(q.title, q.story);
