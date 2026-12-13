@@ -12,7 +12,11 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 78";
+const APP_RELEASE = "Release 79";
+
+// Hints are hidden in the player: the explanation after submitting does the teaching.
+// Quests still carry hints, so setting this back to true brings them back.
+const HINTS_ENABLED = false;
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -658,6 +662,7 @@ function doGet(e) {
     template.questId = questId;
     // Links shared to Google Classroom add src=classroom so the results screen can point back to Classroom.
     template.fromClassroom = e.parameter.src === "classroom";
+    template.hintsEnabled = HINTS_ENABLED;
     return template.evaluate()
       .setTitle("Assignment – Kid's Quest Studio")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
