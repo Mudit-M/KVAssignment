@@ -1301,7 +1301,7 @@ function submitStudentQuest(questId, submissionPayload) {
     safely_("Family Sheet log", function() {
       const sheetId = getFamilySheetId_(quest.familyKey);
       if (!sheetId) return;
-      familySheet = logResultToFamilySheet_(sheetId, quest, results, equivalentCorrect, maxScore, accuracyPct, completedDate, totalTimeSec) ? "saved" : "failed";
+      familySheet = logResultToProgressSheet_(sheetId, quest, results, totalScore, maxScore, completedDate, totalTimeSec, aiFallbackUsed) ? "saved" : "failed";
     });
     safely_("Guest quest cleanup", function() {
       if (pointer && pointer.driveFileId) DriveApp.getFileById(pointer.driveFileId).setTrashed(true);
@@ -1312,6 +1312,10 @@ function submitStudentQuest(questId, submissionPayload) {
     });
     safely_("Mastery log", function() {
       logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate);
+    });
+    safely_("Progress Sheet", function() {
+      const progressId = props.getProperty("PROGRESS_SPREADSHEET_ID");
+      if (progressId) logResultToProgressSheet_(progressId, quest, results, totalScore, maxScore, completedDate, totalTimeSec, aiFallbackUsed);
     });
     if (courseId) {
       safely_("Classroom score", function() {
@@ -1430,11 +1434,15 @@ function neutralizeSheetText_(value, maxLength) {
   return /^[=+\-@]/.test(text) ? "'" + text : text;
 }
 
-/** Tabs the app writes to inside a family's own Google Sheet. */
-const FAMILY_DETAIL_TAB = "Quest Results";
-const FAMILY_SUMMARY_TAB = "Quest Summary";
-const FAMILY_DETAIL_HEADER = ["Date", "Child", "Quest", "Q#", "Skill", "Stage", "Question", "Answer given", "Result", "Points", "Hints used", "Time (s)"];
-const FAMILY_SUMMARY_HEADER = ["Date", "Child", "Quest", "Score", "Out of", "Accuracy", "Total time (s)"];
+/** Every child's progress Sheet (Kavya's and each family's) uses these tabs, so one dashboard works for all of them. */
+const PROGRESS_QUESTS_TAB = "Quests";
+const PROGRESS_QUESTIONS_TAB = "Questions";
+const PROGRESS_MILESTONES_TAB = "Milestones";
+const PROGRESS_DASHBOARD_TAB = "Dashboard";
+const PROGRESS_QUESTS_HEADER = ["Date", "Quest ID", "Child", "Subject", "Skill", "Topic", "Grade", "Level", "Level name", "Mode", "Engine", "Questions", "Correct", "Score %", "Unassisted %", "Boss %", "Hints", "Time (s)", "Source", "Notes"];
+const PROGRESS_QUESTIONS_HEADER = ["Date", "Quest ID", "Q#", "Subject", "Skill", "Stage", "Type", "Result", "Points", "Hints", "Time (s)", "Rushed", "Question", "Answer given", "Right answer"];
+const PROGRESS_MILESTONES_HEADER = ["Date", "Milestone", "Domain", "Level", "Score %", "Strengths", "Growth areas", "Source"];
+const RUSHED_SECONDS = 5;
 
 /** Pulls the Sheet ID out of a pasted Google Sheets link, or accepts a bare ID. */
 function parseSheetId_(value) {
@@ -1456,30 +1464,200 @@ function familyShareEmail_() {
   try { return Session.getEffectiveUser().getEmail() || ""; } catch (e) { return ""; }
 }
 
-/**
- * Finds or creates a tab and its header row. Rewriting the first header cell also proves the app can edit the Sheet.
- */
-function ensureFamilyTab_(ss, name, header) {
+function levelName_(level) {
+  const n = Number(level) || 0;
+  if (!n) return "";
+  if (n <= 3) return "Easy";
+  if (n <= 5) return "Standard";
+  if (n <= 7) return "Advanced";
+  return "Genius";
+}
+
+/** Finds or creates a data tab with a styled, frozen header row. */
+function ensureProgressTab_(ss, name, header, color) {
   let sheet = ss.getSheetByName(name);
   if (!sheet) {
     sheet = ss.insertSheet(name);
-    sheet.appendRow(header);
+    sheet.getRange(1, 1, 1, header.length).setValues([header])
+      .setFontWeight("bold").setFontColor("#ffffff").setBackground(color);
     sheet.setFrozenRows(1);
   } else {
+    // Rewriting the first header cell also proves the app can edit the Sheet.
     const first = sheet.getRange(1, 1);
     first.setValue(first.getValue() || header[0]);
   }
   return sheet;
 }
 
+/**
+ * Makes sure a Sheet has the three data tabs and the dashboard. Safe to call on every write.
+ * The dashboard is built once from formulas, so it updates itself as rows are added.
+ */
+function ensureProgressSheet_(ss, childName) {
+  const quests = ensureProgressTab_(ss, PROGRESS_QUESTS_TAB, PROGRESS_QUESTS_HEADER, "#0e7c74");
+  const questions = ensureProgressTab_(ss, PROGRESS_QUESTIONS_TAB, PROGRESS_QUESTIONS_HEADER, "#3a5a98");
+  ensureProgressTab_(ss, PROGRESS_MILESTONES_TAB, PROGRESS_MILESTONES_HEADER, "#8a5a00");
+  quests.getRange("N2:P").setNumberFormat("0%");
+  if (!ss.getSheetByName(PROGRESS_DASHBOARD_TAB)) buildProgressDashboard_(ss, childName || "");
+  // A brand-new spreadsheet starts with an empty "Sheet1".
+  const blank = ss.getSheetByName("Sheet1");
+  if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
+  return { quests: quests, questions: questions };
+}
+
+/** Builds the Dashboard tab: KPI tiles, a score-and-level trend, tables by level, subject and recent quests. */
+function buildProgressDashboard_(ss, childName) {
+  const d = ss.insertSheet(PROGRESS_DASHBOARD_TAB, 0);
+  d.setHiddenGridlines(true);
+  d.setColumnWidths(1, 8, 130);
+
+  d.getRange("A1").setValue((childName ? childName + "'s " : "") + "Progress").setFontSize(20).setFontWeight("bold").setFontColor("#123450");
+  d.getRange("A2").setValue("Updates by itself after every quest.").setFontColor("#6b7c7a");
+
+  const Q = PROGRESS_QUESTS_TAB;
+  const scores = `${Q}!N2:N`;
+  const last5 = `QUERY(FILTER({ROW(${scores}),${scores}},${scores}<>""),"select Col2 order by Col1 desc limit 5")`;
+  const prev5 = `QUERY(FILTER({ROW(${scores}),${scores}},${scores}<>""),"select Col2 order by Col1 desc limit 5 offset 5")`;
+  const tiles = [
+    ["Quests done", `=COUNTA(${Q}!B2:B)`, "0", "#e3f4f1"],
+    ["Average score", `=IFERROR(AVERAGE(${scores}),"–")`, "0%", "#e6eefb"],
+    ["Last 5 quests", `=IFERROR(AVERAGE(${last5}),"–")`, "0%", "#fff1d6"],
+    ["Latest score", `=IFERROR(INDEX(FILTER(${scores},${scores}<>""),COUNT(${scores})),"–")`, "0%", "#fde5dc"],
+    ["Current level", `=IFERROR(INDEX(FILTER(${Q}!I2:I,${Q}!I2:I<>""),COUNTA(FILTER(${Q}!I2:I,${Q}!I2:I<>""))),"–")`, "@", "#ece6fb"],
+    ["Rushed answers", `=IFERROR(COUNTIF(Questions!L2:L,"Yes")/COUNTIF(Questions!L2:L,"?*"),"–")`, "0%", "#f1f1f1"]
+  ];
+  tiles.forEach(function(t, i) {
+    d.getRange(4, i + 1).setValue(t[0]).setFontColor("#4a5a58").setFontSize(9).setBackground(t[3]);
+    d.getRange(5, i + 1).setFormula(t[1]).setNumberFormat(t[2]).setFontSize(18).setFontWeight("bold").setBackground(t[3]);
+  });
+
+  d.getRange("A7:H7").merge().setFontWeight("bold").setFontColor("#123450").setFormula(
+    `=IF(COUNT(${scores})<10,"Trends appear after 10 quests ("&COUNT(${scores})&" so far).",` +
+    `"Last 5 quests averaged "&TEXT(AVERAGE(${last5}),"0%")&", compared with "&TEXT(AVERAGE(${prev5}),"0%")&" for the 5 before, at level "&E5&".")`);
+
+  // Chart data lives in hidden columns: quest number, score, level and boss accuracy.
+  d.getRange("M9:P9").setValues([["Quest", "Score", "Level", "Boss questions"]]);
+  d.getRange("M10").setFormula(`=IFERROR(SEQUENCE(COUNT(${scores})),"")`);
+  d.getRange("N10").setFormula(`=IFERROR(QUERY(${Q}!A2:T,"select N, H, P where N is not null",0),"")`);
+  d.hideColumns(13, 4);
+
+  d.getRange("A9").setValue("Score and level over time").setFontWeight("bold").setFontColor("#123450");
+  const chart = d.newChart()
+    .asLineChart()
+    .addRange(d.getRange("M9:P510"))
+    .setNumHeaders(1)
+    .setPosition(10, 1, 0, 0)
+    .setOption("width", 860)
+    .setOption("height", 300)
+    .setOption("legend", { position: "top" })
+    .setOption("vAxes", { 0: { title: "Score", format: "0%", viewWindow: { min: 0, max: 1 } }, 1: { title: "Level", viewWindow: { min: 0, max: 10 } } })
+    .setOption("series", {
+      0: { targetAxisIndex: 0, color: "#0e7c74", lineWidth: 3 },
+      1: { targetAxisIndex: 1, color: "#b89bf0", lineWidth: 2, lineDashStyle: [4, 4] },
+      2: { targetAxisIndex: 0, color: "#e8814f", lineWidth: 2 }
+    })
+    .setOption("hAxis", { title: "Quest number" })
+    .setOption("interpolateNulls", true)
+    .build();
+  d.insertChart(chart);
+
+  d.getRange("A27").setValue("By level").setFontWeight("bold").setFontColor("#123450");
+  d.getRange("A28").setFormula(`=IFERROR(QUERY(${Q}!A1:T,"select I, count(B), avg(N) where N is not null and I <> '' group by I label count(B) 'Quests', avg(N) 'Average score'",1),"No quests yet")`);
+  d.getRange("E27").setValue("By subject").setFontWeight("bold").setFontColor("#123450");
+  d.getRange("E28").setFormula(`=IFERROR(QUERY(${Q}!A1:T,"select D, count(B), avg(N) where N is not null group by D label count(B) 'Quests', avg(N) 'Average score'",1),"No quests yet")`);
+  d.getRange("C29:C34").setNumberFormat("0%");
+  d.getRange("G29:G40").setNumberFormat("0%");
+
+  d.getRange("A37").setValue("Recent quests").setFontWeight("bold").setFontColor("#123450");
+  d.getRange("A38").setFormula(`=IFERROR(QUERY(${Q}!A1:T,"select A, D, F, I, N where B is not null order by A desc limit 8",1),"No quests yet")`);
+  d.getRange("E39:E46").setNumberFormat("0%");
+
+  d.getRange("A49").setValue("School milestones").setFontWeight("bold").setFontColor("#123450");
+  d.getRange("A50").setFormula(`=IFERROR(QUERY(${PROGRESS_MILESTONES_TAB}!A1:E,"select A, B, E where A is not null order by A desc limit 6",1),"Add report cards and diagnostics on the Milestones tab.")`);
+
+  const scoreRanges = [d.getRange("C29:C34"), d.getRange("G29:G40"), d.getRange("E39:E46")];
+  const rules = [
+    SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThanOrEqualTo(0.8).setBackground("#d6f2e4").setRanges(scoreRanges).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenNumberBetween(0.6, 0.7999).setBackground("#fff1d6").setRanges(scoreRanges).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenNumberLessThan(0.6).setBackground("#fde0dc").setRanges(scoreRanges).build()
+  ];
+  d.setConditionalFormatRules(rules);
+  return d;
+}
+
+/** Builds the Quests-tab row and Questions-tab rows for one finished quest. */
+function progressRows_(quest, results, score, maxPoints, date, totalTimeSec, pending) {
+  const n = results.length;
+  const correct = results.filter(function(r) { return r.status === "correct"; }).length;
+  const unassisted = results.filter(function(r) { return r.status === "correct" && !(Number(r.hintsUsed) > 0); }).length;
+  const boss = results.filter(function(r, i) { return /boss/i.test(String((quest.questions[i] || {}).stage || "")); });
+  const bossCorrect = boss.filter(function(r) { return r.status === "correct"; }).length;
+  const hints = results.reduce(function(sum, r) { return sum + (Number(r.hintsUsed) || 0); }, 0);
+  const level = Number(quest.difficultyRating) || "";
+  const mode = quest.speedMode ? "Speed" : (quest.rsmMode ? "Math reasoning" : "Standard");
+  const subject = quest.subject || "Math";
+  const skill = neutralizeSheetText_(quest.subskillId || quest.topic || "", 80);
+
+  const questRow = [
+    date, quest.questId, neutralizeSheetText_(quest.studentName, 80), subject, skill,
+    neutralizeSheetText_(quest.topic || "", 120), quest.gradeLevel || "", level, levelName_(level), mode,
+    neutralizeSheetText_(quest.source || "", 60), n, correct,
+    pending || !maxPoints ? "" : score / maxPoints,
+    pending || !n ? "" : unassisted / n,
+    boss.length ? bossCorrect / boss.length : "",
+    hints, Number(totalTimeSec) || 0, "App", pending ? "Written answers waiting for review" : ""
+  ];
+  const questionRows = results.map(function(r, i) {
+    const source = quest.questions[i] || {};
+    const secs = Number(r.timeSpentSec) || 0;
+    return [
+      date, quest.questId, i + 1, subject, neutralizeSheetText_(r.subskillId || skill, 80),
+      neutralizeSheetText_(source.stage, 40), r.type || "", r.status || "", Number(r.points) || 0,
+      Number(r.hintsUsed) || 0, secs, secs > 0 ? (secs < RUSHED_SECONDS ? "Yes" : "No") : "",
+      neutralizeSheetText_(r.question, 300), neutralizeSheetText_(r.studentAnswer, 200), neutralizeSheetText_(r.expectedAnswer, 200)
+    ];
+  });
+  return { questRow: questRow, questionRows: questionRows };
+}
+
+function appendRows_(sheet, rows) {
+  if (!rows.length) return;
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+}
+
+/** Appends one finished quest to a child's progress Sheet. Returns true only when every write succeeds. */
+function logResultToProgressSheet_(sheetId, quest, results, score, maxPoints, date, totalTimeSec, pending) {
+  try {
+    const ss = SpreadsheetApp.openById(sheetId);
+    const tabs = ensureProgressSheet_(ss, quest.studentName);
+    const rows = progressRows_(quest, results, score, maxPoints, date, totalTimeSec, pending);
+    appendRows_(tabs.questions, rows.questionRows);
+    appendRows_(tabs.quests, [rows.questRow]);
+    return true;
+  } catch (e) {
+    Logger.log("⚠️ Could not write to a progress Sheet: " + e.message);
+    return false;
+  }
+}
+
 const FAMILY_SHEET_ERROR = "Couldn't write to that Sheet. Open it, choose Share, add the address shown above as an Editor, then try again.";
 
+/** True when another child's link, or Kavya's progress Sheet, already uses this Sheet. */
+function sheetUsedElsewhere_(sheetId, ownKey) {
+  const all = PropertiesService.getScriptProperties().getProperties();
+  if (all.PROGRESS_SPREADSHEET_ID === sheetId) return true;
+  return Object.keys(all).some(function(k) {
+    return k.indexOf("GUEST_SHEET_") === 0 && k !== "GUEST_SHEET_" + ownKey && all[k] === sheetId;
+  });
+}
+
 /**
- * Connects a family's own Sheet to their link. The app only writes two tabs of its own and never reads other tabs.
+ * Connects a family's own Sheet to their link and sets up the progress tabs and dashboard.
+ * The app only writes its own four tabs and never reads other tabs.
  */
 function connectFamilySheet(guestKey, sheetLink) {
   const key = String(guestKey || "").trim();
-  assertGuestKey_(key);
+  const childName = assertGuestKey_(key);
 
   const cache = CacheService.getScriptCache();
   const attemptsKey = "SHEETCONN_" + key;
@@ -1493,11 +1671,10 @@ function connectFamilySheet(guestKey, sheetLink) {
   const props = PropertiesService.getScriptProperties();
   const ownerSheetIds = [props.getProperty("SPREADSHEET_ID"), DEFAULT_SPREADSHEET_ID];
   if (ownerSheetIds.indexOf(id) !== -1) return { ok: false, message: FAMILY_SHEET_ERROR };
+  if (sheetUsedElsewhere_(id, key)) return { ok: false, message: "That Sheet is already used for another child. Please use a separate Sheet for each child." };
 
   try {
-    const ss = SpreadsheetApp.openById(id);
-    ensureFamilyTab_(ss, FAMILY_DETAIL_TAB, FAMILY_DETAIL_HEADER);
-    ensureFamilyTab_(ss, FAMILY_SUMMARY_TAB, FAMILY_SUMMARY_HEADER);
+    ensureProgressSheet_(SpreadsheetApp.openById(id), childName);
   } catch (e) {
     return { ok: false, message: FAMILY_SHEET_ERROR };
   }
@@ -1520,39 +1697,149 @@ function getFamilySheetStatus(guestKey) {
   return { connected: Boolean(getFamilySheetId_(key)), shareEmail: familyShareEmail_() };
 }
 
-/**
- * Appends one finished quest to the family's own Sheet: one row per question and one summary row.
- * Returns true only when both writes succeed.
- */
-function logResultToFamilySheet_(sheetId, quest, results, score, maxPoints, pct, date, totalTimeSec) {
-  try {
-    const ss = SpreadsheetApp.openById(sheetId);
-    const child = neutralizeSheetText_(quest.studentName, 80);
-    const title = neutralizeSheetText_(quest.title, 120);
-    const detail = ensureFamilyTab_(ss, FAMILY_DETAIL_TAB, FAMILY_DETAIL_HEADER);
-    const summary = ensureFamilyTab_(ss, FAMILY_SUMMARY_TAB, FAMILY_SUMMARY_HEADER);
+/** Normalizes a Sheets date cell or "yyyy-MM-dd HH:mm" text to "yyyy-MM-dd". */
+function dayOf_(value) {
+  if (value instanceof Date) return Utilities.formatDate(value, "America/New_York", "yyyy-MM-dd");
+  return String(value || "").trim().split(/[ T]/)[0];
+}
 
-    const rows = results.map(function(r, i) {
-      const source = quest.questions[i] || {};
-      return [
-        date, child, title, i + 1,
-        neutralizeSheetText_(r.subskillId, 60),
-        neutralizeSheetText_(source.stage, 40),
-        neutralizeSheetText_(r.question, 300),
-        neutralizeSheetText_(r.studentAnswer, 200),
-        neutralizeSheetText_(r.status, 20),
-        Number(r.points) || 0,
-        Number(r.hintsUsed) || 0,
-        Number(r.timeSpentSec) || 0
-      ];
-    });
-    if (rows.length) detail.getRange(detail.getLastRow() + 1, 1, rows.length, FAMILY_DETAIL_HEADER.length).setValues(rows);
-    summary.appendRow([date, child, title, score, maxPoints / 10, neutralizeSheetText_(pct, 20), Number(totalTimeSec) || 0]);
-    return true;
-  } catch (e) {
-    Logger.log("⚠️ Could not write to a family Sheet: " + e.message);
-    return false;
+function pctValue_(value) {
+  if (typeof value === "number") return value > 1 ? value / 100 : value;
+  const m = String(value || "").match(/([\d.]+)\s*%/);
+  return m ? Number(m[1]) / 100 : "";
+}
+
+/**
+ * Turns the old Assignments Tracker, QuestionAttempts and Evaluations Log rows into progress-Sheet rows.
+ * Quest codes were reused, so per-question attempts are matched to the newest tracker row with the same
+ * code on or before the attempt date. Tracker rows whose score belonged to a later quest are skipped.
+ */
+function buildImportedHistory_(trackerRows, attemptRows, evalRows, childName) {
+  const report = { quests: 0, questions: 0, skipped: [], milestones: 0 };
+  const tracker = trackerRows.slice(1).filter(function(r) { return String(r[0]).trim(); }).map(function(r, i) {
+    return { idx: i, code: String(r[0]).trim(), day: dayOf_(r[1]), title: String(r[2] || ""), style: String(r[3] || ""),
+      topic: String(r[4] || ""), oldLevel: Number(r[5]) || 0, problems: Number(r[6]) || 0, correct: r[7],
+      accuracy: r[8], status: String(r[9] || ""), notes: String(r[11] || ""), used: false };
+  });
+
+  const groups = [];
+  const byKey = {};
+  attemptRows.slice(1).forEach(function(r) {
+    const code = String(r[1] || "").trim();
+    if (!code) return;
+    const key = code + "|" + dayOf_(r[0]);
+    if (!byKey[key]) {
+      byKey[key] = { code: code, day: dayOf_(r[0]), stamp: r[0], rows: [] };
+      groups.push(byKey[key]);
+    }
+    byKey[key].rows.push(r);
+  });
+
+  function describe(t) {
+    const topicMatch = t.topic.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const level = { 1: 3, 2: 5, 3: 7 }[t.oldLevel] || "";
+    const engine = (t.notes.match(/Engine:\s*([^|]+)/) || [])[1] || "";
+    const grade = (t.notes.match(/Grade:\s*([^|]+)/) || [])[1] || "";
+    return {
+      subject: topicMatch ? topicMatch[1].trim() : "Math",
+      topic: topicMatch ? topicMatch[2].trim() : t.topic,
+      level: level, engine: engine.trim(), grade: grade.trim(),
+      mode: /puzzle/i.test(t.style) ? "Puzzle" : "Standard"
+    };
   }
+
+  const questRows = [];
+  const questionRows = [];
+  groups.forEach(function(g) {
+    const candidates = tracker.filter(function(t) { return t.code === g.code && t.day <= g.day; });
+    const t = candidates.length ? candidates[candidates.length - 1] : null;
+    if (t) t.used = true;
+    const info = t ? describe(t) : { subject: "", topic: "", level: "", engine: "", grade: "", mode: "" };
+    const timeKnown = g.rows.some(function(r) { return Number(r[10]) > 0; });
+    const n = g.rows.length;
+    const correct = g.rows.filter(function(r) { return String(r[7]) === "correct"; }).length;
+    const unassisted = g.rows.filter(function(r) { return String(r[7]) === "correct" && String(r[9]) !== "YES"; }).length;
+    const skillId = String(g.rows[0][3] || "");
+    const skill = skillId && skillId !== "UNSPECIFIED" ? skillId : info.topic;
+    const points = g.rows.reduce(function(s, r) { return s + (Number(r[6]) || 0); }, 0);
+    const date = g.day + (String(g.stamp).match(/\d{1,2}:\d{2}/) ? " " + String(g.stamp).match(/\d{1,2}:\d{2}/)[0] : "");
+    const notes = ["Imported"];
+    if (info.level) notes.push("level estimated from the old easy/medium/hard setting");
+    if (!timeKnown) notes.push("time and hints were not recorded");
+    questRows.push([date, g.code, childName, info.subject, skill, info.topic, info.grade, info.level, levelName_(info.level), info.mode, info.engine,
+      n, correct, n ? points / (n * 10) : "", timeKnown && n ? unassisted / n : "", "",
+      timeKnown ? g.rows.reduce(function(s, r) { return s + (Number(r[8]) || 0); }, 0) : "",
+      timeKnown ? g.rows.reduce(function(s, r) { return s + (Number(r[10]) || 0); }, 0) : "",
+      "Imported", notes.join("; ")]);
+    g.rows.forEach(function(r) {
+      const secs = Number(r[10]) || 0;
+      questionRows.push([date, g.code, Number(r[4]) || "", info.subject, skill, "", String(r[5] || ""), String(r[7] || ""), Number(r[6]) || 0,
+        timeKnown ? Number(r[8]) || 0 : "", timeKnown ? secs : "", timeKnown && secs > 0 ? (secs < RUSHED_SECONDS ? "Yes" : "No") : "",
+        "", String(r[11] || ""), String(r[12] || "")]);
+    });
+  });
+
+  tracker.forEach(function(t) {
+    if (t.used || !/completed/i.test(t.status)) return;
+    if (/^[AG]\d+$/.test(t.code)) {
+      report.skipped.push(t.code + " (" + t.day + "): its score belonged to a later quest with the same code");
+      return;
+    }
+    const info = describe(t);
+    const pct = pctValue_(t.accuracy);
+    questRows.push([t.day, t.code, childName, info.subject, info.topic, info.topic, info.grade, info.level, levelName_(info.level), info.mode, info.engine,
+      t.problems, Number(t.correct) || "", pct, "", "", "", "", "Imported",
+      "Imported; summary only" + (info.level ? "; level estimated from the old easy/medium/hard setting" : "")]);
+  });
+
+  questRows.sort(function(a, b) { return String(a[0]) < String(b[0]) ? -1 : (String(a[0]) > String(b[0]) ? 1 : 0); });
+
+  const milestoneRows = (evalRows || []).slice(1).filter(function(r) { return String(r[0]).trim(); }).map(function(r) {
+    return [dayOf_(r[1]), String(r[2] || ""), String(r[3] || ""), String(r[4] || ""), pctValue_(r[7]), String(r[10] || ""), String(r[11] || ""), String(r[12] || "")];
+  });
+
+  report.quests = questRows.length;
+  report.questions = questionRows.length;
+  report.milestones = milestoneRows.length;
+  return { questRows: questRows, questionRows: questionRows, milestoneRows: milestoneRows, report: report };
+}
+
+/**
+ * Run once from the editor. Creates "Kavya – Progress" next to the admin spreadsheet, fills it with her history
+ * in the new format, and points the app (and the Progress Report button) at it. The old tabs are not changed.
+ */
+function createKavyaProgressSheet() {
+  assertEditorRun_();
+  const props = PropertiesService.getScriptProperties();
+  const existing = props.getProperty("PROGRESS_SPREADSHEET_ID");
+  if (existing) throw new Error("Kavya's progress Sheet already exists: https://docs.google.com/spreadsheets/d/" + existing);
+
+  const adminId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+  const admin = SpreadsheetApp.openById(adminId);
+  const read = function(name) {
+    const sheet = admin.getSheetByName(name);
+    return sheet && sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [[]];
+  };
+  const history = buildImportedHistory_(read("Assignments Tracker"), read("QuestionAttempts"), read("Evaluations Log"), "Kavya");
+
+  const ss = SpreadsheetApp.create("Kavya – Progress");
+  try {
+    const parent = DriveApp.getFileById(adminId).getParents();
+    if (parent.hasNext()) DriveApp.getFileById(ss.getId()).moveTo(parent.next());
+  } catch (e) {
+    Logger.log("⚠️ Left the new Sheet in My Drive: " + e.message);
+  }
+  const tabs = ensureProgressSheet_(ss, "Kavya");
+  appendRows_(tabs.questions, history.questionRows);
+  appendRows_(tabs.quests, history.questRows);
+  appendRows_(ss.getSheetByName(PROGRESS_MILESTONES_TAB), history.milestoneRows);
+  ss.getSheetByName(PROGRESS_MILESTONES_TAB).getRange("E2:E").setNumberFormat("0%");
+
+  props.setProperty("PROGRESS_SPREADSHEET_ID", ss.getId());
+  Logger.log("✅ Created " + ss.getUrl());
+  Logger.log("Imported " + history.report.quests + " quests, " + history.report.questions + " questions, " + history.report.milestones + " milestones.");
+  history.report.skipped.forEach(function(s) { Logger.log("Skipped " + s); });
+  return ss.getUrl();
 }
 
 /**
