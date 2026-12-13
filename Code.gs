@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 71";
+const APP_RELEASE = "Release 72";
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -908,6 +908,9 @@ function generateQuestDraft_(params, studentName) {
 
   if (rsmMode) {
     questionMode = "numeric_only";
+  } else if (speedMode && (questionMode === "written_only" || questionMode === "hybrid")) {
+    // Speed rounds need answers a child can give in seconds: no written answers.
+    questionMode = subject === "Math" ? "numeric_only" : "mcq_only";
   }
 
   // Standard multi-subject fallback
@@ -917,12 +920,22 @@ function generateQuestDraft_(params, studentName) {
   else if (difficultyNum >= 7) diffLabel = "hard";
 
   const rigorInstruction = rsmMode
-    ? `RSM / AoPS Competition Rigor ON: Emphasize multi-step deduction, working backwards, and bar-model logic calibrated to ${gradeLevel}. Provide 3 progressive hints per question.`
+    ? [
+        `RSM / AoPS REASONING MODE (this must change the questions, not just the wording):`,
+        `- Every question needs at least 2 reasoning steps. Never ask for a single direct calculation ("What is 7 × 8?" or "How many in all?" with one operation).`,
+        `- Keep the numbers friendly for ${gradeLevel}; the difficulty comes from the reasoning, not from big arithmetic.`,
+        `- Use these problem-solving strategies, and tag each question's 'strategy': working_backwards (start from the end result), bar_model (parts, wholes, "times as many", differences), systematic_list (count all the ways or combinations in an organized way), pattern (find and extend a rule), guess_and_check (try, compare, adjust), logic (clues and elimination), multi_step (a chain of linked operations).`,
+        `- Use at least ${Math.min(4, questionCount)} different strategies across the quest, and do not use the same strategy more than twice in a row.`,
+        `- Challenge questions must be non-routine: a twist, an extra condition, or a question that asks "how many ways", "what is the smallest/largest", or "what must be true".`,
+        `- Avoid keyword giveaways ("in all", "left") that let a child pick the operation without thinking.`,
+        `- Provide 3 progressive hints per question.`
+      ].join("\n")
     : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving. Provide 3 progressive hints per question.`;
 
   const storyArcInstruction = speedMode
     ? [
         `SPEED DRILL MODE (Kumon/Kangaroo style): Do NOT write a story, characters, setting, or any narrative continuity whatsoever.`,
+        `Each question must be solvable in about 20 seconds, at most 20 words, with no multi-sentence setup. Answers are a single number or one of the given choices.`,
         `'story' = exactly ONE short, energizing sentence introducing a timed practice round (e.g. "Ready, set, solve as many as you can!") — no characters, no plot, no setting, no mention of ${studentName} doing anything beyond solving.`,
         `Each question's 'question' text must be a short, completely standalone, self-contained prompt — no connecting sentence, no reference to any other question. Favor quick mental-math, pattern-recognition, and fluency-building problems appropriate to ${gradeLevel}. Prioritize speed and repetition over multi-step depth.`
       ].join("\n")
@@ -936,6 +949,8 @@ function generateQuestDraft_(params, studentName) {
   let formatInstruction;
   if (rsmMode) {
     formatInstruction = "QUESTION FORMAT (RSM ZERO-MCQ MODE): Every question MUST have type = 'numeric' (exact number/value, options = []).";
+  } else if (questionMode === "numeric_only") {
+    formatInstruction = "QUESTION FORMAT (NUMBER ANSWERS): Every question MUST have type = 'numeric' (exact number/value, options = []).";
   } else if (questionMode === "hybrid") {
     formatInstruction = "QUESTION FORMAT (HYBRID): Generate ~60% 'mcq' (4 options) and ~40% 'open_ended' (options = []).";
   } else if (questionMode === "written_only") {
@@ -989,6 +1004,7 @@ function generateQuestDraft_(params, studentName) {
             answer: { type: "STRING" },
             explanation: { type: "STRING" },
             hints: { type: "ARRAY", items: { type: "STRING" } },
+            strategy: { type: "STRING", enum: ["working_backwards", "bar_model", "systematic_list", "pattern", "guess_and_check", "logic", "multi_step", "none"] },
             diagram: {
               type: "OBJECT",
               properties: {
@@ -1013,7 +1029,9 @@ function generateQuestDraft_(params, studentName) {
               required: ["kind"]
             }
           },
-          required: ["stage", "type", "question", "options", "answer", "hints", "explanation"]
+          required: rsmMode
+            ? ["stage", "type", "question", "options", "answer", "hints", "explanation", "strategy"]
+            : ["stage", "type", "question", "options", "answer", "hints", "explanation"]
         }
       }
     },
@@ -1172,6 +1190,7 @@ function getQuestForStudent(questId) {
       question: q.question,
       options: q.type === "mcq" ? (q.options || []) : [],
       hints: Array.isArray(q.hints) ? q.hints : [],
+      strategy: quest.rsmMode && q.strategy && q.strategy !== "none" ? q.strategy : "",
       diagram: q.diagram || null,
       visualSpec: q.visualSpec || null
     };
