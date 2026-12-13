@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 77";
+const APP_RELEASE = "Release 78";
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -461,6 +461,19 @@ function getAdminQuickLinksFromWebApp(parentPin) {
 /**
  * Revokes a guest’s builder access by removing their key.
  */
+/** Moves one family to the top of the Guest Access list (the list follows the saved order). */
+function moveGuestToTopFromWebApp(parentPin, key) {
+  assertOwner_(parentPin);
+  const cleanKey = String(key || "").trim();
+  const map = getGuestKeyMap_();
+  if (!map[cleanKey]) throw new Error("That family link no longer exists.");
+  const reordered = {};
+  reordered[cleanKey] = map[cleanKey];
+  Object.keys(map).forEach(function(k) { if (k !== cleanKey) reordered[k] = map[k]; });
+  PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(reordered));
+  return listGuestLinksFromWebApp(parentPin);
+}
+
 function removeGuestLinkFromWebApp(parentPin, key) {
   assertOwner_(parentPin);
   const cleanKey = String(key || "").trim();
