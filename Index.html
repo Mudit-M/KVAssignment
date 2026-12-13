@@ -975,7 +975,7 @@
         button.href = progress.url;
         button.classList.remove("hidden");
       }
-      const icons = { feedback: "💬", usage: "📈" };
+      const icons = { feedback: "💬" };
       document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress"; }).map(function(l) {
         return `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link"><span aria-hidden="true">${icons[l.id] || "🔗"}</span> ${escapeHtml(l.label)}</a>`;
       }).join("");
