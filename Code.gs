@@ -1231,8 +1231,8 @@ function submitStudentQuest(questId, submissionPayload) {
   const results = quest.questions.map(function(q, idx) {
     const studentAns = String(studentResponses[idx] || "").trim();
     const expected = String(q.answer).trim();
-    const hintsUsed = Number(hintsUsedArr[idx]) || 0;
-    const timeSec = Number(timeSpentArr[idx]) || 0;
+    const hintsUsed = Math.min(Math.max(Math.round(Number(hintsUsedArr[idx]) || 0), 0), 10);
+    const timeSec = Math.min(Math.max(Math.round(Number(timeSpentArr[idx]) || 0), 0), 3600);
     const assisted = hintsUsed > 0;
 
     let points = 0;
@@ -1561,20 +1561,47 @@ function logResultToFamilySheet_(sheetId, quest, results, score, maxPoints, pct,
   }
 }
 
-function util_getNextAssignmentCode_() {
+/**
+ * Returns the next quest code. Codes must never repeat: results are matched to the tracker row by code, and
+ * the counter can be lost when Script Properties are cleared or the project is redeployed.
+ * A code is skipped when a quest pointer still uses it or, for the owner, when the Assignments Tracker already has it.
+ */
+function util_nextUnusedCode_(counterKey, prefix, usedCodes) {
   const props = PropertiesService.getScriptProperties();
-  const counter = parseInt(props.getProperty("ASSIGNMENT_CODE_COUNTER") || "0", 10) + 1;
-  props.setProperty("ASSIGNMENT_CODE_COUNTER", String(counter));
+  let counter = parseInt(props.getProperty(counterKey) || "0", 10);
+  let code;
+  do {
+    counter++;
+    code = prefix + counter;
+  } while (usedCodes[code] || props.getProperty("QUEST_PTR_" + code) || props.getProperty("ASSIGNMENT_" + code));
+  props.setProperty(counterKey, String(counter));
+  return { code: code, counter: counter };
+}
+
+/** Quest codes already in column A of the owner's Assignments Tracker. */
+function trackerCodes_() {
+  const used = {};
+  try {
+    const id = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const sheet = SpreadsheetApp.openById(id).getSheetByName("Assignments Tracker");
+    if (!sheet || sheet.getLastRow() < 2) return used;
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().forEach(function(r) { used[String(r[0]).trim()] = true; });
+  } catch (e) {
+    Logger.log("⚠️ Could not read existing quest codes: " + e.message);
+  }
+  return used;
+}
+
+function util_getNextAssignmentCode_() {
+  const next = util_nextUnusedCode_("ASSIGNMENT_CODE_COUNTER", "A", trackerCodes_());
   const icons = ["🚀", "🎯", "🧩", "⭐", "🔥", "🎨", "🐾", "🧁", "🐬", "🏆", "🎲", "🔍"];
-  return { code: "A" + counter, icon: icons[(counter - 1) % icons.length] };
+  return { code: next.code, icon: icons[(next.counter - 1) % icons.length] };
 }
 
 function util_getNextGuestCode_() {
-  const props = PropertiesService.getScriptProperties();
-  const counter = parseInt(props.getProperty("GUEST_CODE_COUNTER") || "0", 10) + 1;
-  props.setProperty("GUEST_CODE_COUNTER", String(counter));
+  const next = util_nextUnusedCode_("GUEST_CODE_COUNTER", "G", {});
   const icons = ["🐬", "🌟", "🎯", "🧩", "🚀", "🎨", "🏆", "🎲"];
-  return { code: "G" + counter, icon: icons[(counter - 1) % icons.length] };
+  return { code: next.code, icon: icons[(next.counter - 1) % icons.length] };
 }
 
 function postScoreToClassroom_(courseId, title, score, maxScore, pct, detailText) {
@@ -1681,7 +1708,8 @@ function updateMasterSpreadsheet_(spreadsheetId, questId, equivalentCorrect, pct
     if (!sheet) return;
 
     const data = sheet.getDataRange().getValues();
-    for (let i = 1; i < data.length; i++) {
+    // Search from the bottom so an older row with a reused code is never overwritten.
+    for (let i = data.length - 1; i >= 1; i--) {
       if (String(data[i][0]) === String(questId)) {
         const totalQuestions = data[i][6];
         sheet.getRange(i + 1, 8).setValue(isPending ? "" : equivalentCorrect);
