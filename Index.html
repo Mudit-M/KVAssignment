@@ -465,19 +465,14 @@
         </div>
       </div>
 
-      <? if (mode === "owner") { ?>
       <div style="margin-top: 14px;">
-        <label for="aiRouting">AI Engine Routing</label>
+        <label for="aiRouting">AI model</label>
         <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
-          <option value="gemini_only" selected>Use Gemini Only [Free]</option>
-          <option value="gemini_openai">Gemini → Failover to ChatGPT [Usually Free]</option>
-          <option value="gemini_claude">Gemini → Failover to Claude [Usually Free]</option>
-          <option value="openai_only">ChatGPT (High Performance) [Medium]</option>
-          <option value="claude_only">Claude (High Performance) [Medium]</option>
-          <option value="all">Gemini → ChatGPT → Claude [Expensive]</option>
+          <? engineChoices.forEach(function(choice, i) { ?>
+          <option value="<?= choice.value ?>" <?= i === 0 ? "selected" : "" ?>><?= choice.label ?></option>
+          <? }); ?>
         </select>
       </div>
-      <? } ?>
 
       <button id="generateBtn" class="btn btn-primary" onclick="handleGenerate()" <? if (guestGenerationPaused) { ?>disabled<? } ?>>
         ⚡ Generate Quest Draft
@@ -790,7 +785,6 @@
       loadGuestFeedbackSummary();
     }
 
-    // Guests have no engine picker; the server chooses their engine.
     function getRouting() {
       const el = document.getElementById("aiRouting");
       return el ? el.value : "gemini_only";
