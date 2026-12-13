@@ -1806,7 +1806,7 @@ function buildImportedHistory_(trackerRows, attemptRows, evalRows, childName) {
 
 /**
  * Run once from the editor. Creates "Kavya – Progress" next to the admin spreadsheet, fills it with her history
- * in the new format, and points the app (and the Progress Report button) at it. The old tabs are not changed.
+ * in the new format, copies the Skill Progression Roadmap and Longitudinal Evolution tabs, and points the app (and the Progress Report button) at it. The old tabs are not changed.
  */
 function createKavyaProgressSheet() {
   assertEditorRun_();
@@ -1834,6 +1834,12 @@ function createKavyaProgressSheet() {
   appendRows_(tabs.quests, history.questRows);
   appendRows_(ss.getSheetByName(PROGRESS_MILESTONES_TAB), history.milestoneRows);
   ss.getSheetByName(PROGRESS_MILESTONES_TAB).getRange("E2:E").setNumberFormat("0%");
+
+  // Your hand-kept planning tabs move across unchanged.
+  ["Skill Progression Roadmap", "Longitudinal Evolution"].forEach(function(name) {
+    const source = admin.getSheetByName(name);
+    if (source && !ss.getSheetByName(name)) source.copyTo(ss).setName(name);
+  });
 
   props.setProperty("PROGRESS_SPREADSHEET_ID", ss.getId());
   Logger.log("✅ Created " + ss.getUrl());
