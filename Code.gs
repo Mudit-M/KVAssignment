@@ -12,10 +12,11 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 82";
+const APP_RELEASE = "Release 83";
 
-// Hints are rationed in the player: one hint per question, on about two questions in ten per quest (at least one).
-// A hint halves that question's points; right without a hint earns a star.
+// Hint ladder, on every question: hint 1 costs the star, hint 2 halves the points, hint 3 leaves a quarter,
+// hint 4 or more leaves no points. Right without any hint earns a star.
+const HINT_POINT_MULTIPLIERS = [1, 1, 0.5, 0.25, 0];
 // The explanation after submitting does the main teaching. false hides hints completely.
 const HINTS_ENABLED = true;
 /** Engine used when a request names none, and the choices a parent portal may send. */
@@ -1001,9 +1002,9 @@ function generateQuestDraft_(params, studentName) {
         `- Use at least ${Math.min(4, questionCount)} different strategies across the quest, and do not use the same strategy more than twice in a row.`,
         `- Challenge questions must be non-routine: a twist, an extra condition, or a question that asks "how many ways", "what is the smallest/largest", or "what must be true".`,
         `- Avoid keyword giveaways ("in all", "left") that let a child pick the operation without thinking.`,
-        `- Provide exactly 1 hint per question.`
+        `- Provide exactly 4 progressive hints per question.`
       ].join("\n")
-    : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving. Provide exactly 1 hint per question.`;
+    : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving. Provide exactly 4 progressive hints per question.`;
 
   const storyArcInstruction = speedMode
     ? [
@@ -1041,7 +1042,7 @@ function generateQuestDraft_(params, studentName) {
     storyArcInstruction,
     formatInstruction,
     "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right.",
-    "HINTS RULE: Provide an array 'hints' with exactly 1 hint per question: one short nudge, ideally a question the child can ask themselves (for example 'What do you already know, and what are you trying to find?'). Do not assume one method, and do not mention boxes, bars, pictures or diagrams unless the question itself shows them. Never give the final answer.",
+    "HINTS RULE: Provide an array 'hints' with exactly 4 progressive hints per question. Hint 1 = a short nudge phrased as a question the child can ask themselves (for example 'What do you already know, and what are you trying to find?'). Hint 2 = a strategy that would work. Hint 3 = the first concrete step. Hint 4 = everything except the last step. Do not mention boxes, bars, pictures or diagrams unless the question itself shows them, and keep hint 1 free of any one method. Never give the final answer.",
     `VISUAL DIAGRAMS: For each question, decide if a simple diagram would help a ${gradeLevel} student picture the problem — comparisons, parts of a whole, differences, counting, multiplication/area, or a sequence of values almost always benefit. Set 'diagram.kind' to exactly ONE of:`,
     `  - "bar_model": comparing or combining quantities. Give 2-4 'bars' as {label, value}, using the SAME units as the problem (no invented numbers).`,
     `  - "icon_group": counting a small concrete set. Give 'iconEmoji' (a single emoji matching the theme, e.g. 🐬 or 🍎) and 'iconCount' (the actual quantity, max 20).`,
@@ -1455,8 +1456,9 @@ function submitStudentQuest(questId, submissionPayload) {
       if (isMatch) fullCorrectCount++;
     }
 
-    // A hint halves the question's points (10 → 5, 5 → 2). Right without a hint earns a star.
-    if (assisted && points > 0) points = Math.floor(points / 2);
+    // Hint ladder: hint 1 costs only the star, then half, quarter, nothing.
+    const multiplier = HINT_POINT_MULTIPLIERS[Math.min(hintsUsed, HINT_POINT_MULTIPLIERS.length - 1)];
+    if (points > 0) points = Math.round(points * multiplier * 10) / 10;
     const star = status === "correct" && !assisted;
     if (star) starCount++;
 
@@ -2431,7 +2433,7 @@ function generateSeededBar01Quest_(cfg) {
     "4. Always state the combined total T clearly (e.g., 'Together they have <T> <items>.').",
     "5. Use countable whole discrete items (stickers, shells, star-gems, lap tokens, pastries).",
     "6. Match targetType strictly: if targetType == 'B', ask for the larger entity's amount. If targetType == 'diff', ask 'How many more <items> does <Entity B> have than <Entity A>?'",
-    "7. Provide exactly 1 short hint per item: a nudge about how the two amounts are related (what the total is made of), phrased as a question, without naming a method and without the final answer."
+    "7. Provide exactly 4 short progressive hints per item, never the final answer: 1 = a question about how the two amounts are related, naming no method; 2 = take away the extra amount so only equal parts remain; 3 = the subtraction worked out; 4 = how many equal parts to share it across, without the result."
   ].join("\n");
 
   const seedSpecsText = seeds.map(function(s, idx) {
@@ -2529,9 +2531,14 @@ function generateSeededBar01Quest_(cfg) {
       answer: seed.answer,
       seedParams: seed.params,
       visualSpec: vis,
-      hints: Array.isArray(item.hints) && item.hints.length >= 1
-        ? item.hints.slice(0, 1)
-        : ["One amount is " + seed.params.k + " times the other" + (seed.params.d > 0 ? (" plus " + seed.params.d) : "") + ". How many equal parts make up the total of " + seed.params.T + "?"],
+      hints: Array.isArray(item.hints) && item.hints.length >= 4
+        ? item.hints.slice(0, 4)
+        : [
+            "One amount is " + seed.params.k + " times the other" + (seed.params.d > 0 ? (" plus " + seed.params.d) : "") + ". What is the total of " + seed.params.T + " made of?",
+            seed.params.d > 0 ? "Take away the extra " + seed.params.d + " first, so only equal parts are left." : "The total is made only of equal parts.",
+            seed.params.T + " - " + seed.params.d + " = " + (seed.params.T - seed.params.d) + ".",
+            "Share " + (seed.params.T - seed.params.d) + " equally across " + (seed.params.k + 1) + " parts. One part is the smaller amount."
+          ],
       explanation: item.explanation || `1 unit = ${seed.params.u}, Larger = ${seed.params.B}, Answer = ${seed.answer}.`
     };
   });

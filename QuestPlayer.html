@@ -466,29 +466,22 @@
       updateQuestProgress();
     }
 
-    // One hint per question, usable on about two questions in ten (at least one per quest).
-    // Older quests carry 3 hints; only the first is shown.
-    function hintBudget() {
-      return Math.max(1, Math.round(questData.questions.length / 5));
-    }
+    // Hint ladder: every question has hints. Hint 1 costs the star, hint 2 halves the points,
+    // hint 3 leaves a quarter, hint 4 or more leaves no points.
+    const HINT_COSTS = ["no star", "half points", "quarter points", "no points"];
 
     function hintCount(q) {
-      return Math.min(1, (q.hints || []).length);
-    }
-
-    function hintsLeft() {
-      return hintBudget() - hintsShown.filter(function(n) { return n > 0; }).length;
+      return (q.hints || []).length;
     }
 
     function refreshHintButtons() {
-      const left = hintsLeft();
       questData.questions.forEach(function(q, i) {
         const btn = document.getElementById(`hintBtn_${i}`);
         if (!btn) return;
         if (hintsShown[i] >= hintCount(q)) { btn.classList.add("hidden"); return; }
+        const cost = HINT_COSTS[Math.min(hintsShown[i], HINT_COSTS.length - 1)];
         btn.classList.remove("hidden");
-        btn.disabled = left <= 0;
-        btn.textContent = left > 0 ? `💡 Hint: half points (${left} left)` : "No hints left in this quest";
+        btn.textContent = `💡 ${hintsShown[i] ? "Another hint" : "Need a hint?"} (${cost})`;
       });
     }
 
@@ -496,7 +489,6 @@
       if (!HINTS_ENABLED) return;
       const hints = (questData.questions[idx].hints || []);
       if (hintsShown[idx] >= hintCount(questData.questions[idx])) return;
-      if (hintsShown[idx] === 0 && hintsLeft() <= 0) return;
       setActiveQuestion(idx);
       const list = document.getElementById(`hints_${idx}`);
       const li = document.createElement("li");
@@ -725,7 +717,7 @@
           <div class="q-text">${escapeHtml(item.question)}</div>
           ${renderDiagram(item.diagram) || renderBarModel(item.visualSpec)}
           <div>${inputHtml}</div>
-          ${(HINTS_ENABLED && item.hints && item.hints.length) ? `<button type="button" class="hint-btn" id="hintBtn_${idx}" onclick="revealHint(${idx})">💡 Need a hint?</button><ul class="hint-list" id="hints_${idx}" style="list-style:none;padding-left:0;"></ul>` : ""}
+          ${(HINTS_ENABLED && item.hints && item.hints.length) ? `<button type="button" class="hint-btn" id="hintBtn_${idx}" onclick="revealHint(${idx})">💡 Need a hint?</button><ol class="hint-list" id="hints_${idx}"></ol>` : ""}
         `;
         card.addEventListener("focusin", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
         card.addEventListener("pointerdown", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
