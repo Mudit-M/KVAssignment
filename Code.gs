@@ -855,7 +855,7 @@ function generateQuestDraft(params) {
     `You are The Quest Architect building an interactive ${gradeLevel} mission for ${studentName}.`,
     `GRADE CALIBRATION: Strictly match vocabulary, sentence complexity, and standards to ${gradeLevel}.`,
     speedMode ? "Return an empty string for learnerRole." : learnerRoleInstruction_(studentName, preferredRole),
-    `PACING across ${questionCount} questions: first ~30% Warm-up, middle ~40% Core Challenge, final ~30% Boss Level.`,
+    `PACING across ${questionCount} questions: first ~30% Warm-up, middle ~40% Practice, final ~30% Challenge.`,
     rigorInstruction,
     storyArcInstruction,
     formatInstruction,
@@ -889,7 +889,7 @@ function generateQuestDraft(params) {
         items: {
           type: "OBJECT",
           properties: {
-            stage: { type: "STRING", enum: ["Warm-up", "Core Challenge", "Boss Level"] },
+            stage: { type: "STRING", enum: ["Warm-up", "Practice", "Challenge"] },
             type: { type: "STRING", enum: ["mcq", "open_ended", "numeric"] },
             question: { type: "STRING" },
             options: { type: "ARRAY", items: { type: "STRING" } },
@@ -1427,7 +1427,7 @@ const PROGRESS_QUESTS_TAB = "Quests";
 const PROGRESS_QUESTIONS_TAB = "Questions";
 const PROGRESS_MILESTONES_TAB = "Milestones";
 const PROGRESS_DASHBOARD_TAB = "Dashboard";
-const PROGRESS_QUESTS_HEADER = ["Date", "Quest ID", "Child", "Subject", "Skill", "Topic", "Grade", "Level", "Level name", "Mode", "Engine", "Questions", "Correct", "Score %", "Unassisted %", "Boss %", "Hints", "Time (s)", "Source", "Notes"];
+const PROGRESS_QUESTS_HEADER = ["Date", "Quest ID", "Child", "Subject", "Skill", "Topic", "Grade", "Level", "Level name", "Mode", "Engine", "Questions", "Correct", "Score %", "Unassisted %", "Challenge %", "Hints", "Time (s)", "Source", "Notes"];
 const PROGRESS_QUESTIONS_HEADER = ["Date", "Quest ID", "Q#", "Subject", "Skill", "Stage", "Type", "Result", "Points", "Hints", "Time (s)", "Rushed", "Question", "Answer given", "Right answer"];
 const PROGRESS_MILESTONES_HEADER = ["Date", "Milestone", "Domain", "Level", "Score %", "Strengths", "Growth areas", "Source"];
 const RUSHED_SECONDS = 5;
@@ -1523,8 +1523,8 @@ function buildProgressDashboard_(ss, childName) {
     `=IF(COUNT(${scores})<10,"Trends appear after 10 quests ("&COUNT(${scores})&" so far).",` +
     `"Last 5 quests averaged "&TEXT(AVERAGE(${last5}),"0%")&", compared with "&TEXT(AVERAGE(${prev5}),"0%")&" for the 5 before, at level "&E5&".")`);
 
-  // Chart data lives in hidden columns: quest number, score, level and boss accuracy.
-  d.getRange("M9:P9").setValues([["Quest", "Score", "Level", "Boss questions"]]);
+  // Chart data lives in hidden columns: quest number, score, level and Challenge-question accuracy.
+  d.getRange("M9:P9").setValues([["Quest", "Score", "Level", "Challenge questions"]]);
   d.getRange("M10").setFormula(`=IFERROR(SEQUENCE(COUNT(${scores})),"")`);
   d.getRange("N10").setFormula(`=IFERROR(QUERY(${Q}!A2:T,"select N, H, P where N is not null",0),"")`);
   d.hideColumns(13, 4);
@@ -1578,7 +1578,11 @@ function progressRows_(quest, results, score, maxPoints, date, totalTimeSec, pen
   const n = results.length;
   const correct = results.filter(function(r) { return r.status === "correct"; }).length;
   const unassisted = results.filter(function(r) { return r.status === "correct" && !(Number(r.hintsUsed) > 0); }).length;
-  const boss = results.filter(function(r, i) { return /boss/i.test(String((quest.questions[i] || {}).stage || "")); });
+  // Older quests used "Boss Level" for the final stage.
+  const boss = results.filter(function(r, i) {
+    const stage = String((quest.questions[i] || {}).stage || "");
+    return stage === "Challenge" || /boss/i.test(stage);
+  });
   const bossCorrect = boss.filter(function(r) { return r.status === "correct"; }).length;
   const hints = results.reduce(function(sum, r) { return sum + (Number(r.hintsUsed) || 0); }, 0);
   const level = Number(quest.difficultyRating) || "";
@@ -1879,16 +1883,16 @@ function parseNumericAnswer_(text) {
  */
 function generateBar01Seed_(stageIndex, totalCount) {
   const ratio = totalCount > 1 ? stageIndex / (totalCount - 1) : 0.5;
-  let stage = "Core Challenge";
+  let stage = "Practice";
   if (ratio < 0.3) stage = "Warm-up";
-  else if (ratio >= 0.7) stage = "Boss Level";
+  else if (ratio >= 0.7) stage = "Challenge";
 
   let u, k, d;
   if (stage === "Warm-up") {
     u = randInt_(6, 10);
     k = randChoice_([2, 3]);
     d = 0;
-  } else if (stage === "Core Challenge") {
+  } else if (stage === "Practice") {
     u = randInt_(7, 13);
     k = randChoice_([2, 3]);
     d = randChoice_([4, 5, 6, 8]);
