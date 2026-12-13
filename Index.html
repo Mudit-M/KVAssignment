@@ -296,6 +296,27 @@
     .guest-feedback-summary h2 { width: 100%; font-size: 1rem; margin: 0; }
     .quick-link.generation-errors { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
     .classroom-share { display: inline-block; margin-top: 10px; text-decoration: none; }
+    .progress-card summary { cursor: pointer; font-weight: 700; }
+    .progress-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
+    .progress-kpi { background: #f3f7f6; border-radius: 12px; padding: 10px 12px; }
+    .progress-kpi strong { display: block; font-size: 1.35rem; color: var(--text); }
+    .progress-kpi span { font-size: .78rem; color: var(--muted); }
+    .progress-kpi em { font-style: normal; font-size: .78rem; margin-left: 4px; }
+    .progress-kpi em.up { color: #0f6e56; } .progress-kpi em.down { color: #a33a1f; }
+    .progress-block { margin-top: 12px; }
+    .progress-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .progress-legend { text-transform: none; letter-spacing: 0; display: inline-flex; gap: 10px; flex-wrap: wrap; }
+    .progress-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; }
+    .progress-more { margin-top: 12px; }
+    .progress-more > summary { cursor: pointer; font-size: .88rem; color: var(--primary); font-weight: 600; }
+    .skill-row { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 8px; align-items: center; font-size: .85rem; margin-bottom: 6px; }
+    .skill-row .skill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .skill-bar { grid-column: 1 / -1; height: 6px; background: #e4ecea; border-radius: 4px; overflow: hidden; margin-top: -2px; }
+    .skill-bar div { height: 100%; background: var(--primary); }
+    .recent-row { display: flex; justify-content: space-between; gap: 10px; font-size: .85rem; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .recent-row span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recent-row span:last-child { white-space: nowrap; color: var(--muted); }
+    .progress-download { display: inline-block; margin-top: 14px; text-decoration: none; }
     .suggestion-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .85rem; line-height: 1.4; }
     .suggestion-line.hidden { display: none; }
     .suggestion-line span { flex: 1; }
@@ -319,9 +340,6 @@
       <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio – Parent Portal") ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
-        <? if (mode === "guest") { ?>
-        <a id="familyProgressButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
-        <? } ?>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill">
@@ -353,6 +371,27 @@
     <? if (guestGenerationPaused) { ?>
     <p class="guest-notice">New quest drafts are paused for this guest link. You can still finish quests you already have.</p>
     <? } ?>
+
+    <details id="progressCard" class="card progress-card hidden" open>
+      <summary>📈 <?= mode === "owner" ? "Kavya" : (lockedName || "Your child") ?>'s progress</summary>
+      <div id="progressKpis" class="progress-kpis"></div>
+      <div class="progress-block">
+        <div class="progress-label">Score by quest <span id="progressLegend" class="progress-legend"></span></div>
+        <div id="progressTrend"></div>
+      </div>
+      <details class="progress-more">
+        <summary>Skills and recent quests</summary>
+        <div class="progress-block">
+          <div class="progress-label">Accuracy by skill</div>
+          <div id="progressSkills"></div>
+        </div>
+        <div class="progress-block">
+          <div class="progress-label">Recent quests</div>
+          <div id="progressRecent"></div>
+        </div>
+      </details>
+      <a id="progressDownload" class="copy-btn progress-download" href="<?= exportUrl ?>" target="_blank" rel="noopener">⬇️ Download detailed data (CSV)</a>
+    </details>
 
     <? if (mode === "owner") { ?>
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
@@ -529,29 +568,6 @@
     </div>
 
     <? if (mode === "guest") { ?>
-    <details id="familySheetCard" style="margin-top: 20px;">
-      <summary style="cursor:pointer; font-weight:700;">Keep scores in your own Google Sheet (optional)</summary>
-      <div style="margin-top:10px; font-size:0.92rem; color: var(--muted);">
-        <p style="margin:0 0 8px;">Finished quests are added to a Sheet that you own, and no scores are kept on our side. To let the app write to your Sheet, you share it with the account that runs the app, which means that account can also open it. You can remove that access at any time from Share in your Sheet. Without a Sheet, results show on screen only.</p>
-        <ol style="margin:0 0 10px; padding-left:20px;">
-          <li>Press <strong>Create my Sheet</strong>. It opens a new Google Sheet in your own account named <strong>“<?= lockedName ? lockedName + "'s" : "Your child's" ?> Progress Report”</strong>. Use a separate Sheet for each child.
-            <div style="margin-top:6px;"><a id="createSheetBtn" class="copy-btn" href="https://docs.google.com/spreadsheets/create?title=<?= encodeURIComponent((lockedName ? lockedName + "'s" : "My child's") + " Progress Report") ?>" target="_blank" rel="noopener" style="text-decoration:none;">📄 Create my Sheet</a></div></li>
-          <li>In that Sheet, choose <strong>Share</strong> and add <strong id="familyShareEmail">the Google account of whoever sent you this link</strong> as an <strong>Editor</strong>.
-            <button type="button" id="copyShareEmail" class="copy-btn hidden" style="margin-left:6px;" onclick="copyShareAddress()">Copy address</button></li>
-          <li>Paste the Sheet's link below and press Connect.</li>
-        </ol>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input type="text" id="familySheetLink" placeholder="https://docs.google.com/spreadsheets/d/…" aria-label="Link to your Google Sheet" style="flex:1; min-width:220px;" />
-          <button type="button" id="familySheetBtn" class="btn btn-secondary" onclick="connectFamilySheetNow()">Connect</button>
-          <button type="button" id="familySheetOffBtn" class="btn btn-secondary hidden" onclick="disconnectFamilySheetNow()">Disconnect</button>
-        </div>
-        <p id="familySheetStatus" role="status" style="margin: 8px 0 0;"></p>
-        <p style="margin: 8px 0 0;">Use Google Classroom? After you approve a quest, press <strong>Share to Google Classroom</strong> to post it to your own class.</p>
-      </div>
-    </details>
-    <? } ?>
-
-    <? if (mode === "guest") { ?>
     <section aria-labelledby="parentFeedbackTitle" style="margin-top: 20px; text-align: center;">
       <div id="parentFeedbackTitle" style="font-size: 0.85rem; color: var(--muted); margin-bottom: 6px;">How is this working for you?</div>
       <div style="display:flex; gap:8px; justify-content:center;" id="parentRatingRow">
@@ -684,26 +700,73 @@
         .submitParentFeedback(GUEST_KEY, parentRating, comment);
     }
 
-    function showFamilySheetState(connected) {
-      document.getElementById("familySheetBtn").classList.toggle("hidden", connected);
-      document.getElementById("familySheetOffBtn").classList.toggle("hidden", !connected);
-      document.getElementById("familySheetLink").classList.toggle("hidden", connected);
-      if (connected) document.getElementById("familySheetStatus").textContent = "Connected. Each finished quest is added to your Sheet.";
+    // Progress panel: same view on both portals. Hidden until there is at least one finished quest.
+    const LEVEL_COLORS = { Easy: "#9fd8cf", Standard: "#2fa597", Advanced: "#0e7c74", Genius: "#19324d" };
+
+    function loadProgress() {
+      if (MODE === "owner") {
+        if (!getPinValue()) return;
+        google.script.run.withSuccessHandler(renderProgress).withFailureHandler(function() {}).getOwnerProgress(getPinValue());
+      } else if (MODE === "guest") {
+        google.script.run.withSuccessHandler(renderProgress).withFailureHandler(function() {}).getFamilyProgress(GUEST_KEY);
+      }
     }
 
-    function showFamilyProgressLink(url) {
-      const button = document.getElementById("familyProgressButton");
-      if (!button) return;
-      if (url) button.href = url;
-      button.classList.toggle("hidden", !url);
-    }
+    function pct(value) { return value === null || value === undefined ? "–" : Math.round(value * 100) + "%"; }
 
-    function loadOwnerSuggestion() {
-      if (MODE !== "owner" || !getPinValue()) return;
-      google.script.run
-        .withSuccessHandler(function(s) { showFamilySuggestion(s); })
-        .withFailureHandler(function() {})
-        .getOwnerSuggestion(getPinValue());
+    function skillLabel(skill) { return skill === BAR_MODEL_FOCUS ? BAR_MODEL_LABEL : skill; }
+
+    function renderProgress(p) {
+      const card = document.getElementById("progressCard");
+      if (!card) return;
+      showFamilySuggestion(p && p.suggestion);
+      if (!p || !p.quests) { card.classList.add("hidden"); return; }
+      card.classList.remove("hidden");
+
+      let delta = "";
+      if (p.avgRecent !== null && p.avgPrior !== null && p.avgPrior !== undefined) {
+        const d = Math.round((p.avgRecent - p.avgPrior) * 100);
+        if (d) delta = `<em class="${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"} ${Math.abs(d)}</em>`;
+      }
+      const hours = Math.floor(p.minutes / 60);
+      const time = hours ? hours + " h " + (p.minutes % 60) + " m" : p.minutes + " m";
+      document.getElementById("progressKpis").innerHTML = [
+        ["Quests finished", String(p.quests)],
+        ["Score, last 10", pct(p.avgRecent) + delta],
+        ["Right without hints", pct(p.unassistedRecent)],
+        ["Practice time", time]
+      ].map(function(k) { return `<div class="progress-kpi"><strong>${k[1]}</strong><span>${k[0]}</span></div>`; }).join("");
+
+      const trend = p.trend || [];
+      const used = {};
+      const w = 300, hgt = 96, gap = 3;
+      const bw = trend.length ? Math.min(24, (w - gap * (trend.length - 1)) / trend.length) : 0;
+      const bars = trend.map(function(t, i) {
+        const barH = Math.max(2, Math.round(t.score * (hgt - 14)));
+        const color = LEVEL_COLORS[t.levelName] || "#8aa3a0";
+        used[t.levelName || "Other"] = color;
+        const x = i * (bw + gap);
+        return `<rect x="${x}" y="${hgt - barH}" width="${bw}" height="${barH}" rx="2" fill="${color}"><title>${escapeHtml(t.date + " · " + (t.topic || "") + " · " + (t.levelName || "") + " · " + Math.round(t.score * 100) + "%")}</title></rect>`;
+      }).join("");
+      document.getElementById("progressTrend").innerHTML = trend.length
+        ? `<svg viewBox="0 0 ${w} ${hgt}" width="100%" height="${hgt}" preserveAspectRatio="none" role="img" aria-label="Scores for the last ${trend.length} quests">
+             <line x1="0" x2="${w}" y1="${hgt - 0.8 * (hgt - 14)}" y2="${hgt - 0.8 * (hgt - 14)}" stroke="#c9d6d3" stroke-dasharray="3 3" />${bars}</svg>
+           <div class="progress-legend" style="font-size:.75rem;color:var(--muted);">Dashed line = 80%</div>`
+        : "";
+      document.getElementById("progressLegend").innerHTML = Object.keys(used).map(function(k) {
+        return `<span><i style="background:${used[k]}"></i>${escapeHtml(k)}</span>`;
+      }).join("");
+
+      document.getElementById("progressSkills").innerHTML = (p.skills || []).map(function(s) {
+        const acc = s.answered ? s.right / s.answered : 0;
+        return `<div class="skill-row"><span class="skill-name" title="${escapeHtml(skillLabel(s.skill))}">${escapeHtml(skillLabel(s.skill))} <span style="color:var(--muted)">· ${s.answered}</span></span>
+          <span style="text-align:right;font-weight:600;">${pct(acc)}</span><div class="skill-bar"><div style="width:${Math.round(acc * 100)}%"></div></div></div>`;
+      }).join("");
+
+      document.getElementById("progressRecent").innerHTML = (p.recent || []).map(function(r) {
+        const result = r.pending ? "waiting for review" : r.correct + "/" + r.questions + (r.score !== null ? " · " + pct(r.score) : "");
+        return `<div class="recent-row"><span>${escapeHtml(r.date)} · ${escapeHtml(skillLabel(r.topic))}${r.levelName ? " · " + escapeHtml(r.levelName) : ""}</span><span>${escapeHtml(result)}</span></div>`;
+      }).join("");
     }
 
     // Shows a one-line suggestion under the Level picker, only when there is enough recent practice to make one.
@@ -749,73 +812,7 @@
       };
     }
 
-    function copyShareAddress() {
-      const address = document.getElementById("familyShareEmail").textContent.trim();
-      const button = document.getElementById("copyShareEmail");
-      const done = function() { button.textContent = "Copied"; setTimeout(function() { button.textContent = "Copy address"; }, 2000); };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(address).then(done, function() { window.prompt("Copy this address:", address); });
-      } else {
-        window.prompt("Copy this address:", address);
-      }
-    }
-
-    function loadFamilySheetStatus() {
-      if (!document.getElementById("familySheetCard")) return;
-      google.script.run
-        .withSuccessHandler(function(res) {
-          if (res && res.shareEmail) {
-            document.getElementById("familyShareEmail").textContent = res.shareEmail;
-            document.getElementById("copyShareEmail").classList.remove("hidden");
-          }
-          showFamilySheetState(Boolean(res && res.connected));
-          showFamilyProgressLink(res && res.sheetUrl);
-          showFamilySuggestion(res && res.suggestion);
-        })
-        .withFailureHandler(function() {})
-        .getFamilySheetStatus(GUEST_KEY);
-    }
-
-    function connectFamilySheetNow() {
-      const status = document.getElementById("familySheetStatus");
-      const link = (document.getElementById("familySheetLink").value || "").trim();
-      if (!link) { status.textContent = "Paste your Sheet's link first."; return; }
-      const button = document.getElementById("familySheetBtn");
-      button.disabled = true;
-      status.textContent = "Checking…";
-      google.script.run
-        .withSuccessHandler(function(res) {
-          button.disabled = false;
-          if (res && res.ok) {
-            document.getElementById("familySheetLink").value = "";
-            showFamilySheetState(true);
-            loadFamilySheetStatus();
-          } else {
-            status.textContent = (res && res.message) || "Couldn't connect that Sheet.";
-          }
-        })
-        .withFailureHandler(function() {
-          button.disabled = false;
-          status.textContent = "Couldn't connect that Sheet. Please try again.";
-        })
-        .connectFamilySheet(GUEST_KEY, link);
-    }
-
-    function disconnectFamilySheetNow() {
-      google.script.run
-        .withSuccessHandler(function() {
-          document.getElementById("familySheetStatus").textContent = "Disconnected. Your Sheet and its rows stay yours.";
-          showFamilySheetState(false);
-          showFamilyProgressLink("");
-          showFamilySuggestion(null);
-        })
-        .withFailureHandler(function() {
-          document.getElementById("familySheetStatus").textContent = "Couldn't disconnect. Please try again.";
-        })
-        .disconnectFamilySheet(GUEST_KEY);
-    }
-
-    loadFamilySheetStatus();
+    if (MODE === "guest") loadProgress();
 
     function isGuestMode() {
       const name = (document.getElementById("studentName").value || "").trim();
@@ -890,7 +887,7 @@
 
     function saveParentPin(pin) {
       localStorage.setItem("kqa_pin", pin);
-      loadOwnerSuggestion();
+      loadProgress();
       loadGuestLinks();
       loadQuickLinks();
       loadGuestFeedbackSummary();
@@ -955,13 +952,14 @@
         return;
       }
       el.innerHTML = links.map(function(link, index) {
-        const url = guestLinkBaseUrl ? guestLinkBaseUrl + "?build=" + encodeURIComponent(link.key) : "";
+        const url = guestLinkBaseUrl && link.token ? guestLinkBaseUrl + "?build=" + encodeURIComponent(link.token) : "";
         return `
           <div class="guest-entry">
             <div class="guest-meta">
               <strong>${escapeHtml(link.studentName)}</strong>
               <span class="guest-usage">${escapeHtml(link.gradeLevel || "3rd Grade")}</span>
               ${renderGuestUsage(link.usage)}
+              ${link.reportUrl ? `<a class="guest-usage" href="${escapeHtml(link.reportUrl)}" target="_blank" rel="noopener">📊 Report</a>` : ""}
             </div>
             <details class="guest-usage guest-link-details">
               <summary>Link &amp; settings</summary>
@@ -1339,7 +1337,7 @@
       if (savedPin) document.getElementById("parentPin").value = savedPin;
       loadGuestLinks();
       loadQuickLinks();
-      loadOwnerSuggestion();
+      loadProgress();
       loadGuestFeedbackSummary();
     }
     let savedRouting = null;

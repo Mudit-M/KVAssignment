@@ -848,8 +848,8 @@
       const sheetNote = document.getElementById("familySheetNote");
       if (sheetNote) {
         sheetNote.textContent = res.familySheet === "saved"
-          ? "Saved to your family Sheet."
-          : (res.familySheet === "failed" ? "Couldn't save to your family Sheet. A grown-up can check that it's still shared as Editor." : "");
+          ? "Saved to your progress report."
+          : (res.familySheet === "failed" ? "Couldn't save to your progress report this time." : "");
       }
 
       const container = document.getElementById("breakdownContainer");
