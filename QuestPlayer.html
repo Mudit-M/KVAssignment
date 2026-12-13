@@ -402,6 +402,62 @@
       activeSince = now;
     }
 
+    // Answers, hints and time are kept in this browser until the quest is submitted, so a reload or a closed lid
+    // doesn't lose work. Storage can be blocked in embedded pages, so every access is guarded.
+    const SAVE_KEY = "kqs_" + QUEST_ID;
+    let restoring = false;
+
+    function saveProgress() {
+      if (!questData || restoring) return;
+      const answers = questData.questions.map(function(q, i) {
+        if (q.type === "mcq") {
+          const radios = Array.from(document.querySelectorAll(`input[name="q_${i}"]`));
+          return radios.findIndex(function(r) { return r.checked; });
+        }
+        const box = document.getElementById(`open_${i}`);
+        return box ? box.value : "";
+      });
+      if (activeIdx >= 0 && activeSince) {
+        const now = Date.now();
+        timeSpent[activeIdx] += (now - activeSince) / 1000;
+        activeSince = now;
+      }
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ answers: answers, hints: hintsShown, time: timeSpent, savedAt: Date.now() }));
+      } catch (e) {}
+    }
+
+    function clearProgress() {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    }
+
+    function restoreProgress() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch (e) { saved = null; }
+      if (!saved || !Array.isArray(saved.answers) || saved.answers.length !== questData.questions.length) return;
+      restoring = true;
+      questData.questions.forEach(function(q, i) {
+        const value = saved.answers[i];
+        if (q.type === "mcq") {
+          const radios = document.querySelectorAll(`input[name="q_${i}"]`);
+          if (typeof value === "number" && value >= 0 && radios[value]) {
+            radios[value].checked = true;
+            selectRadio(i, value, radios.length);
+          }
+        } else {
+          const box = document.getElementById(`open_${i}`);
+          if (box && typeof value === "string") box.value = value;
+        }
+        const shown = Math.min(Number((saved.hints || [])[i]) || 0, (q.hints || []).length);
+        for (let h = 0; h < shown; h++) revealHint(i);
+      });
+      timeSpent = questData.questions.map(function(q, i) { return Number((saved.time || [])[i]) || 0; });
+      activeIdx = -1;
+      activeSince = 0;
+      restoring = false;
+      updateQuestProgress();
+    }
+
     function revealHint(idx) {
       const hints = (questData.questions[idx].hints || []);
       if (hintsShown[idx] >= hints.length) return;
@@ -411,6 +467,7 @@
       li.textContent = hints[hintsShown[idx]];
       list.appendChild(li);
       hintsShown[idx]++;
+      saveProgress();
       const btn = document.getElementById(`hintBtn_${idx}`);
       if (hintsShown[idx] >= hints.length) btn.classList.add("hidden");
       else btn.textContent = "💡 Another hint";
@@ -646,8 +703,11 @@
       activeIdx = -1;
       activeSince = 0;
       questStartedAt = Date.now();
-      container.oninput = updateQuestProgress;
+      container.oninput = function() { updateQuestProgress(); saveProgress(); };
+      container.onchange = saveProgress;
+      restoreProgress();
       updateQuestProgress();
+      if (!window.__progressTimer) window.__progressTimer = setInterval(saveProgress, 15000);
       document.getElementById("questView").classList.remove("hidden");
 
       if (q.speedMode && q.timeLimitSeconds) {
@@ -745,6 +805,8 @@
       google.script.run
         .withSuccessHandler(function(result) {
           document.getElementById("suspenseOverlay").classList.add("hidden");
+          clearProgress();
+          if (window.__progressTimer) clearInterval(window.__progressTimer);
           renderResults(result);
         })
         .withFailureHandler(function(err) {
