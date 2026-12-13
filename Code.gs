@@ -560,7 +560,7 @@ function setGuestModelRates(rates) {
 
 /**
  * Serves About, the quest player, or the builder based on the request parameters.
- * About: ?page=about or ?about=1. Player: ?quest=<id>.
+ * About: ?page=about or ?about=1. Player: ?quest=<link token> (older links: ?quest=<code>).
  * Builder: ?admin=<owner key> or ?build=<guest key>.
  */
 function doGet(e) {
@@ -1066,7 +1066,9 @@ function publishQuestFromWebApp(data) {
     // Links go to children and parents, so they must use the public /exec URL, never the owner-only /dev URL.
     const serviceUrl = ScriptApp.getService().getUrl();
     const webAppBaseUrl = guestLinkBaseUrl_(serviceUrl) || serviceUrl;
-    const studentUrl = `${webAppBaseUrl}?quest=${encodeURIComponent(questId)}`;
+    // The link carries a random 128-bit token, not the readable code, so links can't be guessed.
+    const linkToken = Utilities.getUuid().replace(/-/g, "");
+    const studentUrl = `${webAppBaseUrl}?quest=${linkToken}`;
 
     let courseWorkId = null;
     if (courseId && !skipClassroom) {
@@ -1107,11 +1109,14 @@ function publishQuestFromWebApp(data) {
       props.setProperty("QUEST_PTR_" + questId, JSON.stringify({
         questId: questId,
         driveFileId: driveFileId,
+        token: linkToken,
         status: "assigned"
       }));
     } else {
+      storedQuest.linkToken = linkToken;
       props.setProperty("ASSIGNMENT_" + questId, JSON.stringify(storedQuest));
     }
+    props.setProperty("QUEST_TOK_" + linkToken, questId);
 
     // Clear the nightly draft pointer once the primary learner’s draft is published.
     if (!isGuest && data.prebuiltAt) {
@@ -1125,6 +1130,7 @@ function publishQuestFromWebApp(data) {
       studentName: studentName,
       isGuest: isGuest,
       skippedClassroom: skipClassroom,
+      classroomFailed: Boolean(courseId && !skipClassroom && !courseWorkId),
       publishedUrl: studentUrl,
       courseWorkId: courseWorkId
     };
@@ -1137,7 +1143,7 @@ function publishQuestFromWebApp(data) {
  * Loads an active quest and sends the player its questions without the answer key.
  */
 function getQuestForStudent(questId) {
-  const cleanId = String(questId || "").trim();
+  const cleanId = resolveQuestRef_(questId);
   const loaded = loadArchivedQuest_(cleanId);
   if (!loaded || !loaded.quest) {
     return { found: false };
@@ -1238,7 +1244,7 @@ function evaluateOpenEndedBatch_(quest, openItems) {
  * Guest results go only to the family’s own Sheet, when they connected one. Primary learner results also update mastery and Classroom when configured.
  */
 function submitStudentQuest(questId, submissionPayload) {
-  const cleanId = String(questId || "").trim();
+  const cleanId = resolveQuestRef_(questId);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
 
@@ -1438,7 +1444,7 @@ function submitStudentQuest(questId, submissionPayload) {
 function submitGuestFeedback(questId, title, studentName, rating, comment) {
   try {
     const props = PropertiesService.getScriptProperties();
-    const cleanId = String(questId || "").trim();
+    const cleanId = resolveQuestRef_(questId);
     // Only accept feedback for a quest this app actually issued.
     if (!cleanId || (!props.getProperty("QUEST_PTR_" + cleanId) && !props.getProperty("ASSIGNMENT_" + cleanId))) {
       return { success: false };
@@ -1831,7 +1837,7 @@ function suggestNextFromProgress_(quests, questions) {
 
   const level = Number(latest[7]);
   const comparable = new Set(eligible.filter(function(row) {
-    return row[3] === latest[3] && row[4] === latest[4] && row[6] === latest[6] &&
+    return row[2] === latest[2] && row[3] === latest[3] && row[4] === latest[4] && row[6] === latest[6] &&
       Number(row[7]) === level && row[9] === latest[9];
   }).map(function(row) { return String(row[1]); }));
 
@@ -2377,14 +2383,36 @@ function generateSeededBar01Quest_(cfg) {
 function archiveQuestToDrive_(folderId, questObj) {
   try {
     const folder = DriveApp.getFolderById(folderId);
-    const safeName = String(questObj.studentName || "student").replace(/[^a-zA-Z0-9]/g, "");
-    const fileName = `${questObj.questId}_${safeName}.json`;
+    // No child name in the file name.
+    const fileName = `${questObj.questId}.json`;
     const file = folder.createFile(fileName, JSON.stringify(questObj), MimeType.PLAIN_TEXT);
     return file.getId();
   } catch (e) {
     Logger.log("⚠️ Could not archive quest to Drive: " + e.message);
     return "";
   }
+}
+
+/**
+ * Turns the value in a quest link into the quest code. New links carry a random token. A bare code is accepted only
+ * for quests created before tokens existed, so a guessed code never opens a newer quest.
+ */
+function resolveQuestRef_(ref) {
+  const value = String(ref || "").trim();
+  if (!value) return "";
+  const props = PropertiesService.getScriptProperties();
+  if (/^[a-f0-9]{32}$/.test(value)) return props.getProperty("QUEST_TOK_" + value) || "";
+  const ptrRaw = props.getProperty("QUEST_PTR_" + value);
+  if (ptrRaw) {
+    try { if (JSON.parse(ptrRaw).token) return ""; } catch (e) { return ""; }
+    return value;
+  }
+  const legacyRaw = props.getProperty("ASSIGNMENT_" + value);
+  if (legacyRaw) {
+    try { if (JSON.parse(legacyRaw).linkToken) return ""; } catch (e) { return ""; }
+    return value;
+  }
+  return "";
 }
 
 /**
@@ -2600,7 +2628,12 @@ function cleanupScriptProperties(dryRun) {
       if (key.indexOf("QUEST_PTR_") === 0) {
         const ptr = JSON.parse(all[key]);
         const doneAt = ptr.completedAt ? Date.parse(ptr.completedAt) : NaN;
-        if (ptr.status === "completed" && !isNaN(doneAt) && now - doneAt > 30 * DAY) drop(key, "donePointers");
+        if (ptr.status === "completed" && !isNaN(doneAt) && now - doneAt > 30 * DAY) {
+          drop(key, "donePointers");
+          if (ptr.token && all["QUEST_TOK_" + ptr.token]) drop("QUEST_TOK_" + ptr.token, "donePointers");
+        }
+      } else if (key.indexOf("QUEST_TOK_") === 0) {
+        if (!all["QUEST_PTR_" + all[key]] && !all["ASSIGNMENT_" + all[key]]) drop(key, "donePointers");
       } else if (key.indexOf("GUEST_CONTROLS_") === 0) {
         if (!guestKeys[key.slice("GUEST_CONTROLS_".length)]) drop(key, "orphanGuestSettings");
       } else if (key.indexOf("GUEST_SHEET_") === 0) {
