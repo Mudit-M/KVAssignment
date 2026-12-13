@@ -393,6 +393,7 @@
       pattern: "Find the pattern", guess_and_check: "Guess and check", logic: "Logic clues", multi_step: "Step by step"
     };
     // Per-question tracking: hints revealed and seconds spent while the question was the one in use.
+    const HINTS_ENABLED = <?= hintsEnabled ? "true" : "false" ?>;
     let hintsShown = [];
     let timeSpent = [];
     let activeIdx = -1;
@@ -465,6 +466,7 @@
     }
 
     function revealHint(idx) {
+      if (!HINTS_ENABLED) return;
       const hints = (questData.questions[idx].hints || []);
       if (hintsShown[idx] >= hints.length) return;
       setActiveQuestion(idx);
@@ -697,7 +699,7 @@
           <div class="q-text">${escapeHtml(item.question)}</div>
           ${renderDiagram(item.diagram) || renderBarModel(item.visualSpec)}
           <div>${inputHtml}</div>
-          ${(item.hints && item.hints.length) ? `<button type="button" class="hint-btn" id="hintBtn_${idx}" onclick="revealHint(${idx})">💡 Need a hint?</button><ol class="hint-list" id="hints_${idx}"></ol>` : ""}
+          ${(HINTS_ENABLED && item.hints && item.hints.length) ? `<button type="button" class="hint-btn" id="hintBtn_${idx}" onclick="revealHint(${idx})">💡 Need a hint?</button><ol class="hint-list" id="hints_${idx}"></ol>` : ""}
         `;
         card.addEventListener("focusin", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
         card.addEventListener("pointerdown", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
