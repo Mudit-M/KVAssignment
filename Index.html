@@ -383,6 +383,7 @@
           <span id="modeBadge" class="badge badge-guest hidden"></span>
           <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
           <? if (mode === "owner") { ?>
+          <a id="adminSheetButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
           <label class="pin-pill">
             Parent PIN
             <input type="password" id="parentPin" value="" autocomplete="off"
@@ -394,12 +395,6 @@
       </div>
       <div class="studio-art" aria-hidden="true"><span>🧭</span></div>
     </header>
-    <? if (mode === "owner") { ?>
-    <nav id="ownerLinks" class="owner-links hidden" aria-label="My links">
-      <span class="owner-links-label">My links</span>
-      <a id="adminSheetButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
-    </nav>
-    <? } ?>
 
     <div id="statusBanner" class="status-banner"></div>
     <? if (guestNotice) { ?>
@@ -1240,7 +1235,6 @@
       if (adminButton && admin) {
         adminButton.href = admin.url;
         adminButton.classList.remove("hidden");
-        document.getElementById("ownerLinks").classList.remove("hidden");
       }
       const icons = { feedback: "💬", errors: "⚠️" };
       document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress" && l.id !== "admin"; }).map(function(l) {
