@@ -353,9 +353,9 @@ function getAdminQuickLinksFromWebApp(parentPin) {
       const sheet = ss.getSheetByName(name);
       return sheet ? `${ss.getUrl()}#gid=${sheet.getSheetId()}` : "";
     };
-    // PROGRESS_SPREADSHEET_ID points at the new progress Sheet once it exists; until then the tracker tab is used.
+    // Kavya's progress Sheet.
     const progressId = props.getProperty("PROGRESS_SPREADSHEET_ID");
-    const progressUrl = progressId ? SpreadsheetApp.openById(progressId).getUrl() : (tabUrl("Assignments Tracker") || ss.getUrl());
+    const progressUrl = progressId ? SpreadsheetApp.openById(progressId).getUrl() : ss.getUrl();
     links.push({ id: "progress", label: "Progress Report", url: progressUrl });
     [["feedback", "Guest Feedback"]].forEach(function(pair) {
       const url = tabUrl(pair[1]);
@@ -1032,10 +1032,6 @@ function publishQuestFromWebApp(data) {
       props.deleteProperty("PREBUILT_NEXT_FILE_ID");
     }
 
-    if (!isGuest) {
-      logToMasterSpreadsheet_(spreadsheetId, questId, data, studentUrl);
-    }
-
     return {
       success: true,
       questId: questId,
@@ -1307,12 +1303,6 @@ function submitStudentQuest(questId, submissionPayload) {
       if (pointer && pointer.driveFileId) DriveApp.getFileById(pointer.driveFileId).setTrashed(true);
     });
   } else {
-    safely_("Master sheet update", function() {
-      updateMasterSpreadsheet_(spreadsheetId, quest.questId, equivalentCorrect, accuracyPct, completedDate, aiFallbackUsed, totalTimeSec);
-    });
-    safely_("Mastery log", function() {
-      logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate);
-    });
     safely_("Progress Sheet", function() {
       const progressId = props.getProperty("PROGRESS_SPREADSHEET_ID");
       if (progressId) logResultToProgressSheet_(progressId, quest, results, totalScore, maxScore, completedDate, totalTimeSec, aiFallbackUsed);
@@ -1697,161 +1687,10 @@ function getFamilySheetStatus(guestKey) {
   return { connected: Boolean(getFamilySheetId_(key)), shareEmail: familyShareEmail_() };
 }
 
-/** Normalizes a Sheets date cell or "yyyy-MM-dd HH:mm" text to "yyyy-MM-dd". */
-function dayOf_(value) {
-  if (value instanceof Date) return Utilities.formatDate(value, "America/New_York", "yyyy-MM-dd");
-  return String(value || "").trim().split(/[ T]/)[0];
-}
-
-function pctValue_(value) {
-  if (typeof value === "number") return value > 1 ? value / 100 : value;
-  const m = String(value || "").match(/([\d.]+)\s*%/);
-  return m ? Number(m[1]) / 100 : "";
-}
-
-/**
- * Turns the old Assignments Tracker, QuestionAttempts and Evaluations Log rows into progress-Sheet rows.
- * Quest codes were reused, so per-question attempts are matched to the newest tracker row with the same
- * code on or before the attempt date. Tracker rows whose score belonged to a later quest are skipped.
- */
-function buildImportedHistory_(trackerRows, attemptRows, evalRows, childName) {
-  const report = { quests: 0, questions: 0, skipped: [], milestones: 0 };
-  const tracker = trackerRows.slice(1).filter(function(r) { return String(r[0]).trim(); }).map(function(r, i) {
-    return { idx: i, code: String(r[0]).trim(), day: dayOf_(r[1]), title: String(r[2] || ""), style: String(r[3] || ""),
-      topic: String(r[4] || ""), oldLevel: Number(r[5]) || 0, problems: Number(r[6]) || 0, correct: r[7],
-      accuracy: r[8], status: String(r[9] || ""), notes: String(r[11] || ""), used: false };
-  });
-
-  const groups = [];
-  const byKey = {};
-  attemptRows.slice(1).forEach(function(r) {
-    const code = String(r[1] || "").trim();
-    if (!code) return;
-    const key = code + "|" + dayOf_(r[0]);
-    if (!byKey[key]) {
-      byKey[key] = { code: code, day: dayOf_(r[0]), stamp: r[0], rows: [] };
-      groups.push(byKey[key]);
-    }
-    byKey[key].rows.push(r);
-  });
-
-  function describe(t) {
-    const topicMatch = t.topic.match(/^\[([^\]]+)\]\s*(.*)$/);
-    const level = { 1: 3, 2: 5, 3: 7 }[t.oldLevel] || "";
-    const engine = (t.notes.match(/Engine:\s*([^|]+)/) || [])[1] || "";
-    const grade = (t.notes.match(/Grade:\s*([^|]+)/) || [])[1] || "";
-    return {
-      subject: topicMatch ? topicMatch[1].trim() : "Math",
-      topic: topicMatch ? topicMatch[2].trim() : t.topic,
-      level: level, engine: engine.trim(), grade: grade.trim(),
-      mode: /puzzle/i.test(t.style) ? "Puzzle" : "Standard"
-    };
-  }
-
-  const questRows = [];
-  const questionRows = [];
-  groups.forEach(function(g) {
-    const candidates = tracker.filter(function(t) { return t.code === g.code && t.day <= g.day; });
-    const t = candidates.length ? candidates[candidates.length - 1] : null;
-    if (t) t.used = true;
-    const info = t ? describe(t) : { subject: "", topic: "", level: "", engine: "", grade: "", mode: "" };
-    const timeKnown = g.rows.some(function(r) { return Number(r[10]) > 0; });
-    const n = g.rows.length;
-    const correct = g.rows.filter(function(r) { return String(r[7]) === "correct"; }).length;
-    const unassisted = g.rows.filter(function(r) { return String(r[7]) === "correct" && String(r[9]) !== "YES"; }).length;
-    const skillId = String(g.rows[0][3] || "");
-    const skill = skillId && skillId !== "UNSPECIFIED" ? skillId : info.topic;
-    const points = g.rows.reduce(function(s, r) { return s + (Number(r[6]) || 0); }, 0);
-    const date = g.day + (String(g.stamp).match(/\d{1,2}:\d{2}/) ? " " + String(g.stamp).match(/\d{1,2}:\d{2}/)[0] : "");
-    const notes = ["Imported"];
-    if (info.level) notes.push("level estimated from the old easy/medium/hard setting");
-    if (!timeKnown) notes.push("time and hints were not recorded");
-    questRows.push([date, g.code, childName, info.subject, skill, info.topic, info.grade, info.level, levelName_(info.level), info.mode, info.engine,
-      n, correct, n ? points / (n * 10) : "", timeKnown && n ? unassisted / n : "", "",
-      timeKnown ? g.rows.reduce(function(s, r) { return s + (Number(r[8]) || 0); }, 0) : "",
-      timeKnown ? g.rows.reduce(function(s, r) { return s + (Number(r[10]) || 0); }, 0) : "",
-      "Imported", notes.join("; ")]);
-    g.rows.forEach(function(r) {
-      const secs = Number(r[10]) || 0;
-      questionRows.push([date, g.code, Number(r[4]) || "", info.subject, skill, "", String(r[5] || ""), String(r[7] || ""), Number(r[6]) || 0,
-        timeKnown ? Number(r[8]) || 0 : "", timeKnown ? secs : "", timeKnown && secs > 0 ? (secs < RUSHED_SECONDS ? "Yes" : "No") : "",
-        "", String(r[11] || ""), String(r[12] || "")]);
-    });
-  });
-
-  tracker.forEach(function(t) {
-    if (t.used || !/completed/i.test(t.status)) return;
-    if (/^[AG]\d+$/.test(t.code)) {
-      report.skipped.push(t.code + " (" + t.day + "): its score belonged to a later quest with the same code");
-      return;
-    }
-    const info = describe(t);
-    const pct = pctValue_(t.accuracy);
-    questRows.push([t.day, t.code, childName, info.subject, info.topic, info.topic, info.grade, info.level, levelName_(info.level), info.mode, info.engine,
-      t.problems, Number(t.correct) || "", pct, "", "", "", "", "Imported",
-      "Imported; summary only" + (info.level ? "; level estimated from the old easy/medium/hard setting" : "")]);
-  });
-
-  questRows.sort(function(a, b) { return String(a[0]) < String(b[0]) ? -1 : (String(a[0]) > String(b[0]) ? 1 : 0); });
-
-  const milestoneRows = (evalRows || []).slice(1).filter(function(r) { return String(r[0]).trim(); }).map(function(r) {
-    return [dayOf_(r[1]), String(r[2] || ""), String(r[3] || ""), String(r[4] || ""), pctValue_(r[7]), String(r[10] || ""), String(r[11] || ""), String(r[12] || "")];
-  });
-
-  report.quests = questRows.length;
-  report.questions = questionRows.length;
-  report.milestones = milestoneRows.length;
-  return { questRows: questRows, questionRows: questionRows, milestoneRows: milestoneRows, report: report };
-}
-
-/**
- * Run once from the editor. Creates "Kavya's Progress Report" next to the admin spreadsheet, fills it with her history
- * in the new format, copies the Skill Progression Roadmap and Longitudinal Evolution tabs, and points the app (and the Progress Report button) at it. The old tabs are not changed.
- */
-function createKavyaProgressSheet() {
-  assertEditorRun_();
-  const props = PropertiesService.getScriptProperties();
-  const existing = props.getProperty("PROGRESS_SPREADSHEET_ID");
-  if (existing) throw new Error("Kavya's progress Sheet already exists: https://docs.google.com/spreadsheets/d/" + existing);
-
-  const adminId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
-  const admin = SpreadsheetApp.openById(adminId);
-  const read = function(name) {
-    const sheet = admin.getSheetByName(name);
-    return sheet && sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [[]];
-  };
-  const history = buildImportedHistory_(read("Assignments Tracker"), read("QuestionAttempts"), read("Evaluations Log"), "Kavya");
-
-  const ss = SpreadsheetApp.create("Kavya's Progress Report");
-  try {
-    const parent = DriveApp.getFileById(adminId).getParents();
-    if (parent.hasNext()) DriveApp.getFileById(ss.getId()).moveTo(parent.next());
-  } catch (e) {
-    Logger.log("⚠️ Left the new Sheet in My Drive: " + e.message);
-  }
-  const tabs = ensureProgressSheet_(ss, "Kavya");
-  appendRows_(tabs.questions, history.questionRows);
-  appendRows_(tabs.quests, history.questRows);
-  appendRows_(ss.getSheetByName(PROGRESS_MILESTONES_TAB), history.milestoneRows);
-  ss.getSheetByName(PROGRESS_MILESTONES_TAB).getRange("E2:E").setNumberFormat("0%");
-
-  // Your hand-kept planning tabs move across unchanged.
-  ["Skill Progression Roadmap", "Longitudinal Evolution"].forEach(function(name) {
-    const source = admin.getSheetByName(name);
-    if (source && !ss.getSheetByName(name)) source.copyTo(ss).setName(name);
-  });
-
-  props.setProperty("PROGRESS_SPREADSHEET_ID", ss.getId());
-  Logger.log("✅ Created " + ss.getUrl());
-  Logger.log("Imported " + history.report.quests + " quests, " + history.report.questions + " questions, " + history.report.milestones + " milestones.");
-  history.report.skipped.forEach(function(s) { Logger.log("Skipped " + s); });
-  return ss.getUrl();
-}
-
 /**
  * Returns the next quest code. Codes must never repeat: results are matched to the tracker row by code, and
  * the counter can be lost when Script Properties are cleared or the project is redeployed.
- * A code is skipped when a quest pointer still uses it or, for the owner, when the Assignments Tracker already has it.
+ * A code is skipped when a quest pointer still uses it or, for the owner, when Kavya's progress Sheet already has it.
  */
 function util_nextUnusedCode_(counterKey, prefix, usedCodes) {
   const props = PropertiesService.getScriptProperties();
@@ -1865,14 +1704,15 @@ function util_nextUnusedCode_(counterKey, prefix, usedCodes) {
   return { code: code, counter: counter };
 }
 
-/** Quest codes already in column A of the owner's Assignments Tracker. */
+/** Quest codes already in the Quests tab of Kavya's progress Sheet. */
 function trackerCodes_() {
   const used = {};
   try {
-    const id = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
-    const sheet = SpreadsheetApp.openById(id).getSheetByName("Assignments Tracker");
+    const id = PropertiesService.getScriptProperties().getProperty("PROGRESS_SPREADSHEET_ID");
+    if (!id) return used;
+    const sheet = SpreadsheetApp.openById(id).getSheetByName(PROGRESS_QUESTS_TAB);
     if (!sheet || sheet.getLastRow() < 2) return used;
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().forEach(function(r) { used[String(r[0]).trim()] = true; });
+    sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getValues().forEach(function(r) { used[String(r[0]).trim()] = true; });
   } catch (e) {
     Logger.log("⚠️ Could not read existing quest codes: " + e.message);
   }
@@ -1949,69 +1789,6 @@ function publishClassroomAssignment_(courseId, greeting, title, questUrl, maxPoi
   } catch (e) {
     Logger.log("❌ Error publishing CourseWork to Classroom: " + e.message);
     return null;
-  }
-}
-
-/**
- * Creates an Assigned row for the primary learner’s quest.
- */
-function logToMasterSpreadsheet_(spreadsheetId, questId, data, url) {
-  try {
-    const ss = SpreadsheetApp.openById(spreadsheetId);
-    const sheet = ss.getSheetByName("Assignments Tracker");
-    if (!sheet) return;
-
-    const today = Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd");
-    const topicLabel = data.subject && data.subject !== "Math"
-      ? `[${data.subject}] ${data.topic}`
-      : data.topic;
-
-    sheet.appendRow([
-      questId,
-      today,
-      data.title,
-      data.style || "puzzle",
-      topicLabel,
-      data.difficulty === "hard" ? 3 : (data.difficulty === "easy" ? 1 : 2),
-      data.questions.length,
-      "",
-      "",
-      "Assigned",
-      "",
-      `Grade: ${data.gradeLevel || "3rd Grade"} | Subskill: ${data.subskillId || "General"} | Verifier: ${data.verifierStatus || "Standard"} | Engine: ${data.source} | Quest: ${url}`
-    ]);
-  } catch (e) {
-    Logger.log("❌ Error appending to Master Spreadsheet: " + e.message);
-  }
-}
-
-/**
- * Updates the existing assignment row by quest ID after grading.
- */
-function updateMasterSpreadsheet_(spreadsheetId, questId, equivalentCorrect, pct, date, isPending, totalTimeSec) {
-  try {
-    const ss = SpreadsheetApp.openById(spreadsheetId);
-    const sheet = ss.getSheetByName("Assignments Tracker");
-    if (!sheet) return;
-
-    const data = sheet.getDataRange().getValues();
-    // Search from the bottom so an older row with a reused code is never overwritten.
-    for (let i = data.length - 1; i >= 1; i--) {
-      if (String(data[i][0]) === String(questId)) {
-        const totalQuestions = data[i][6];
-        sheet.getRange(i + 1, 8).setValue(isPending ? "" : equivalentCorrect);
-        sheet.getRange(i + 1, 9).setValue(pct);
-        sheet.getRange(i + 1, 10).setValue(isPending ? "Pending Review" : "Completed");
-        sheet.getRange(i + 1, 12).setValue(
-          isPending
-            ? `Submitted ${date} — AI grader busy; review in Classroom/logs`
-            : `Score: ${equivalentCorrect}/${totalQuestions} pts (${pct}) | Time: ${totalTimeSec}s`
-        );
-        break;
-      }
-    }
-  } catch (e) {
-    Logger.log("❌ Error updating Master Spreadsheet: " + e.message);
   }
 }
 
@@ -2450,110 +2227,6 @@ function loadArchivedQuest_(questId) {
   const legacyRaw = props.getProperty("ASSIGNMENT_" + questId);
   if (!legacyRaw) return null;
   return { quest: JSON.parse(legacyRaw), pointer: { legacy: true } };
-}
-
-/**
- * Appends item results and rebuilds MasteryState from the full QuestionAttempts sheet.
- */
-function logQuestionAttemptsAndMastery_(spreadsheetId, quest, results, completedDate) {
-  try {
-    const ss = SpreadsheetApp.openById(spreadsheetId);
-    let qSheet = ss.getSheetByName("QuestionAttempts");
-    if (!qSheet) {
-      qSheet = ss.insertSheet("QuestionAttempts");
-      qSheet.appendRow([
-        "Timestamp", "QuestId", "Student", "SubskillId", "QuestionIdx",
-        "Type", "Points", "Status", "HintsUsed", "Assisted", "TimeSpentSec", "StudentAnswer", "ExpectedAnswer"
-      ]);
-    }
-
-    results.forEach(function(r) {
-      qSheet.appendRow([
-        completedDate,
-        quest.questId,
-        quest.studentName,
-        r.subskillId || "UNSPECIFIED",
-        r.index + 1,
-        r.type,
-        r.points,
-        r.status,
-        r.hintsUsed,
-        r.assisted ? "YES" : "NO",
-        r.timeSpentSec,
-        r.studentAnswer,
-        r.expectedAnswer
-      ]);
-    });
-
-    const allRows = qSheet.getDataRange().getValues();
-    const agg = {};
-    for (let i = 1; i < allRows.length; i++) {
-      const stu = String(allRows[i][2]);
-      const sub = String(allRows[i][3]);
-      if (!sub || sub === "UNSPECIFIED") continue;
-      const key = stu + "||" + sub;
-      if (!agg[key]) {
-        agg[key] = {
-          student: stu,
-          subskillId: sub,
-          totalItems: 0,
-          unassistedItems: 0,
-          unassistedCorrect: 0,
-          totalTimeUnassisted: 0,
-          sessions: {}
-        };
-      }
-      const rec = agg[key];
-      rec.totalItems++;
-      rec.sessions[String(allRows[i][1])] = true;
-      const isAssisted = String(allRows[i][9]) === "YES";
-      const pts = Number(allRows[i][6]) || 0;
-      const sec = Number(allRows[i][10]) || 0;
-
-      if (!isAssisted) {
-        rec.unassistedItems++;
-        if (pts === 10) rec.unassistedCorrect++;
-        rec.totalTimeUnassisted += sec;
-      }
-    }
-
-    let mSheet = ss.getSheetByName("MasteryState");
-    if (!mSheet) {
-      mSheet = ss.insertSheet("MasteryState");
-    } else {
-      mSheet.clearContents();
-    }
-    mSheet.appendRow([
-      "Student", "SubskillId", "UnassistedItems", "UnassistedCorrect",
-      "UnassistedPct", "SessionsCount", "Status", "AvgUnassistedSec", "LastUpdated"
-    ]);
-
-    Object.keys(agg).forEach(function(key) {
-      const rec = agg[key];
-      const node = CURRICULUM_NODES[rec.subskillId] || { masteryMinUnassistedPct: 80, masteryMinItems: 8, masteryMinSessions: 2 };
-      const pct = rec.unassistedItems > 0 ? Math.round((rec.unassistedCorrect / rec.unassistedItems) * 100) : 0;
-      const sessCount = Object.keys(rec.sessions).length;
-      const avgSec = rec.unassistedItems > 0 ? Math.round(rec.totalTimeUnassisted / rec.unassistedItems) : 0;
-      const isMastered = (
-        rec.unassistedItems >= node.masteryMinItems &&
-        sessCount >= node.masteryMinSessions &&
-        pct >= node.masteryMinUnassistedPct
-      );
-      mSheet.appendRow([
-        rec.student,
-        rec.subskillId,
-        rec.unassistedItems,
-        rec.unassistedCorrect,
-        pct,
-        sessCount,
-        isMastered ? "MASTERED" : "IN_PROGRESS",
-        avgSec,
-        completedDate
-      ]);
-    });
-  } catch (e) {
-    Logger.log("⚠️ Could not log QuestionAttempts/MasteryState: " + e.message);
-  }
 }
 
 /**
