@@ -481,7 +481,7 @@
 
       <div style="margin-top: 14px;">
         <label for="aiRouting">AI model</label>
-        <select id="aiRouting" onchange="localStorage.setItem('kqa_routing', this.value)">
+        <select id="aiRouting" onchange="try { localStorage.setItem(ROUTING_KEY, this.value); } catch (e) {}">
           <? engineChoices.forEach(function(choice, i) { ?>
           <option value="<?= choice.value ?>" <?= i === 0 ? "selected" : "" ?>><?= choice.label ?></option>
           <? }); ?>
@@ -607,6 +607,8 @@
   <script>
     const MODE = "<?= mode ?>";
     const GUEST_KEY = "<?= guestKey ?>";
+    // The admin portal and each family link remember their own model choice, so one never sets the other's default.
+    const ROUTING_KEY = MODE === "owner" ? "kqa_routing" : "kqa_routing_" + GUEST_KEY;
     const guestLinkBaseUrl = "<?= guestLinkBaseUrl ?>";
 
     const BAR_MODEL_FOCUS = "G3-MATH-BAR-01";
@@ -1319,7 +1321,8 @@
       loadOwnerSuggestion();
       loadGuestFeedbackSummary();
     }
-    const savedRouting = localStorage.getItem("kqa_routing");
+    let savedRouting = null;
+    try { savedRouting = localStorage.getItem(ROUTING_KEY); } catch (e) {}
     const routingSelect = document.getElementById("aiRouting");
     if (routingSelect && Array.from(routingSelect.options).some(function(option) { return option.value === savedRouting; })) {
       routingSelect.value = savedRouting;
