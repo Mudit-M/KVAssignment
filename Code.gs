@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 84";
+const APP_RELEASE = "Release 85";
 
 // One hint per question. The cost rises with each hint used in the quest: the 1st hinted question keeps full
 // points (only the star is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none.
@@ -1937,7 +1937,7 @@ function summarizeProgress_(quests, questions) {
         date: String(cellText_(row[0])).slice(0, 10), subject: String(row[3] || ""), topic: String(row[5] || row[4] || ""),
         levelName: String(row[8] || ""), mode: String(row[9] || ""), questions: Number(row[11]) || 0, correct: Number(row[12]) || 0,
         score: typeof row[13] === "number" ? row[13] : null, hints: Number(row[16]) || 0, minutes: Math.round((Number(row[17]) || 0) / 60),
-        pending: !!row[19]
+        pending: /waiting for review/i.test(String(row[19] || ""))
       };
     }),
     suggestion: suggestNextFromProgress_(quests, questions)
