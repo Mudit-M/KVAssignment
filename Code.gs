@@ -9,7 +9,46 @@
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
 // AI engine used for every friend link (free tier only). Change here to allow failover.
-const GUEST_AI_ROUTING = "gemini_only";
+/** Engine used when a request names none, and the choices a parent portal may send. */
+const GUEST_AI_ROUTING = "gemini_claude";
+const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
+
+/** Accepts only a known engine choice; anything else falls back to the default. */
+function cleanRouting_(value) {
+  return ALLOWED_AI_ROUTING.indexOf(String(value || "")) !== -1 ? String(value) : GUEST_AI_ROUTING;
+}
+
+/** Turns a model ID such as "claude-haiku-5-5" into "Claude Haiku 5.5". */
+function prettyModel_(id) {
+  const parts = String(id || "").split("-");
+  const out = [];
+  parts.forEach(function(p) {
+    if (/^\d+(\.\d+)?$/.test(p) && out.length && out[out.length - 1] === "GPT") {
+      out[out.length - 1] += "-" + p;
+    } else if (/^\d+(\.\d+)?$/.test(p) && out.length && /^\d+(\.\d+)*$/.test(out[out.length - 1])) {
+      out[out.length - 1] += "." + p;
+    } else if (p.toLowerCase() === "gpt") {
+      out.push("GPT");
+    } else {
+      out.push(p.charAt(0).toUpperCase() + p.slice(1));
+    }
+  });
+  return out.join(" ");
+}
+
+/** Plain-language labels for the engine picker, built from MODEL_CONFIG so they stay current. */
+function engineChoices_() {
+  const g = MODEL_CONFIG.gemini, o = MODEL_CONFIG.openai, c = MODEL_CONFIG.claude;
+  const pair = function(light, heavy) { return prettyModel_(light) + " (" + prettyModel_(heavy) + " for harder quests)"; };
+  return [
+    { value: "gemini_claude", label: "Google " + pair(g.light, g.heavy) + ", then Anthropic " + prettyModel_(c.light) + " if needed" },
+    { value: "gemini_openai", label: "Google " + pair(g.light, g.heavy) + ", then OpenAI " + prettyModel_(o.light) + " if needed" },
+    { value: "gemini_only", label: "Google " + pair(g.light, g.heavy) + " only" },
+    { value: "claude_only", label: "Anthropic " + pair(c.light, c.heavy) },
+    { value: "openai_only", label: "OpenAI " + pair(o.light, o.heavy) },
+    { value: "all", label: "Gemini, then " + prettyModel_(o.light) + ", then " + prettyModel_(c.light) + " (most reliable)" }
+  ];
+}
 
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
 
@@ -426,7 +465,7 @@ function logGenerationFailure_(params, error) {
       "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm"),
       p.guestKey ? "Guest" : "Owner",
       neutralizeSheetText_(p.guestKey || "", 40),
-      neutralizeSheetText_(p.guestKey ? GUEST_AI_ROUTING : (p.aiRouting || ""), 40),
+      neutralizeSheetText_(cleanRouting_(p.aiRouting), 40),
       neutralizeSheetText_(p.subject || "", 40),
       Number(p.questionCount) || "",
       neutralizeSheetText_(reason, 300)
@@ -554,6 +593,7 @@ function doGet(e) {
   // Index.html uses mode to render the owner, guest, or locked view.
   const template = HtmlService.createTemplateFromFile("Index");
   template.mode = mode;
+  template.engineChoices = engineChoices_();
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
@@ -817,8 +857,7 @@ function generateQuestDraft_(params) {
 
   const validModes = ["mcq_only", "hybrid", "written_only"];
   let questionMode = validModes.indexOf(params.questionMode) !== -1 ? params.questionMode : "mcq_only";
-  // Guests always use GUEST_AI_ROUTING; only the owner chooses the engine.
-  const aiRouting = params.guestKey ? GUEST_AI_ROUTING : (params.aiRouting || "gemini_only");
+  const aiRouting = cleanRouting_(params.aiRouting);
   const theme = (params.theme && params.theme.trim())
     ? params.theme.trim()
     : `Invent a fresh, colorful ${gradeLevel} adventure theme (dolphins, gymnastics, bakery, time-train, or chess kingdom)`;
@@ -1035,7 +1074,7 @@ function publishQuestFromWebApp(data) {
       studentName: studentName,
       learnerRole: cleanLearnerRole_(data.learnerRole),
       gradeLevel: data.gradeLevel || "3rd Grade",
-      aiRouting: data.guestKey ? GUEST_AI_ROUTING : (data.aiRouting || "gemini_only"),
+      aiRouting: cleanRouting_(data.aiRouting),
       source: data.source || "",
       verifierStatus: data.verifierStatus || "",
       isGuest: isGuest,
