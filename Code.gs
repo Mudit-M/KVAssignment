@@ -1920,26 +1920,36 @@ function parseNumericAnswer_(text) {
 /**
  * Computes the comparison, total, answer, and block model for one BAR-01 question.
  */
-function generateBar01Seed_(stageIndex, totalCount) {
+/**
+ * Number ranges for each difficulty level and stage. u is one block, k is how many blocks the larger bar has,
+ * d is the extra amount. Every total is (k + 1) × u + d, so every answer is a whole number at every level.
+ */
+const BAR01_RANGES = {
+  easy:     { "Warm-up": { u: [3, 6],   k: [2],       d: [0] }, "Practice": { u: [4, 8],   k: [2, 3],    d: [2, 3, 4] },       "Challenge": { u: [5, 10],  k: [2, 3],    d: [3, 4, 5, 6] } },
+  standard: { "Warm-up": { u: [6, 10],  k: [2, 3],    d: [0] }, "Practice": { u: [7, 13],  k: [2, 3],    d: [4, 5, 6, 8] },    "Challenge": { u: [9, 15],  k: [3, 4],    d: [6, 8, 9, 10, 12] } },
+  advanced: { "Warm-up": { u: [8, 14],  k: [3, 4],    d: [0] }, "Practice": { u: [10, 18], k: [3, 4],    d: [6, 8, 10, 12] },  "Challenge": { u: [12, 22], k: [4, 5],    d: [8, 10, 12, 15, 20] } },
+  genius:   { "Warm-up": { u: [12, 20], k: [4, 5],    d: [0] }, "Practice": { u: [15, 25], k: [4, 5, 6], d: [10, 12, 15, 20] }, "Challenge": { u: [20, 35], k: [5, 6, 7], d: [12, 15, 20, 25, 30] } }
+};
+
+/** Maps the 1–10 difficulty setting to a range band: 3 Easy, 5 Standard, 7 Advanced, 9 Genius. */
+function bar01Band_(difficulty) {
+  const n = Number(difficulty) || 5;
+  if (n <= 3) return "easy";
+  if (n <= 5) return "standard";
+  if (n <= 7) return "advanced";
+  return "genius";
+}
+
+function generateBar01Seed_(stageIndex, totalCount, difficulty) {
   const ratio = totalCount > 1 ? stageIndex / (totalCount - 1) : 0.5;
   let stage = "Practice";
   if (ratio < 0.3) stage = "Warm-up";
   else if (ratio >= 0.7) stage = "Challenge";
 
-  let u, k, d;
-  if (stage === "Warm-up") {
-    u = randInt_(6, 10);
-    k = randChoice_([2, 3]);
-    d = 0;
-  } else if (stage === "Practice") {
-    u = randInt_(7, 13);
-    k = randChoice_([2, 3]);
-    d = randChoice_([4, 5, 6, 8]);
-  } else {
-    u = randInt_(9, 15);
-    k = randChoice_([3, 4]);
-    d = randChoice_([6, 8, 9, 10, 12]);
-  }
+  const range = BAR01_RANGES[bar01Band_(difficulty)][stage];
+  const u = randInt_(range.u[0], range.u[1]);
+  const k = randChoice_(range.k);
+  const d = randChoice_(range.d);
 
   const A = u;
   const B = k * u + d;
@@ -1972,38 +1982,27 @@ function generateBar01Seed_(stageIndex, totalCount) {
  */
 function test_bar01Seed1000() {
   assertEditorRun_();
-  for (let i = 0; i < 1000; i++) {
-    const seed = generateBar01Seed_(i % 10, 10);
-    const p = seed.params;
-    const ans = Number(seed.answer);
-
-    if (!Number.isInteger(p.u) || p.u < 6 || p.u > 15) {
-      throw new Error("Run " + i + ": u out of bounds -> " + p.u);
+  [3, 5, 7, 9].forEach(function(level) {
+    const band = BAR01_RANGES[bar01Band_(level)];
+    for (let i = 0; i < 1000; i++) {
+      const seed = generateBar01Seed_(i % 10, 10, level);
+      const p = seed.params;
+      const r = band[seed.stage];
+      const ans = Number(seed.answer);
+      const where = "Level " + level + ", run " + i + ": ";
+      if (!Number.isInteger(p.u) || p.u < r.u[0] || p.u > r.u[1]) throw new Error(where + "u out of bounds -> " + p.u);
+      if (r.k.indexOf(p.k) === -1) throw new Error(where + "k out of bounds -> " + p.k);
+      if (r.d.indexOf(p.d) === -1) throw new Error(where + "d out of bounds -> " + p.d);
+      if (p.B <= p.A) throw new Error(where + "B must be > A -> A=" + p.A + ", B=" + p.B);
+      if (p.A + p.B !== p.T) throw new Error(where + "A + B != T");
+      if ((p.T - p.d) % (p.k + 1) !== 0) throw new Error(where + "total does not split into whole blocks");
+      if (!Number.isInteger(ans) || ans <= 0) throw new Error(where + "answer invalid -> " + ans);
+      if (p.targetType === "B" && ans !== p.B) throw new Error(where + "target B mismatch");
+      if (p.targetType === "diff" && ans !== (p.B - p.A)) throw new Error(where + "target diff mismatch");
     }
-    if ([2, 3, 4].indexOf(p.k) === -1) {
-      throw new Error("Run " + i + ": k out of bounds -> " + p.k);
-    }
-    if (p.d < 0 || !Number.isInteger(p.d)) {
-      throw new Error("Run " + i + ": d invalid -> " + p.d);
-    }
-    if (p.B <= p.A) {
-      throw new Error("Run " + i + ": B must be > A -> A=" + p.A + ", B=" + p.B);
-    }
-    if (p.A + p.B !== p.T) {
-      throw new Error("Run " + i + ": A + B != T");
-    }
-    if (!Number.isInteger(ans) || ans <= 0) {
-      throw new Error("Run " + i + ": answer invalid -> " + ans);
-    }
-    if (p.targetType === "B" && ans !== p.B) {
-      throw new Error("Run " + i + ": target B mismatch");
-    }
-    if (p.targetType === "diff" && ans !== (p.B - p.A)) {
-      throw new Error("Run " + i + ": target diff mismatch");
-    }
-  }
-  Logger.log("✅ PASS: All 1,000 G3-MATH-BAR-01 seed generations passed every integer & bound invariant.");
-  return "PASS: 1,000 runs verified.";
+  });
+  Logger.log("✅ PASS: 4,000 G3-MATH-BAR-01 seeds (1,000 per level) passed every whole-number and range check.");
+  return "PASS: 4,000 runs verified.";
 }
 
 /**
@@ -2092,7 +2091,7 @@ function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries)
 function generateSeededBar01Quest_(cfg) {
   const seeds = [];
   for (let i = 0; i < cfg.questionCount; i++) {
-    seeds.push(generateBar01Seed_(i, cfg.questionCount));
+    seeds.push(generateBar01Seed_(i, cfg.questionCount, cfg.difficultyNum));
   }
 
   const systemInstruction = [
