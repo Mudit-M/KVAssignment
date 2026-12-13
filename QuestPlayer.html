@@ -349,6 +349,12 @@
         <div class="score-big" id="finalScoreText"></div>
         <div id="finalSubText" style="font-size: 0.98rem; opacity: 0.95;"></div>
         <div id="familySheetNote" style="font-size: 0.85rem; opacity: 0.85; margin-top: 4px;"></div>
+        <? if (fromClassroom) { ?>
+        <div id="classroomReturn" style="margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.18); font-size: 0.92rem;">
+          🎓 Back to Google Classroom: open the assignment and click <strong>Mark as done</strong>.
+          <a href="https://classroom.google.com" target="_blank" rel="noopener" style="color: inherit; font-weight: 800; margin-left: 6px;">Open Google Classroom ↗</a>
+        </div>
+        <? } ?>
       </div>
       <div id="breakdownContainer"></div>
 

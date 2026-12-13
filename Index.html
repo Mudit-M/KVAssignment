@@ -294,6 +294,7 @@
     .guest-feedback-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .guest-feedback-summary h2 { width: 100%; font-size: 1rem; margin: 0; }
     .quick-link.generation-errors { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
+    .classroom-share { display: inline-block; margin-top: 10px; text-decoration: none; }
     .suggested-next p { margin: 6px 0 10px; }
   </style>
 </head>
@@ -539,7 +540,7 @@
           <button type="button" id="familySheetOffBtn" class="btn btn-secondary hidden" onclick="disconnectFamilySheetNow()">Disconnect</button>
         </div>
         <p id="familySheetStatus" role="status" style="margin: 8px 0 0;"></p>
-        <p style="margin: 8px 0 0;">Google Classroom connection: coming soon.</p>
+        <p style="margin: 8px 0 0;">Use Google Classroom? After you approve a quest, press <strong>Share to Google Classroom</strong> to post it to your own class.</p>
       </div>
     </details>
     <? } ?>
@@ -864,6 +865,14 @@
     }
 
     function setTheme(val) { document.getElementById("theme").value = val; }
+
+    /** Opens Google's own Share to Classroom dialog in the parent's signed-in account. No sign-in to this app is needed. */
+    function classroomShareUrl(res) {
+      const link = res.publishedUrl + "&src=classroom";
+      const body = "Open the link, answer every question, then come back here and click Mark as done.";
+      return "https://classroom.google.com/share?url=" + encodeURIComponent(link) +
+        "&title=" + encodeURIComponent(res.title) + "&body=" + encodeURIComponent(body);
+    }
 
     function saveParentPin(pin) {
       localStorage.setItem("kqa_pin", pin);
@@ -1267,7 +1276,8 @@
              <div class="link-box">
                <input type="text" readonly value="${escapeHtml(res.publishedUrl)}" onclick="this.select()" />
                <button id="copyLinkBtn" type="button" class="copy-btn" onclick="shareOrCopyLink('${escapeHtml(res.title)}', '${escapeHtml(res.publishedUrl)}')">Share / Copy</button>
-             </div>`,
+             </div>
+             ${(MODE === "guest" || res.skippedClassroom || res.classroomFailed) ? `<a class="copy-btn classroom-share" href="${escapeHtml(classroomShareUrl(res))}" target="_blank" rel="noopener">🎓 Share to Google Classroom</a>` : ""}`,
             false
           );
 
