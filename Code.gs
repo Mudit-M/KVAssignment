@@ -359,8 +359,8 @@ function summarizeGuestUsage_(keys) {
     const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName("Usage Log");
     keys.forEach(function(key) {
       summaries.set(key, {
-        generations: 0, recentGenerations: 0, higherCostGenerations: 0,
-        tokens: 0, missingTokens: 0, pricedGenerations: 0, estimatedUsd: 0, modelCounts: []
+        generations: 0, recentGenerations: 0, tokens: 0, missingTokens: 0,
+        pricedGenerations: 0, estimatedUsd: 0, modelCounts: []
       });
     });
     if (!sheet) return summaries;
@@ -382,24 +382,32 @@ function summarizeGuestUsage_(keys) {
 
       usage.generations++;
       if (date >= cutoff) usage.recentGenerations++;
-      if (/^(?:gpt-|claude-)/i.test(model) || model === MODEL_CONFIG.gemini.heavy) usage.higherCostGenerations++;
       usage.tokens += total;
       if (!total) usage.missingTokens++;
 
+      const modelCounts = countsByKey.get(key);
+      if (!modelCounts.has(model)) {
+        modelCounts.set(model, { model: model, count: 0, tokens: 0, pricedGenerations: 0, estimatedUsd: 0 });
+      }
+      const modelUsage = modelCounts.get(model);
+      modelUsage.count++;
+      modelUsage.tokens += total;
+
+      // Older rows can have a total without the input/output split needed for pricing.
       const rate = rates.get(model);
       if (rate && input + output > 0) {
+        const usd = (input * rate.input + output * rate.output) / 1000000;
         usage.pricedGenerations++;
-        usage.estimatedUsd += (input * rate.input + output * rate.output) / 1000000;
+        usage.estimatedUsd += usd;
+        modelUsage.pricedGenerations++;
+        modelUsage.estimatedUsd += usd;
       }
-
-      const modelCounts = countsByKey.get(key);
-      modelCounts.set(model, (modelCounts.get(model) || 0) + 1);
     });
 
     summaries.forEach(function(usage, key) {
-      usage.modelCounts = Array.from(countsByKey.get(key), function(pair) {
-        return { model: pair[0], count: pair[1] };
-      }).sort(function(a, b) { return b.count - a.count; });
+      usage.modelCounts = Array.from(countsByKey.get(key).values()).sort(function(a, b) {
+        return b.estimatedUsd - a.estimatedUsd || b.count - a.count;
+      });
     });
     return summaries;
   } catch (e) {
@@ -427,6 +435,30 @@ function readGuestModelRates_(raw) {
     Logger.log("Could not read guest model rates: " + e.message);
   }
   return rates;
+}
+
+/** Returns the model IDs and fixed USD rates for the owner’s rate editor. */
+function getGuestModelRatesFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const rates = readGuestModelRates_(PropertiesService.getScriptProperties().getProperty("GUEST_MODEL_RATES_USD"));
+  const models = new Set(Object.keys(MODEL_CONFIG).flatMap(function(provider) {
+    return Object.values(MODEL_CONFIG[provider]);
+  }));
+  rates.forEach(function(rate, model) { models.add(model); });
+  return Array.from(models, function(model) {
+    return { model: model, rate: rates.get(model) || null };
+  });
+}
+
+/** Saves the owner’s rate table. Removing a rate leaves that model’s usage unpriced. */
+function saveGuestModelRatesFromWebApp(parentPin, rates) {
+  assertOwner_(parentPin);
+  if (!rates || typeof rates !== "object" || Array.isArray(rates)) throw new Error("Enter a model rate table.");
+  const json = JSON.stringify(rates);
+  if (readGuestModelRates_(json).size !== Object.keys(rates).length) {
+    throw new Error("Enter nonnegative input and output rates for each model, or leave both blank.");
+  }
+  PropertiesService.getScriptProperties().setProperty("GUEST_MODEL_RATES_USD", json);
 }
 
 /**
@@ -598,7 +630,7 @@ function setPublishedWebAppUrl(webAppUrl) {
 }
 
 /**
- * Sets the USD price per million tokens for each model so the owner dashboard can show dollar estimates.
+ * Sets the USD price per million tokens for each model so the owner dashboard can show cost estimates.
  * Example: setGuestModelRates({"gemini-3.5-flash-lite": {input: 0.10, output: 0.40}})
  * Use the current prices from each provider's pricing page; models without a rate show tokens only.
  */
@@ -792,7 +824,11 @@ function fetchGemini_(apiKey, model, systemInstruction, userPrompt, responseSche
   return {
     data: JSON.parse(parsed.candidates[0].content.parts[0].text),
     model: model,
-    usage: { promptTokens: um.promptTokenCount || 0, completionTokens: um.candidatesTokenCount || 0, totalTokens: um.totalTokenCount || 0 }
+    usage: {
+      promptTokens: um.promptTokenCount || 0,
+      completionTokens: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0),
+      totalTokens: um.totalTokenCount || 0
+    }
   };
 }
 
