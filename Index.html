@@ -1210,7 +1210,6 @@
       currentDraft.guestKey = GUEST_KEY;
       currentDraft.studentName = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
       currentDraft.gradeLevel = document.getElementById("gradeLevel").value;
-      currentDraft.aiRouting = getRouting();
       currentDraft.title = document.getElementById("editTitle").value.trim();
       currentDraft.story = document.getElementById("editStory").value.trim();
       currentDraft.skipClassroom = Boolean(skipClassroom) || guest;
@@ -1285,7 +1284,10 @@
       loadGuestFeedbackSummary();
     }
     const savedRouting = localStorage.getItem("kqa_routing");
-    if (savedRouting && document.getElementById("aiRouting")) document.getElementById("aiRouting").value = savedRouting;
+    const routingSelect = document.getElementById("aiRouting");
+    if (routingSelect && Array.from(routingSelect.options).some(function(option) { return option.value === savedRouting; })) {
+      routingSelect.value = savedRouting;
+    }
     if (MODE !== "guest_invalid") {
       updateFocusOptions();
       handleStudentNameChange();

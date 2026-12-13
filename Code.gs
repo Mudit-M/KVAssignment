@@ -8,7 +8,6 @@
  */
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
-// AI engine used for every friend link (free tier only). Change here to allow failover.
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -469,9 +468,9 @@ function logGenerationFailure_(params, error) {
     }
     const message = String((error && error.message) || "");
     const providerStatuses = message.match(/(?:Gemini|OpenAI|Claude) \(\d{3}\)/g);
-    const missingKey = message.match(/^(GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY) is missing/);
-    const reason = missingKey ? missingKey[0]
-      : providerStatuses ? Array.from(new Set(providerStatuses)).join(", ")
+    const missingKey = message.match(/^(?:GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY) is missing/m);
+    const reason = providerStatuses ? Array.from(new Set(providerStatuses)).join(", ")
+      : missingKey ? missingKey[0]
       : message.indexOf("Story verification failed") === 0 ? "Story verification failed after repair"
       : "Generation failed before a draft was ready.";
     sheet.appendRow([
@@ -642,19 +641,13 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
   const usesOpenAi = ["openai_only", "gemini_openai", "all"].indexOf(mode) !== -1;
   const usesClaude = ["claude_only", "gemini_claude", "all"].indexOf(mode) !== -1;
 
-  if (usesGemini && (!geminiKey || geminiKey === "PASTE_YOUR_AI_STUDIO_API_KEY_HERE")) {
-    throw new Error("GEMINI_API_KEY is missing in Project Settings > Script Properties.");
-  }
-  if ((mode === "openai_only" || mode === "gemini_openai") && !openaiKey) {
-    throw new Error("OPENAI_API_KEY is missing in Project Settings > Script Properties.");
-  }
-  if ((mode === "claude_only" || mode === "gemini_claude") && !claudeKey) {
-    throw new Error("ANTHROPIC_API_KEY is missing in Project Settings > Script Properties.");
-  }
-
+  const hasGeminiKey = Boolean(geminiKey && geminiKey !== "PASTE_YOUR_AI_STUDIO_API_KEY_HERE");
   const errors = [];
+  if (usesGemini && !hasGeminiKey) errors.push("GEMINI_API_KEY is missing in Project Settings > Script Properties.");
+  if (usesOpenAi && !openaiKey) errors.push("OPENAI_API_KEY is missing in Project Settings > Script Properties.");
+  if (usesClaude && !claudeKey) errors.push("ANTHROPIC_API_KEY is missing in Project Settings > Script Properties.");
 
-  if (usesGemini) {
+  if (usesGemini && hasGeminiKey) {
     const primaryGemini = complex ? MODEL_CONFIG.gemini.heavy : MODEL_CONFIG.gemini.light;
     const geminiModels = (mode === "gemini_only")
       ? [primaryGemini, MODEL_CONFIG.gemini.backup]
@@ -690,6 +683,7 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
     }
   }
 
+  if (errors.length === 1) throw new Error(errors[0]);
   throw new Error("AI Generation failed across configured providers:\n" + errors.join("\n"));
 }
 
