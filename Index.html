@@ -337,12 +337,12 @@
 
 
 
-    <? if (mode === "guest") { ?>
+    <? if (mode === "owner" || mode === "guest") { ?>
     <section id="suggestedNextCard" class="card suggested-next hidden" aria-labelledby="suggestedNextTitle">
       <h2 id="suggestedNextTitle">Suggested next</h2>
       <p id="suggestedNextText" role="status"></p>
       <button id="applySuggestion" type="button" class="copy-btn hidden">Use suggestion</button>
-      <button type="button" class="copy-btn" onclick="loadFamilySheetStatus()">Refresh</button>
+      <button type="button" class="copy-btn" onclick="refreshSuggestion()">Refresh</button>
     </section>
     <? } ?>
     <div id="statusBanner" class="status-banner"></div>
@@ -689,6 +689,19 @@
       button.classList.toggle("hidden", !url);
     }
 
+    function refreshSuggestion() {
+      if (MODE === "owner") loadOwnerSuggestion();
+      else loadFamilySheetStatus();
+    }
+
+    function loadOwnerSuggestion() {
+      if (MODE !== "owner" || !getPinValue()) return;
+      google.script.run
+        .withSuccessHandler(function(s) { showFamilySuggestion(s); })
+        .withFailureHandler(function() {})
+        .getOwnerSuggestion(getPinValue());
+    }
+
     function showFamilySuggestion(suggestion) {
       const card = document.getElementById("suggestedNextCard");
       const text = document.getElementById("suggestedNextText");
@@ -712,7 +725,10 @@
         ? suggestion.correctWithoutHints + " of " + suggestion.items + " recent answers correct without hints across " +
           suggestion.sessions + (suggestion.sessions === 1 ? " quest." : " quests.")
         : "There are no eligible question rows for this skill yet.";
-      text.textContent = skill + " · Level " + suggestion.level + ". " + signal +
+      const lead = suggestion.action === "up" ? "Move up to Level " + suggestion.level + ". "
+        : suggestion.action === "down" ? "Step back to Level " + suggestion.level + " for a while. "
+        : "Stay at Level " + suggestion.level + ". ";
+      text.textContent = skill + " · " + lead + signal +
         (enoughItems ? "" : " Keep this level while more comparable practice is recorded.");
 
       if (!(FOCUS_MAP[suggestion.subject] || []).includes(suggestion.skill)) return;
@@ -851,6 +867,7 @@
 
     function saveParentPin(pin) {
       localStorage.setItem("kqa_pin", pin);
+      loadOwnerSuggestion();
       loadGuestLinks();
       loadQuickLinks();
       loadGuestFeedbackSummary();
@@ -1281,6 +1298,7 @@
       if (savedPin) document.getElementById("parentPin").value = savedPin;
       loadGuestLinks();
       loadQuickLinks();
+      loadOwnerSuggestion();
       loadGuestFeedbackSummary();
     }
     const savedRouting = localStorage.getItem("kqa_routing");

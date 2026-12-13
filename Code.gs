@@ -1792,6 +1792,13 @@ function getFamilySheetStatus(guestKey) {
   };
 }
 
+/** Suggestion for Kavya, read from her progress Sheet. */
+function getOwnerSuggestion(parentPin) {
+  assertOwner_(parentPin);
+  const sheetId = PropertiesService.getScriptProperties().getProperty("PROGRESS_SPREADSHEET_ID");
+  return sheetId ? readFamilySuggestion_(sheetId) : null;
+}
+
 /** Reads only the progress tabs on the Sheet bound to the family link. */
 function readFamilySuggestion_(sheetId) {
   try {
@@ -1808,7 +1815,11 @@ function readFamilySuggestion_(sheetId) {
   }
 }
 
-/** Recommends one level step using the ten latest comparable, scored questions. */
+/**
+ * Recommends one level step using the ten latest comparable, scored questions:
+ * up when 8 or more are right without hints across 2+ quests; down when 5 or fewer are right, or hints were used on
+ * more than half; otherwise stay.
+ */
 function suggestNextFromProgress_(quests, questions) {
   const levels = [3, 5, 7, 9];
   const eligible = quests.filter(function(row) {
@@ -1827,6 +1838,8 @@ function suggestNextFromProgress_(quests, questions) {
   const seen = new Set();
   const sessions = new Set();
   let correct = 0;
+  let right = 0;
+  let hinted = 0;
   for (let i = questions.length - 1; i >= 0 && seen.size < 10; i--) {
     const row = questions[i];
     const id = String(row[1]);
@@ -1837,13 +1850,19 @@ function suggestNextFromProgress_(quests, questions) {
     seen.add(itemId);
     sessions.add(id);
     if (row[7] === "correct" && row[9] === 0) correct++;
+    if (row[7] === "correct") right++;
+    if (row[9] > 0) hinted++;
   }
-  const advance = seen.size === 10 && sessions.size >= 2 && correct >= 8;
-  const next = advance ? levels[Math.min(levels.indexOf(level) + 1, levels.length - 1)] : level;
+  const enough = seen.size === 10 && sessions.size >= 2;
+  const idx = levels.indexOf(level);
+  let action = "stay";
+  if (enough && correct >= 8 && idx < levels.length - 1) action = "up";
+  else if (enough && (right <= 5 || hinted > 5) && idx > 0) action = "down";
+  const next = action === "up" ? levels[idx + 1] : (action === "down" ? levels[idx - 1] : level);
   return {
     status: "ready", subject: String(latest[3]), skill: String(latest[4]), grade: String(latest[6] || ""),
     reasoning: latest[9] === "Math reasoning", level: next, currentLevel: level,
-    items: seen.size, sessions: sessions.size, correctWithoutHints: correct
+    items: seen.size, sessions: sessions.size, correctWithoutHints: correct, correct: right, hinted: hinted, action: action
   };
 }
 
