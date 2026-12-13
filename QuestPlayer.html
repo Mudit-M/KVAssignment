@@ -388,6 +388,10 @@
   <script>
     const QUEST_ID = "<?= questId ?>";
     let questData = null;
+    const STRATEGY_NAMES = {
+      working_backwards: "Work backwards", bar_model: "Bar model", systematic_list: "Make a list",
+      pattern: "Find the pattern", guess_and_check: "Guess and check", logic: "Logic clues", multi_step: "Step by step"
+    };
     // Per-question tracking: hints revealed and seconds spent while the question was the one in use.
     let hintsShown = [];
     let timeSpent = [];
@@ -689,7 +693,7 @@
 
         const badgeSuffix = item.type === "open_ended" ? " • ✍️ SHORT ANSWER" : "";
         card.innerHTML = `
-          <div class="q-stage">Question ${idx + 1} of ${q.questions.length} • ${escapeHtml(item.stage)}${badgeSuffix}</div>
+          <div class="q-stage">Question ${idx + 1} of ${q.questions.length} • ${escapeHtml(item.stage)}${badgeSuffix}${item.strategy ? " • 🧠 " + escapeHtml(STRATEGY_NAMES[item.strategy] || "") : ""}</div>
           <div class="q-text">${escapeHtml(item.question)}</div>
           ${renderDiagram(item.diagram) || renderBarModel(item.visualSpec)}
           <div>${inputHtml}</div>
