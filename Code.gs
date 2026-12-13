@@ -579,6 +579,8 @@ function doGet(e) {
   if (questId) {
     const template = HtmlService.createTemplateFromFile("QuestPlayer");
     template.questId = questId;
+    // Links shared to Google Classroom add src=classroom so the results screen can point back to Classroom.
+    template.fromClassroom = e.parameter.src === "classroom";
     return template.evaluate()
       .setTitle("Assignment – Kid's Quest Studio")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
