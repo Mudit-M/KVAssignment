@@ -511,7 +511,7 @@
       <div style="margin-top:10px; font-size:0.92rem; color: var(--muted);">
         <p style="margin:0 0 8px;">Finished quests are added to a Sheet that you own, so your child's progress stays with you. Without a Sheet, results show on screen only.</p>
         <ol style="margin:0 0 10px; padding-left:20px;">
-          <li>Create a new Google Sheet (or open one you already use).</li>
+          <li>Create a new Google Sheet named <strong>“<?= lockedName ? lockedName + "'s" : "Your child's" ?> Progress Report”</strong>. Use a separate Sheet for each child.</li>
           <li>Choose <strong>Share</strong> and add <strong id="familyShareEmail">the Google account of whoever sent you this link</strong> as an <strong>Editor</strong>.</li>
           <li>Paste the Sheet's link below and press Connect.</li>
         </ol>
