@@ -1805,7 +1805,7 @@ function buildImportedHistory_(trackerRows, attemptRows, evalRows, childName) {
 }
 
 /**
- * Run once from the editor. Creates "Kavya – Progress" next to the admin spreadsheet, fills it with her history
+ * Run once from the editor. Creates "Kavya's Progress Report" next to the admin spreadsheet, fills it with her history
  * in the new format, copies the Skill Progression Roadmap and Longitudinal Evolution tabs, and points the app (and the Progress Report button) at it. The old tabs are not changed.
  */
 function createKavyaProgressSheet() {
@@ -1822,7 +1822,7 @@ function createKavyaProgressSheet() {
   };
   const history = buildImportedHistory_(read("Assignments Tracker"), read("QuestionAttempts"), read("Evaluations Log"), "Kavya");
 
-  const ss = SpreadsheetApp.create("Kavya – Progress");
+  const ss = SpreadsheetApp.create("Kavya's Progress Report");
   try {
     const parent = DriveApp.getFileById(adminId).getParents();
     if (parent.hasNext()) DriveApp.getFileById(ss.getId()).moveTo(parent.next());
