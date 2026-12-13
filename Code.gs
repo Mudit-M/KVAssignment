@@ -9,10 +9,10 @@
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
 /**
- * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
- * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
+ * Release shown in both portals. Set it to the GitHub PR number before merging an app update to main.
+ * Apps Script serves this label from the deployed code.
  */
-const APP_RELEASE = "Release 92";
+const APP_RELEASE = "Release 94";
 
 // One hint per question. The cost rises with each hint used in the quest: the 1st hinted question keeps full
 // points (only the star is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none.
