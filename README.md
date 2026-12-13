@@ -7,13 +7,14 @@ These helpers only run when the project owner runs them from the Apps Script edi
 1. Run `setParentPin('at-least-6-characters')`. The app has no default PIN and locks owner actions for 15 minutes after 20 failed PIN checks.
 2. Deploy: **Deploy > Manage deployments > Edit**, set **Who has access: Anyone**, then deploy. Editing `appsscript.json` alone does not change an existing deployment. Guest and quest links use the published `/exec` URL.
 3. Run `showAdminLink()` and open the logged owner link on the published `/exec` URL once.
-4. Optional, for dollar estimates on the guest dashboard: run `setGuestModelRates({"model-id": {input: <USD per 1M tokens>, output: <USD per 1M tokens>}})` with current provider prices.
-5. Optional, keeps Script Properties from filling up: run `cleanupScriptProperties(true)` for a dry run, then `setupWeeklyCleanupTrigger()` to clean automatically every Sunday. It only removes finished quest pointers older than 30 days and settings for removed guest links.
+4. Optional, keeps Script Properties from filling up: run `cleanupScriptProperties(true)` for a dry run, then `setupWeeklyCleanupTrigger()` to clean automatically every Sunday. It only removes finished quest pointers older than 30 days and settings for removed guest links.
 
 ## Progress and diagnostics
 **Progress panel.** Every family link gets its own "<Child>'s Progress Report" Sheet in the app's Drive, inside a **Family Reports** folder next to the quest archive. It is created with the link (older links get one on their first finished quest). Results never mix: one Sheet per child. Both portals show the same panel (quests, last-10 score, right without hints, practice time, score by quest, accuracy by skill, recent quests) and a **Download detailed data (CSV)** link (`?export=csv`). The panel stays hidden until there is a finished quest. Removing a family link stops writing but leaves its Sheet in Family Reports.
 
 **Family links** use a random 32-character token (`?build=<token>`). Opening the Admin Portal gives older name-based links a token; their old addresses stop working, so send families the new link from Guest Access.
+
+**Guest spending.** In Admin Portal → Guest Access, each family shows estimated US cents, logged tokens, and successful quests. Expand the row for a per-model breakdown. Under **Model pricing for guest estimates**, save the fixed input and output rates in USD per million tokens. These rates apply to existing usage rows as well as new ones. Enter zero for a known free rate and leave unknown rates blank. Missing rates or token splits leave the affected quests unpriced.
 
 **Suggested next** is one line under the Level picker. It appears on both portals, and only when there is enough recent practice to make a suggestion. It looks at the 10 latest scored, untimed answers at the same skill and level: move up at 8+ right without hints across 2+ quests, step back at 5 or fewer right or hints on more than half, otherwise stay. Choose **Multiplicative comparison (bar models)** to use the four code-verified number ranges. In the Admin Portal, **Generation errors** opens the Errors tab when failures have been recorded.
 
