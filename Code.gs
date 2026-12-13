@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 76";
+const APP_RELEASE = "Release 77";
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -132,9 +132,43 @@ function resolveGuestEntry_(map, key) {
   const entry = map[String(key || "").trim()];
   if (!entry) return null;
   if (typeof entry === "string") {
-    return { studentName: entry, gradeLevel: "3rd Grade" };
+    return { studentName: entry, gradeLevel: "3rd Grade", token: "" };
   }
-  return { studentName: entry.studentName, gradeLevel: entry.gradeLevel || "3rd Grade" };
+  return { studentName: entry.studentName, gradeLevel: entry.gradeLevel || "3rd Grade", token: entry.token || "" };
+}
+
+/** A random 128-bit link token, 32 hex characters. */
+function newFamilyToken_() {
+  return Utilities.getUuid().replace(/-/g, "").toLowerCase();
+}
+
+/**
+ * Gives every family link a random token and saves the map if anything changed.
+ * Older links used the child's name plus 4 characters; those addresses stop working once a token exists.
+ */
+function ensureFamilyTokens_(map) {
+  let changed = false;
+  Object.keys(map).forEach(function(key) {
+    let entry = map[key];
+    if (typeof entry === "string") { entry = { studentName: entry, gradeLevel: "3rd Grade" }; map[key] = entry; changed = true; }
+    if (!entry.token) { entry.token = newFamilyToken_(); changed = true; }
+  });
+  if (changed) PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
+  return map;
+}
+
+/** Finds the family behind a link token. Only tokens are accepted from pages, never the internal key. */
+function familyKeyFromRef_(ref) {
+  const token = String(ref || "").trim().toLowerCase();
+  if (!/^[a-f0-9]{32}$/.test(token)) return "";
+  const map = getGuestKeyMap_();
+  return Object.keys(map).find(function(key) { return map[key] && map[key].token === token; }) || "";
+}
+
+function familyKeyOrThrow_(ref) {
+  const key = familyKeyFromRef_(ref);
+  if (!key) throw new Error("This practice link isn't recognized. Ask Kavya's dad for a fresh one.");
+  return key;
 }
 
 /**
@@ -186,9 +220,11 @@ function addGuestKey_(key, studentName, gradeLevel) {
     throw new Error("Guest keys cannot be bound to 'Kavya'.");
   }
   const map = getGuestKeyMap_();
+  const previous = map[String(key).trim()];
   map[String(key).trim()] = {
     studentName: String(studentName).trim(),
-    gradeLevel: (gradeLevel && String(gradeLevel).trim()) || "3rd Grade"
+    gradeLevel: (gradeLevel && String(gradeLevel).trim()) || "3rd Grade",
+    token: (previous && previous.token) || newFamilyToken_()
   };
   PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(map));
   Logger.log("✅ Guest link registered.");
@@ -241,7 +277,8 @@ function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
   const grade = (gradeLevel && String(gradeLevel).trim()) || "3rd Grade";
 
   addGuestKey_(key, name, grade);
-  return { key: key, studentName: name, gradeLevel: grade };
+  try { ensureFamilySheet_(key, name); } catch (e) { Logger.log("⚠️ Family report not created yet: " + e.message); }
+  return { key: key, studentName: name, gradeLevel: grade, token: resolveGuestEntry_(getGuestKeyMap_(), key).token };
 }
 
 /**
@@ -249,7 +286,7 @@ function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
  */
 function listGuestLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
-  const map = getGuestKeyMap_();
+  const map = ensureFamilyTokens_(getGuestKeyMap_());
   const keys = Object.keys(map);
   const usageByKey = summarizeGuestUsage_(keys);
   const props = PropertiesService.getScriptProperties();
@@ -257,8 +294,10 @@ function listGuestLinksFromWebApp(parentPin) {
     const entry = resolveGuestEntry_(map, key);
     return {
       key: key,
+      token: entry.token,
       studentName: entry.studentName,
       gradeLevel: entry.gradeLevel,
+      reportUrl: getFamilySheetId_(key) ? "https://docs.google.com/spreadsheets/d/" + getFamilySheetId_(key) + "/edit" : "",
       usage: usageByKey.get(key) || null,
       controls: readGuestControls_(props, key)
     };
@@ -566,7 +605,7 @@ function setGuestModelRates(rates) {
 /**
  * Serves About, the quest player, or the builder based on the request parameters.
  * About: ?page=about or ?about=1. Player: ?quest=<link token> (older links: ?quest=<code>).
- * Builder: ?admin=<owner key> or ?build=<guest key>.
+ * Builder: ?admin=<owner key> or ?build=<family link token>. Download: ?export=csv with either.
  */
 function doGet(e) {
   const params = (e && e.parameter) || {};
@@ -578,6 +617,26 @@ function doGet(e) {
       .setTitle("About Kid's Quest Studio")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
+  }
+
+  // Download detailed data: Kavya's with the admin key, a family's with their link token.
+  if (params.export === "csv") {
+    let sheetId = "";
+    let name = "";
+    if (params.admin && String(params.admin).trim() === getAdminKey_()) {
+      sheetId = PropertiesService.getScriptProperties().getProperty("PROGRESS_SPREADSHEET_ID") || "";
+      name = "Kavya";
+    } else {
+      const familyKey = familyKeyFromRef_(params.build);
+      if (familyKey) {
+        sheetId = getFamilySheetId_(familyKey);
+        name = resolveGuestEntry_(getGuestKeyMap_(), familyKey).studentName;
+      }
+    }
+    if (!name) return HtmlService.createHtmlOutput("<p>This link isn't recognized.</p>").setTitle("Kid's Quest Studio");
+    return ContentService.createTextOutput(progressCsv_(sheetId))
+      .setMimeType(ContentService.MimeType.CSV)
+      .downloadAsFile(name.replace(/[^A-Za-z0-9 _-]/g, "") + " progress.csv");
   }
 
   const questId = e && e.parameter && e.parameter.quest ? String(e.parameter.quest).trim() : "";
@@ -595,7 +654,8 @@ function doGet(e) {
   const buildKey = e && e.parameter && e.parameter.build ? String(e.parameter.build).trim() : "";
   const adminKey = e && e.parameter && e.parameter.admin ? String(e.parameter.admin).trim() : "";
   const isOwner = adminKey && adminKey === getAdminKey_();
-  const boundEntry = buildKey ? resolveGuestEntry_(getGuestKeyMap_(), buildKey) : null;
+  const boundKey = buildKey ? familyKeyFromRef_(buildKey) : "";
+  const boundEntry = boundKey ? resolveGuestEntry_(getGuestKeyMap_(), boundKey) : null;
   const boundName = boundEntry ? boundEntry.studentName : "";
   const boundGrade = boundEntry ? boundEntry.gradeLevel : "3rd Grade";
 
@@ -618,12 +678,15 @@ function doGet(e) {
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
   const guestControls = mode === "guest"
-    ? readGuestControls_(PropertiesService.getScriptProperties(), buildKey)
+    ? readGuestControls_(PropertiesService.getScriptProperties(), boundKey)
     : null;
   template.guestNotice = guestControls && guestControls.enabled ? guestControls.message : "";
   template.guestGenerationPaused = Boolean(guestControls && guestControls.paused);
   const appUrl = ScriptApp.getService().getUrl();
   template.appUrl = appUrl;
+  const exportBase = guestLinkBaseUrl_(appUrl) || appUrl;
+  template.exportUrl = mode === "owner" ? exportBase + "?export=csv&admin=" + encodeURIComponent(adminKey)
+    : (mode === "guest" ? exportBase + "?export=csv&build=" + encodeURIComponent(buildKey) : "");
   // Refresh the saved public address so a new deployment URL is picked up.
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true, true) : "";
 
@@ -847,8 +910,10 @@ function generateQuestDraft(params) {
   params = params || {};
   let studentName;
   if (params.guestKey) {
-    studentName = assertGuestKey_(params.guestKey);
-    const key = String(params.guestKey).trim();
+    // Pages send the link token; usage is still logged under the family's internal key.
+    const key = familyKeyOrThrow_(params.guestKey);
+    params.familyKey = key;
+    studentName = assertGuestKey_(key);
     if (readGuestControls_(PropertiesService.getScriptProperties(), key).paused) {
       throw new Error("New quest drafts are paused for this guest link.");
     }
@@ -901,7 +966,7 @@ function generateQuestDraft_(params, studentName) {
     seededData.guestKey = params.guestKey || null;
     seededData.speedMode = false;
     seededData.timeLimitSeconds = null;
-    logUsage_(params.guestKey || "", studentName, seededData.source, seededData.primaryUsage, true);
+    logUsage_(params.familyKey || "", studentName, seededData.source, seededData.primaryUsage, true);
     delete seededData.primaryUsage;
     return seededData;
   }
@@ -1055,7 +1120,7 @@ function generateQuestDraft_(params, studentName) {
   questData.speedMode = speedMode;
   questData.timeLimitSeconds = timeLimitSeconds;
   questData.guestKey = params.guestKey || null;
-  logUsage_(params.guestKey || "", studentName, result.model, result.usage, isComplex);
+  logUsage_(params.familyKey || "", studentName, result.model, result.usage, isComplex);
 
   return applyLearnerRole_(questData, studentName, speedMode ? "" : preferredRole || cleanLearnerRole_(questData.learnerRole));
 }
@@ -1066,8 +1131,10 @@ function generateQuestDraft_(params, studentName) {
  */
 function publishQuestFromWebApp(data) {
   let studentName;
+  let familyKey = "";
   if (data.guestKey) {
-    studentName = assertGuestKey_(data.guestKey); // Re-resolve the learner at publish time.
+    familyKey = familyKeyOrThrow_(data.guestKey);
+    studentName = assertGuestKey_(familyKey); // Re-resolve the learner at publish time.
   } else {
     assertOwner_(data.parentPin);
     studentName = (data.studentName && data.studentName.trim()) ? data.studentName.trim() : "Kavya";
@@ -1117,7 +1184,7 @@ function publishQuestFromWebApp(data) {
       source: data.source || "",
       verifierStatus: data.verifierStatus || "",
       isGuest: isGuest,
-      familyKey: data.guestKey ? String(data.guestKey).trim() : "",
+      familyKey: familyKey,
       subject: data.subject || "Math",
       subskillId: data.subskillId || "",
       practiceFocus: data.practiceFocus || "",
@@ -1410,8 +1477,8 @@ function submitStudentQuest(questId, submissionPayload) {
   let familySheet = "none";
   if (quest.isGuest) {
     safely_("Family Sheet log", function() {
-      const sheetId = getFamilySheetId_(quest.familyKey);
-      if (!sheetId) return;
+      if (!quest.familyKey || !resolveGuestEntry_(getGuestKeyMap_(), quest.familyKey)) return; // Link was removed.
+      const sheetId = ensureFamilySheet_(quest.familyKey, quest.studentName);
       familySheet = logResultToProgressSheet_(sheetId, quest, results, totalScore, maxScore, completedDate, totalTimeSec, aiFallbackUsed) ? "saved" : "failed";
     });
     safely_("Guest quest cleanup", function() {
@@ -1503,7 +1570,7 @@ function submitGuestFeedback(questId, title, studentName, rating, comment) {
  */
 function submitParentFeedback(guestKey, rating, comment) {
   try {
-    assertGuestKey_(guestKey);
+    assertGuestKey_(familyKeyOrThrow_(guestKey));
     const cleanRating = String(rating || "").trim();
     const cleanComment = String(comment || "").trim();
     if (!cleanRating && !cleanComment) return { success: false };
@@ -1549,24 +1616,11 @@ const PROGRESS_QUESTIONS_HEADER = ["Date", "Quest ID", "Q#", "Subject", "Skill",
 const PROGRESS_MILESTONES_HEADER = ["Date", "Milestone", "Domain", "Level", "Score %", "Strengths", "Growth areas", "Source"];
 const RUSHED_SECONDS = 5;
 
-/** Pulls the Sheet ID out of a pasted Google Sheets link, or accepts a bare ID. */
-function parseSheetId_(value) {
-  const text = String(value || "").trim();
-  const fromUrl = text.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})(?:[\/?#].*)?$/);
-  if (fromUrl) return fromUrl[1];
-  return /^[A-Za-z0-9_-]{20,}$/.test(text) ? text : "";
-}
-
-/** Returns the Sheet ID a family connected, or an empty string. */
+/** Returns the ID of a family's progress Sheet, or an empty string. */
 function getFamilySheetId_(guestKey) {
   const key = String(guestKey || "").trim();
   if (!key) return "";
   return PropertiesService.getScriptProperties().getProperty("GUEST_SHEET_" + key) || "";
-}
-
-/** The account a family must share their Sheet with. Empty if this runtime cannot tell. */
-function familyShareEmail_() {
-  try { return Session.getEffectiveUser().getEmail() || ""; } catch (e) { return ""; }
 }
 
 function levelName_(level) {
@@ -1760,91 +1814,153 @@ function logResultToProgressSheet_(sheetId, quest, results, score, maxPoints, da
   }
 }
 
-const FAMILY_SHEET_ERROR = "Couldn't write to that Sheet. Open it, choose Share, add the address shown above as an Editor, then try again.";
+const FAMILY_REPORTS_FOLDER_PROP = "FAMILY_REPORTS_FOLDER_ID";
 
-/** True when another child's link, or Kavya's progress Sheet, already uses this Sheet. */
-function sheetUsedElsewhere_(sheetId, ownKey) {
-  const all = PropertiesService.getScriptProperties().getProperties();
-  if (all.PROGRESS_SPREADSHEET_ID === sheetId) return true;
-  return Object.keys(all).some(function(k) {
-    return k.indexOf("GUEST_SHEET_") === 0 && k !== "GUEST_SHEET_" + ownKey && all[k] === sheetId;
-  });
+/** The "Family Reports" folder next to the quest archive. Created once. */
+function familyReportsFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const saved = props.getProperty(FAMILY_REPORTS_FOLDER_PROP);
+  if (saved) {
+    try { return DriveApp.getFolderById(saved); } catch (e) { Logger.log("Family Reports folder missing, creating a new one."); }
+  }
+  const archive = DriveApp.getFolderById(props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID);
+  const parents = archive.getParents();
+  const home = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+  const existing = home.getFoldersByName("Family Reports");
+  const folder = existing.hasNext() ? existing.next() : home.createFolder("Family Reports");
+  props.setProperty(FAMILY_REPORTS_FOLDER_PROP, folder.getId());
+  return folder;
 }
 
 /**
- * Connects a family's own Sheet to their link and sets up the progress tabs and dashboard.
- * The app only writes its own four tabs and never reads other tabs.
+ * Returns the family's progress Sheet, creating "<Child>'s Progress Report" in the app's Drive the first time.
+ * Each child gets a separate file, so results never mix.
  */
-function connectFamilySheet(guestKey, sheetLink) {
-  const key = String(guestKey || "").trim();
-  const childName = assertGuestKey_(key);
-
-  const cache = CacheService.getScriptCache();
-  const attemptsKey = "SHEETCONN_" + key;
-  const attempts = Number(cache.get(attemptsKey) || 0);
-  if (attempts >= 10) return { ok: false, message: "Too many tries. Please wait an hour and try again." };
-  cache.put(attemptsKey, String(attempts + 1), 3600);
-
-  const id = parseSheetId_(sheetLink);
-  if (!id) return { ok: false, message: "That doesn't look like a Google Sheets link. Copy it from the address bar of your Sheet." };
-
+function ensureFamilySheet_(key, childName) {
   const props = PropertiesService.getScriptProperties();
-  const ownerSheetIds = [props.getProperty("SPREADSHEET_ID"), DEFAULT_SPREADSHEET_ID];
-  if (ownerSheetIds.indexOf(id) !== -1) return { ok: false, message: FAMILY_SHEET_ERROR };
-  if (sheetUsedElsewhere_(id, key)) return { ok: false, message: "That Sheet is already used for another child. Please use a separate Sheet for each child." };
-
+  const existing = props.getProperty("GUEST_SHEET_" + key);
+  if (existing) return existing;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
   try {
-    ensureProgressSheet_(SpreadsheetApp.openById(id), childName);
-  } catch (e) {
-    return { ok: false, message: FAMILY_SHEET_ERROR };
+    const again = props.getProperty("GUEST_SHEET_" + key);
+    if (again) return again;
+    const ss = SpreadsheetApp.create(childName + "'s Progress Report");
+    ensureProgressSheet_(ss, childName);
+    try { DriveApp.getFileById(ss.getId()).moveTo(familyReportsFolder_()); } catch (e) { Logger.log("⚠️ Report left in My Drive: " + e.message); }
+    props.setProperty("GUEST_SHEET_" + key, ss.getId());
+    return ss.getId();
+  } finally {
+    lock.releaseLock();
   }
-  props.setProperty("GUEST_SHEET_" + key, id);
-  return { ok: true, message: "Connected. Each finished quest will be added to your Sheet." };
 }
 
-/** Stops writing to a family's Sheet. The Sheet and its rows stay with the family. */
-function disconnectFamilySheet(guestKey) {
-  const key = String(guestKey || "").trim();
-  assertGuestKey_(key);
-  PropertiesService.getScriptProperties().deleteProperty("GUEST_SHEET_" + key);
-  return { ok: true };
+/** Turns a cell value into plain text the page can receive (Dates cannot cross google.script.run). */
+function cellText_(value) {
+  if (value instanceof Date) return Utilities.formatDate(value, "America/New_York", "yyyy-MM-dd HH:mm");
+  return value === null || value === undefined ? "" : value;
 }
 
-/** Tells a guest page whether a Sheet is connected and which address to share it with. */
-function getFamilySheetStatus(guestKey) {
-  const key = String(guestKey || "").trim();
-  assertGuestKey_(key);
-  const sheetId = getFamilySheetId_(key);
+function readProgressRows_(sheetId) {
+  const ss = SpreadsheetApp.openById(sheetId);
+  const read = function(name, width) {
+    const sheet = ss.getSheetByName(name);
+    if (!sheet || sheet.getLastRow() < 2) return [];
+    return sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getValues()
+      .filter(function(row) { return row[1] !== ""; });
+  };
+  return { quests: read(PROGRESS_QUESTS_TAB, PROGRESS_QUESTS_HEADER.length), questions: read(PROGRESS_QUESTIONS_TAB, PROGRESS_QUESTIONS_HEADER.length) };
+}
+
+function average_(values) {
+  return values.length ? values.reduce(function(a, b) { return a + b; }, 0) / values.length : null;
+}
+
+/** The numbers behind the progress panel on both portals. */
+function summarizeProgress_(quests, questions) {
+  const scored = quests.filter(function(row) { return typeof row[13] === "number"; });
+  const last10 = scored.slice(-10);
+  const prior10 = scored.slice(-20, -10);
+  const unassisted = last10.map(function(row) { return row[14]; }).filter(function(v) { return typeof v === "number"; });
+
+  const skills = {};
+  questions.forEach(function(row) {
+    const result = row[7];
+    if (["correct", "wrong", "partial"].indexOf(result) === -1) return;
+    const skill = String(row[4] || "Other");
+    const s = skills[skill] || (skills[skill] = { skill: skill, subject: String(row[3] || ""), answered: 0, right: 0 });
+    s.answered++;
+    if (result === "correct") s.right++;
+  });
+
   return {
-    connected: Boolean(sheetId),
-    sheetUrl: sheetId ? "https://docs.google.com/spreadsheets/d/" + sheetId + "/edit" : "",
-    shareEmail: familyShareEmail_(),
-    suggestion: sheetId ? readFamilySuggestion_(sheetId) : null
+    quests: quests.length,
+    questions: questions.length,
+    avgRecent: average_(last10.map(function(row) { return row[13]; })),
+    avgPrior: prior10.length >= 3 ? average_(prior10.map(function(row) { return row[13]; })) : null,
+    unassistedRecent: average_(unassisted),
+    minutes: Math.round(quests.reduce(function(sum, row) { return sum + (Number(row[17]) || 0); }, 0) / 60),
+    trend: scored.slice(-20).map(function(row) {
+      return { date: String(cellText_(row[0])).slice(0, 10), score: row[13], levelName: String(row[8] || ""), topic: String(row[5] || "") };
+    }),
+    skills: Object.keys(skills).map(function(k) { return skills[k]; })
+      .sort(function(a, b) { return b.answered - a.answered; }).slice(0, 6),
+    recent: quests.slice(-8).reverse().map(function(row) {
+      return {
+        date: String(cellText_(row[0])).slice(0, 10), subject: String(row[3] || ""), topic: String(row[5] || row[4] || ""),
+        levelName: String(row[8] || ""), mode: String(row[9] || ""), questions: Number(row[11]) || 0, correct: Number(row[12]) || 0,
+        score: typeof row[13] === "number" ? row[13] : null, hints: Number(row[16]) || 0, minutes: Math.round((Number(row[17]) || 0) / 60),
+        pending: !!row[19]
+      };
+    }),
+    suggestion: suggestNextFromProgress_(quests, questions)
   };
 }
 
-/** Suggestion for Kavya, read from her progress Sheet. */
-function getOwnerSuggestion(parentPin) {
-  assertOwner_(parentPin);
-  const sheetId = PropertiesService.getScriptProperties().getProperty("PROGRESS_SPREADSHEET_ID");
-  return sheetId ? readFamilySuggestion_(sheetId) : null;
-}
-
-/** Reads only the progress tabs on the Sheet bound to the family link. */
-function readFamilySuggestion_(sheetId) {
+function progressFor_(sheetId) {
+  if (!sheetId) return { quests: 0 };
   try {
-    const ss = SpreadsheetApp.openById(sheetId);
-    const quests = ss.getSheetByName(PROGRESS_QUESTS_TAB);
-    const questions = ss.getSheetByName(PROGRESS_QUESTIONS_TAB);
-    if (!quests || !questions || quests.getLastRow() < 2 || questions.getLastRow() < 2) {
-      return { status: "insufficient" };
-    }
-    return suggestNextFromProgress_(quests.getRange(2, 1, quests.getLastRow() - 1, 19).getValues(),
-      questions.getRange(2, 1, questions.getLastRow() - 1, 10).getValues());
+    const rows = readProgressRows_(sheetId);
+    return summarizeProgress_(rows.quests, rows.questions);
   } catch (e) {
-    return { status: "unavailable" };
+    Logger.log("⚠️ Could not read progress: " + e.message);
+    return { quests: 0, unavailable: true };
   }
 }
+
+/** One row per answered question, with the quest's details, for the Download button. */
+function progressCsv_(sheetId) {
+  const rows = sheetId ? readProgressRows_(sheetId) : { quests: [], questions: [] };
+  const byId = {};
+  rows.quests.forEach(function(q) { byId[String(q[1])] = q; });
+  const header = ["Date", "Quest ID", "Subject", "Skill", "Topic", "Grade", "Level", "Mode", "Quest score %",
+    "Q#", "Stage", "Type", "Result", "Points", "Hints", "Time (s)", "Question", "Answer given", "Right answer"];
+  const lines = [header].concat(rows.questions.map(function(r) {
+    const q = byId[String(r[1])] || [];
+    return [cellText_(r[0]), r[1], r[3], r[4], q[5] || "", q[6] || "", q[8] || "", q[9] || "",
+      typeof q[13] === "number" ? Math.round(q[13] * 100) : "", r[2], r[5], r[6], r[7], r[8], r[9], r[10], r[12], r[13], r[14]];
+  }));
+  return lines.map(function(line) {
+    return line.map(function(cell) {
+      const text = String(cellText_(cell)).replace(/^[=+\-@]/, "'$&");
+      return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    }).join(",");
+  }).join("\n");
+}
+
+/** Progress panel for a Parent Portal. Only the family's own Sheet is read. */
+function getFamilyProgress(guestRef) {
+  const key = familyKeyOrThrow_(guestRef);
+  return progressFor_(getFamilySheetId_(key));
+}
+
+
+/** Progress panel for Kavya on the Admin Portal. */
+function getOwnerProgress(parentPin) {
+  assertOwner_(parentPin);
+  return progressFor_(PropertiesService.getScriptProperties().getProperty("PROGRESS_SPREADSHEET_ID"));
+}
+
 
 /**
  * Recommends one level step using the ten latest comparable, scored questions:
