@@ -301,6 +301,7 @@
     }
     .model-offset { background: #fff0cb; border-color: #e3bd63; color: #523900; }
     .answer-label { display: block; margin-bottom: 6px; font-weight: 700; }
+    .hint-btn:disabled { opacity: .55; cursor: default; }
     .hint-btn { margin-top: 10px; background: none; border: 1px dashed #9aa8a6; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .88rem; color: #3b5552; cursor: pointer; }
     .hint-list { margin: 8px 0 0; padding-left: 20px; font-size: .92rem; color: #3b5552; }
     .score-big { color: #fff1c7; }
@@ -465,10 +466,35 @@
       updateQuestProgress();
     }
 
+    // Hints can be used on about one question in ten (at least one per quest). Once a question's hint is opened,
+    // its later hints stay available.
+    function hintBudget() {
+      return Math.max(1, Math.round(questData.questions.length / 10));
+    }
+
+    function hintsLeft() {
+      return hintBudget() - hintsShown.filter(function(n) { return n > 0; }).length;
+    }
+
+    function refreshHintButtons() {
+      const left = hintsLeft();
+      questData.questions.forEach(function(q, i) {
+        const btn = document.getElementById(`hintBtn_${i}`);
+        if (!btn) return;
+        const total = (q.hints || []).length;
+        if (hintsShown[i] >= total) { btn.classList.add("hidden"); return; }
+        if (hintsShown[i] > 0) { btn.classList.remove("hidden"); btn.disabled = false; btn.textContent = "💡 Another hint"; return; }
+        btn.classList.remove("hidden");
+        btn.disabled = left <= 0;
+        btn.textContent = left > 0 ? `💡 Need a hint? (${left} left in this quest)` : "No hints left in this quest";
+      });
+    }
+
     function revealHint(idx) {
       if (!HINTS_ENABLED) return;
       const hints = (questData.questions[idx].hints || []);
       if (hintsShown[idx] >= hints.length) return;
+      if (hintsShown[idx] === 0 && hintsLeft() <= 0) return;
       setActiveQuestion(idx);
       const list = document.getElementById(`hints_${idx}`);
       const li = document.createElement("li");
@@ -476,9 +502,7 @@
       list.appendChild(li);
       hintsShown[idx]++;
       saveProgress();
-      const btn = document.getElementById(`hintBtn_${idx}`);
-      if (hintsShown[idx] >= hints.length) btn.classList.add("hidden");
-      else btn.textContent = "💡 Another hint";
+      refreshHintButtons();
     }
 
     const SUSPENSE_THEMES = [
@@ -707,6 +731,7 @@
       });
 
       hintsShown = q.questions.map(function() { return 0; });
+      refreshHintButtons();
       timeSpent = q.questions.map(function() { return 0; });
       activeIdx = -1;
       activeSince = 0;
