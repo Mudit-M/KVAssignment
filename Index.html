@@ -2,48 +2,74 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kid's Quest Studio</title>
   <style>
     :root {
-      --bg: #f6f8fc;
+      --paper: #fffaf0;
+      --seafoam: #c3f2ef;
+      --mint: #caf1ec;
+      --sand: #ffebbf;
+      --lavender: #e6e0fb;
       --card: #ffffff;
-      --primary: #4f46e5;
-      --primary-hover: #4338ca;
-      --success: #059669;
-      --success-hover: #047857;
-      --secondary: #0284c7;
-      --secondary-hover: #0369a1;
+      --primary: #08736b;
+      --primary-hover: #075e61;
+      --success: #08736b;
+      --success-hover: #075e61;
+      --secondary: #123450;
+      --secondary-hover: #204f70;
       --warning-bg: #fffbeb;
       --warning-border: #fde68a;
       --warning-text: #92400e;
-      --text: #1e293b;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --radius: 14px;
+      --text: #123450;
+      --muted: #426174;
+      --border: #b6cfce;
+      --radius: 22px;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: var(--paper);
       color: var(--text);
-      padding: 20px 14px 60px;
+      font: 16px/1.55 system-ui, sans-serif;
+      padding: clamp(16px, 4vw, 44px) clamp(14px, 4vw, 32px) 60px;
     }
-    .container { max-width: 780px; margin: 0 auto; }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 18px;
+    .container { width: min(100%, 1080px); margin-inline: auto; }
+    .studio-hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(15rem, 1fr);
+      align-items: stretch;
+      overflow: hidden;
+      background: var(--seafoam);
+      border-radius: 32px;
+      margin-bottom: 24px;
     }
-    header h1 { font-size: 1.45rem; margin: 0; display: flex; align-items: center; gap: 8px; }
-    .release-tag { position: absolute; top: -18px; right: 0; font-size: .72rem; letter-spacing: .04em; color: var(--muted); }
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    .studio-intro { position: relative; z-index: 1; padding: clamp(22px, 5vw, 52px); }
+    .studio-role {
+      display: block; margin-bottom: 10px; color: #056761;
+      font-size: .77rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+    }
+    .studio-hero h1 {
+      margin: 0; font-size: clamp(2rem, 5vw, 3.65rem); font-weight: 850;
+      line-height: 1.08; letter-spacing: -.04em; overflow-wrap: anywhere;
+    }
+    .studio-intro p { margin: 12px 0 18px; max-width: 38ch; }
+    .release-tag { color: var(--muted); font-size: .76rem; white-space: nowrap; }
+    .header-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .studio-art {
+      min-height: 112px;
+      background:
+        radial-gradient(circle at 76% 39%, #ffcf61 0 34px, transparent 35px),
+        radial-gradient(ellipse 102% 83% at 90% 109%, #124865 79%, transparent 80%),
+        radial-gradient(ellipse 100% 84% at 100% 91%, #46cfc9 80%, transparent 81%);
+      display: grid;
+      place-items: center;
+    }
+    .studio-art span {
+      display: grid; place-items: center; width: clamp(64px, 12vw, 120px); aspect-ratio: 1;
+      border: 3px solid var(--text); border-radius: 50%; background: var(--sand);
+      box-shadow: 0 10px 0 #12345028; font-size: clamp(2rem, 6vw, 4rem);
+      transform: rotate(-12deg);
     }
     .pin-pill {
       display: inline-flex;
@@ -69,7 +95,7 @@
     }
     .pin-pill input:focus { outline: none; box-shadow: none; }
     .badge {
-      background: #eef2ff;
+      background: var(--mint);
       color: var(--primary);
       font-size: 0.78rem;
       font-weight: 700;
@@ -85,15 +111,16 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
-      margin-bottom: 18px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      padding: clamp(16px, 4vw, 30px);
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px #1234500a;
     }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
     label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--text); }
     select, input[type="text"], input[type="url"], textarea {
       width: 100%;
+      min-height: 46px;
       padding: 10px 12px;
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -105,7 +132,7 @@
     select:focus, input[type="text"]:focus, input[type="url"]:focus, textarea:focus {
       outline: none;
       border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+      box-shadow: 0 0 0 3px #08736b26;
     }
     .guest-note {
       margin-bottom: 14px;
@@ -119,20 +146,21 @@
     }
     .theme-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .chip {
-      background: #f1f5f9;
+      background: #f3faf8;
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 5px 11px;
-      font-size: 0.8rem;
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.86rem;
       cursor: pointer;
       color: var(--text);
     }
-    .chip:hover { background: #e0e7ff; border-color: #c7d2fe; }
+    .chip:hover { background: var(--mint); border-color: var(--primary); }
     .toggle-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: #f8fafc;
+      background: #f3faf8;
       border: 1px solid var(--border);
       padding: 10px 14px;
       border-radius: 10px;
@@ -148,14 +176,15 @@
       width: 100%;
       padding: 13px 18px;
       border: none;
-      border-radius: 11px;
-      font-size: 0.96rem;
+      min-height: 48px;
+      border-radius: 999px;
+      font: inherit;
       font-weight: 700;
       cursor: pointer;
       transition: background 0.15s;
     }
-    .btn-primary { background: var(--primary); color: #fff; margin-top: 16px; }
-    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary { background: var(--text); color: #fff; margin-top: 16px; }
+    .btn-primary:hover:not(:disabled) { background: var(--secondary-hover); }
     .btn-success { background: var(--success); color: #fff; }
     .btn-success:hover:not(:disabled) { background: var(--success-hover); }
     .btn-secondary { background: var(--secondary); color: #fff; }
@@ -180,8 +209,10 @@
     .copy-btn {
       padding: 8px 14px;
       border-radius: 8px;
-      border: 1px solid #059669;
-      background: #059669;
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      font-family: inherit;
+      min-height: 36px;
       color: #fff;
       font-weight: 600;
       cursor: pointer;
@@ -192,7 +223,7 @@
       border-radius: 10px;
       padding: 14px;
       margin-bottom: 12px;
-      background: #fcfdff;
+      background: #f4faf8;
     }
     .q-header {
       display: flex;
@@ -206,62 +237,50 @@
     .q-answer { margin-top: 8px; font-size: 0.85rem; color: var(--success); font-weight: 600; }
     .hidden { display: none; }
 
-    /* Shared studio palette and typography. */
-    body {
-      background: radial-gradient(ellipse at 85% 0%, #dfedf2, transparent 42rem), #faf7ef;
-      font-family: "Trebuchet MS", system-ui, sans-serif;
-      color: #17283c;
-      padding: clamp(16px, 4vw, 48px) clamp(14px, 4vw, 32px) 60px;
-    }
-    .container { max-width: 940px; }
-    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-      outline: 3px solid #007b79;
+    :is(button, a, input, select, textarea, summary):focus-visible, .pin-pill:focus-within {
+      outline: 3px solid var(--primary);
       outline-offset: 3px;
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
-
-    :root {
-      --primary: #086b64;
-      --primary-hover: #07544f;
-      --text: #17283c;
-      --muted: #4e6273;
-      --border: #d8e1df;
-      --radius: 20px;
+    .section-title, .card-title {
+      margin: 0 0 16px; font-size: clamp(1.45rem, 3vw, 1.9rem);
+      line-height: 1.15; letter-spacing: -.035em;
     }
-    header {
-      background: #19324d;
-      color: #fff;
-      border-radius: 24px;
-      padding: clamp(18px, 4vw, 32px);
-      gap: 14px;
+    .section-title { margin: 28px 0 12px; }
+    .preview-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .preview-heading .card-title { margin: 0; }
+    .theme-field { background: var(--sand); border-radius: 16px; padding: clamp(12px, 3vw, 18px); }
+    .theme-field .chip { background: #fffaf0; border-color: #c5a46a; }
+    .theme-field .chip:hover { background: white; border-color: var(--text); }
+    .guest-feedback-summary, .parent-feedback { background: #f3eefc; }
+    #parentRatingRow button { background: white; color: var(--text); border-color: #b6a5d8; }
+    #parentRatingRow button:hover { background: var(--lavender); }
+    input[readonly] { background: #eef6f4; cursor: default; }
+    .center-msg { background: var(--seafoam); border-radius: 24px; padding: 32px 20px; text-align: center; }
+    @media (max-width: 660px) {
+      .studio-hero { grid-template-columns: 1fr; border-radius: 24px; }
+      .studio-art { min-height: 90px; }
+      .studio-intro { padding-bottom: 8px; }
     }
-    header h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); line-height: 1.14; }
-    header p { color: #deebf5; }
-    .card { padding: clamp(16px, 4vw, 28px); box-shadow: 0 10px 26px #19324d0a; }
-
-    .header-right { flex-wrap: wrap; }
-    .btn { min-height: 46px; border-radius: 12px; }
-    .badge:not(.badge-guest) { background: #e5f4ef; }
-    .pin-pill:focus-within { outline: 3px solid #7cddd3; outline-offset: 3px; }
     .header-action {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
       min-height: 38px; padding: 5px 12px; border: 1px solid var(--border);
-      border-radius: 999px; background: white; color: var(--navy, #19324d);
-      font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+      border-radius: 999px; background: white; color: var(--text);
+      font: inherit; font-size: 0.82rem; font-weight: 700; line-height: 1.2; cursor: pointer;
     }
     .pin-pill { min-height: 38px; padding-inline: 12px; white-space: nowrap; margin: 0; font-size: 0.82rem; line-height: 1.2; }
-    .header-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.2; margin: 0; }
     .about-button { text-decoration: none; }
     .header-action.hidden { display: none; }
-    .pin-help { margin: -8px 0 16px; color: var(--muted); font-size: 0.88rem; }
+    .header-action:hover, .quick-link:hover { background: var(--mint); }
     .owner-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 16px; }
     .owner-links.hidden { display: none; }
     .owner-links .quick-link.hidden { display: none; }
     .owner-links-label { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
     .quick-links { display: flex; gap: 6px; overflow-x: auto; padding: 4px; }
     .quick-link {
-      display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 7px 12px; border: 1px solid var(--border); background: white;
       border-radius: 999px; font-size: 0.8rem; color: var(--primary); text-decoration: none;
     }
     .guest-create-row {
@@ -269,7 +288,7 @@
       align-items: end; gap: 10px;
     }
     .guest-create-row .btn { width: auto; white-space: nowrap; }
-    .guest-entry { margin-top: 12px; }
+    .guest-entry { margin-top: 12px; padding: 12px; border: 1px solid var(--border); background: #f4faf8; border-radius: 14px; }
     .guest-entry .link-box { flex-wrap: nowrap; }
     .guest-entry .link-box input { flex: 1 1 auto; min-width: 0; }
     .guest-entry .copy-btn { flex: none; }
@@ -282,6 +301,8 @@
     @media (max-width: 550px) {
       .guest-create-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .guest-create-row .btn { grid-column: 1 / -1; width: 100%; }
+      .guest-entry .link-box { flex-wrap: wrap; }
+      .guest-entry .link-box input { flex-basis: 100%; }
     }
     .guest-notice {
       padding: 12px 16px; margin: 0 0 16px; border: 1px solid var(--warning-border);
@@ -293,12 +314,14 @@
     .guest-notice-settings textarea { margin: 5px 0; resize: vertical; }
     .guest-notice-toggle { display: flex; align-items: center; gap: 6px; margin: 5px 0; }
     .guest-feedback-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .guest-feedback-summary h2 { width: 100%; font-size: 1rem; margin: 0; }
+    .guest-feedback-summary h3 { width: 100%; margin: 0; }
     .quick-link.generation-errors { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
     .classroom-share { display: inline-block; margin-top: 10px; text-decoration: none; }
-    .progress-card summary { cursor: pointer; font-weight: 700; }
+    .progress-card > summary { cursor: pointer; font-weight: 800; font-size: 1.3rem; }
     .progress-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
-    .progress-kpi { background: #f3f7f6; border-radius: 12px; padding: 10px 12px; }
+    .progress-kpi { background: var(--mint); border-radius: 12px; padding: 10px 12px; }
+    .progress-kpi:nth-child(2) { background: var(--sand); }
+    .progress-kpi:nth-child(3) { background: var(--lavender); }
     .progress-kpi strong { display: block; font-size: 1.35rem; color: var(--text); }
     .progress-kpi span { font-size: .78rem; color: var(--muted); }
     .progress-kpi em { font-style: normal; font-size: .78rem; margin-left: 4px; }
@@ -316,7 +339,7 @@
     .recent-row { display: flex; justify-content: space-between; gap: 10px; font-size: .85rem; padding: 6px 0; border-bottom: 1px solid var(--border); }
     .recent-row span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .recent-row span:last-child { white-space: nowrap; color: var(--muted); }
-    .progress-download { display: inline-block; margin-top: 14px; text-decoration: none; }
+    .progress-download { display: inline-block; max-width: 100%; margin-top: 14px; text-decoration: none; white-space: normal; }
     .suggestion-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .85rem; line-height: 1.4; }
     .suggestion-line.hidden { display: none; }
     .suggestion-line span { flex: 1; }
@@ -327,28 +350,33 @@
   </style>
 </head>
 <body>
-  <div class="container">
+  <main class="container">
   <? if (mode === "guest_invalid") { ?>
-    <div class="center-msg" style="background:#fff; border-radius:16px; padding:32px 20px; text-align:center; box-shadow:0 4px 14px rgba(15,23,42,0.06);">
+    <div class="center-msg">
       <div style="font-size: 2.2rem; margin-bottom: 8px;">🔒</div>
       <h2>Link not recognized</h2>
       <p style="color: var(--muted);">This practice-builder link isn't valid anymore. Please ask for a fresh one.</p>
     </div>
   <? } else { ?>
-    <header style="position: relative;">
-      <span class="release-tag" title="Release number"><?= appRelease ?></span>
-      <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio – Parent Portal") ?></h1>
-      <div class="header-right">
-        <span id="modeBadge" class="badge badge-guest hidden"></span>
-        <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
-        <? if (mode === "owner") { ?>
-        <label class="pin-pill">
-          Parent PIN
-          <input type="password" id="parentPin" value="" autocomplete="off"
-            onchange="saveParentPin(this.value)" />
-        </label>
-        <? } ?>
+    <header class="studio-hero">
+      <div class="studio-intro">
+        <span class="studio-role"><?= mode === "owner" ? "Admin Portal" : "Parent Portal" ?></span>
+        <h1><?= mode === "owner" ? "Kid's Quest Studio" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio") ?></h1>
+        <p><?= mode === "owner" ? "Create quests and manage family access." : "Choose a skill and a story, then preview the quest before sharing it." ?></p>
+        <div class="header-right">
+          <span id="modeBadge" class="badge badge-guest hidden"></span>
+          <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
+          <? if (mode === "owner") { ?>
+          <label class="pin-pill">
+            Parent PIN
+            <input type="password" id="parentPin" value="" autocomplete="off"
+              onchange="saveParentPin(this.value)" />
+          </label>
+          <? } ?>
+          <span class="release-tag" title="Release number"><?= appRelease ?></span>
+        </div>
       </div>
+      <div class="studio-art" aria-hidden="true"><span>🧭</span></div>
     </header>
     <? if (mode === "owner") { ?>
     <nav id="ownerLinks" class="owner-links hidden" aria-label="My links">
@@ -356,8 +384,6 @@
       <a id="adminSheetButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
     </nav>
     <? } ?>
-
-
 
     <div id="statusBanner" class="status-banner"></div>
     <? if (guestNotice) { ?>
@@ -367,13 +393,8 @@
     <p class="guest-notice">New quest drafts are paused for this guest link. You can still finish quests you already have.</p>
     <? } ?>
 
-
-    <? if (mode === "owner") { ?>
-    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
-    <? } ?>
-
-    <!-- STEP 1: CONFIGURATION CARD -->
-    <div class="card">
+    <section class="card" aria-labelledby="builderTitle">
+      <h2 id="builderTitle" class="card-title">Create a quest</h2>
       <div class="grid-2" style="margin-bottom: 14px;">
         <div>
           <? if (mode === "owner") { ?>
@@ -381,7 +402,7 @@
           <input type="text" id="studentName" value="Kavya" oninput="handleStudentNameChange()" placeholder="Kavya" />
           <? } else { ?>
           <label for="studentName">Student name</label>
-          <input type="text" id="studentName" value="<?= lockedName ?>" readonly style="background:#f1f5f9; cursor:not-allowed;" />
+          <input type="text" id="studentName" value="<?= lockedName ?>" readonly />
           <? } ?>
         </div>
         <div>
@@ -475,10 +496,10 @@
         </div>
       </div>
 
-      <div style="margin-top: 14px;">
+      <div class="theme-field" style="margin-top: 14px;">
         <label for="theme">Mission Theme (Leave blank to auto-invent a fresh theme)</label>
         <input type="text" id="theme" placeholder="e.g., Dolphin Ocean Rescue, Gymnastics Gold Medal Mystery, or leave blank..." />
-<div class="theme-presets">
+        <div class="theme-presets">
           <button type="button" class="chip" onclick="setTheme('')">✨ Surprise Me (Auto-Invent)</button>
           <button type="button" class="chip" onclick="setTheme('🐬 Dolphin Ocean Rescue')">🐬 Dolphins</button>
           <button type="button" class="chip" onclick="setTheme('🤸‍♀️ Gymnastics Championship Scorekeepers')">🤸‍♀️ Gymnastics</button>
@@ -508,12 +529,12 @@
         ⚡ Generate Quest Draft
       </button>
       <div id="generateError" class="status-banner" role="alert" style="margin: 12px 0 0;"></div>
-    </div>
+    </section>
 
     <!-- STEP 2: PREVIEW & PUBLISH CARD -->
     <div id="previewCard" class="card hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h2 style="margin:0; font-size:1.15rem;">Review & Edit Before Publishing</h2>
+      <div class="preview-heading">
+        <h2 class="card-title">Review & Edit Before Publishing</h2>
         <span class="badge" id="metaBadge"></span>
       </div>
 
@@ -551,8 +572,8 @@
     </div>
 
     <? if (mode === "guest") { ?>
-    <section aria-labelledby="parentFeedbackTitle" style="margin-top: 20px; text-align: center;">
-      <div id="parentFeedbackTitle" style="font-size: 0.85rem; color: var(--muted); margin-bottom: 6px;">How is this working for you?</div>
+    <section class="card parent-feedback" aria-labelledby="parentFeedbackTitle" style="text-align: center;">
+      <h2 id="parentFeedbackTitle" class="card-title">How is this working for you?</h2>
       <div style="display:flex; gap:8px; justify-content:center;" id="parentRatingRow">
         <button type="button" class="copy-btn" style="flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectParentRating(this,'😐 Meh')" aria-label="Meh">😐</button>
         <button type="button" class="copy-btn" style="flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectParentRating(this,'🙂 Good')" aria-label="Good">🙂</button>
@@ -567,10 +588,10 @@
     <? } ?>
 
     <? if (mode === "owner") { ?>
-    <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">🔐 Admin</h2>
+    <h2 class="section-title">Family access</h2>
     <!-- GUEST ACCESS CARD (Admin Only) -->
     <div class="card" style="margin-top: 14px;">
-      <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
+      <h3 class="card-title">Guest links</h3>
       <? if (!guestLinkBaseUrl) { ?>
       <p class="guest-usage">Friends are added here, but links appear only on your public admin page: open <strong>showAdminLink</strong>'s /exec link once and the Copy buttons show up everywhere.</p>
       <? } ?>
@@ -598,7 +619,7 @@
     </div>
 
     <section class="card guest-feedback-summary" aria-labelledby="guestFeedbackTitle">
-      <h2 id="guestFeedbackTitle">Guest Feedback</h2>
+      <h3 id="guestFeedbackTitle" class="card-title">Guest Feedback</h3>
       <span id="guestFeedbackCount" role="status">Loading feedback count…</span>
       <button type="button" class="copy-btn" onclick="loadGuestFeedbackSummary(); loadQuickLinks()">Refresh</button>
       <span id="quickLinksList" class="quick-links" style="display:inline-flex;"></span>
@@ -629,7 +650,7 @@
       <? } ?>
     </details>
   <? } ?>
-  </div>
+  </main>
 
   <script>
     const MODE = "<?= mode ?>";
@@ -673,7 +694,7 @@
     let parentRating = "";
     function selectParentRating(btn, value) {
       document.querySelectorAll("#parentRatingRow button").forEach(function(b) { b.style.outline = ""; });
-      btn.style.outline = "3px solid #6366f1";
+      btn.style.outline = "3px solid var(--primary)";
       parentRating = value;
       document.getElementById("parentFeedbackMore").classList.remove("hidden");
     }
@@ -1239,7 +1260,7 @@
           </div>
           <div contenteditable="true" onblur="updateQuestionText(${idx}, this.innerText)" style="font-size:0.95rem; line-height:1.4;">${escapeHtml(q.question)}</div>
           ${optionsHtml}
-          <div class="q-answer">✓ Expected: ${escapeHtml(String(q.answer))} <span style="color:#64748b; font-weight:400;">(${escapeHtml(q.explanation || "")})</span></div>
+          <div class="q-answer">✓ Expected: ${escapeHtml(String(q.answer))} <span style="color:var(--muted); font-weight:400;">(${escapeHtml(q.explanation || "")})</span></div>
         `;
         list.appendChild(card);
       });
