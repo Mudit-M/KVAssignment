@@ -345,7 +345,7 @@
         <label class="pin-pill">
           Parent PIN
           <input type="password" id="parentPin" value="" autocomplete="off"
-            aria-describedby="pinHelp" onchange="saveParentPin(this.value)" />
+            onchange="saveParentPin(this.value)" />
         </label>
         <? } ?>
       </div>
@@ -353,13 +353,8 @@
     <? if (mode === "owner") { ?>
     <nav id="ownerLinks" class="owner-links hidden" aria-label="My links">
       <span class="owner-links-label">My links</span>
-      <a id="progressButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
       <a id="adminSheetButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
-      <a id="generationErrorsButton" class="quick-link generation-errors hidden" href="#" target="_blank" rel="noopener"></a>
     </nav>
-    <? } ?>
-    <? if (mode === "owner") { ?>
-    <p id="pinHelp" class="pin-help">Use your Parent PIN to create and publish quests and manage guest access. Children open their quest links directly.</p>
     <? } ?>
 
 
@@ -621,6 +616,9 @@
         </div>
       </details>
       <a id="progressDownload" class="copy-btn progress-download" href="<?= exportUrl ?>" target="_blank" rel="noopener">⬇️ Download detailed data (CSV)</a>
+      <? if (mode === "owner") { ?>
+      <a id="progressSheetLink" class="copy-btn progress-download hidden" href="#" target="_blank" rel="noopener">📊 Kavya's Sheet</a>
+      <? } ?>
     </details>
   <? } ?>
   </div>
@@ -1096,11 +1094,10 @@
     function renderQuickLinks(links) {
       const list = Array.isArray(links) ? links : [];
       const progress = list.filter(function(l) { return l.id === "progress"; })[0];
-      const button = document.getElementById("progressButton");
-      if (button && progress) {
-        button.href = progress.url;
-        button.classList.remove("hidden");
-        document.getElementById("ownerLinks").classList.remove("hidden");
+      const sheetLink = document.getElementById("progressSheetLink");
+      if (sheetLink && progress) {
+        sheetLink.href = progress.url;
+        sheetLink.classList.remove("hidden");
       }
       const admin = list.filter(function(l) { return l.id === "admin"; })[0];
       const adminButton = document.getElementById("adminSheetButton");
@@ -1109,16 +1106,8 @@
         adminButton.classList.remove("hidden");
         document.getElementById("ownerLinks").classList.remove("hidden");
       }
-      const errors = list.find(function(link) { return link.id === "errors"; });
-      const errorsButton = document.getElementById("generationErrorsButton");
-      errorsButton.classList.toggle("hidden", !errors);
-      if (errors) {
-        errorsButton.href = errors.url;
-        errorsButton.textContent = errors.label;
-        document.getElementById("ownerLinks").classList.remove("hidden");
-      }
-      const icons = { feedback: "💬" };
-      document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress" && l.id !== "admin" && l.id !== "errors"; }).map(function(l) {
+      const icons = { feedback: "💬", errors: "⚠️" };
+      document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress" && l.id !== "admin"; }).map(function(l) {
         return `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link"><span aria-hidden="true">${icons[l.id] || "🔗"}</span> ${escapeHtml(l.label)}</a>`;
       }).join("");
     }
