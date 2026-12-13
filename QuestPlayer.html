@@ -423,7 +423,8 @@
         activeSince = now;
       }
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify({ answers: answers, hints: hintsShown, time: timeSpent, savedAt: Date.now() }));
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ answers: answers, hints: hintsShown, time: timeSpent,
+          elapsedSec: Math.max(0, Math.round((Date.now() - questStartedAt) / 1000)), savedAt: Date.now() }));
       } catch (e) {}
     }
 
@@ -452,6 +453,7 @@
         for (let h = 0; h < shown; h++) revealHint(i);
       });
       timeSpent = questData.questions.map(function(q, i) { return Number((saved.time || [])[i]) || 0; });
+      if (Number(saved.elapsedSec) > 0) questStartedAt = Date.now() - Number(saved.elapsedSec) * 1000;
       activeIdx = -1;
       activeSince = 0;
       restoring = false;
