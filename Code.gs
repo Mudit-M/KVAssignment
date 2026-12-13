@@ -409,6 +409,33 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
   }
 }
 
+/** Records a failed quest generation: who, which engine and subject, and a short reason. No child names are stored. */
+function logGenerationFailure_(params, error) {
+  try {
+    const p = params || {};
+    const id = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
+    const ss = SpreadsheetApp.openById(id);
+    let sheet = ss.getSheetByName("Errors");
+    if (!sheet) {
+      sheet = ss.insertSheet("Errors");
+      sheet.appendRow(["Date", "Who", "Guest Key", "Engine", "Subject", "Questions", "Reason"]);
+      sheet.setFrozenRows(1);
+    }
+    const reason = String((error && error.message) || error || "Unknown error").replace(/\s+/g, " ").slice(0, 300);
+    sheet.appendRow([
+      "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm"),
+      p.guestKey ? "Guest" : "Owner",
+      neutralizeSheetText_(p.guestKey || "", 40),
+      neutralizeSheetText_(p.guestKey ? GUEST_AI_ROUTING : (p.aiRouting || ""), 40),
+      neutralizeSheetText_(p.subject || "", 40),
+      Number(p.questionCount) || "",
+      neutralizeSheetText_(reason, 300)
+    ]);
+  } catch (e) {
+    Logger.log("⚠️ Could not log a generation failure: " + e.message);
+  }
+}
+
 function setGeminiApiKey(apiKey) {
   assertEditorRun_();
   if (!apiKey || (!apiKey.startsWith("AIza") && !apiKey.startsWith("AQ."))) {
@@ -757,7 +784,19 @@ function applyLearnerRole_(draft, studentName, role) {
  * BAR-01 uses a deterministic seed. Other topics use the general provider prompt.
  * Records usage and returns the draft to the preview. Publishing is a separate call.
  */
+/**
+ * Builds a quest draft. Any failure is recorded on the admin sheet's Errors tab, then shown to the parent as before.
+ */
 function generateQuestDraft(params) {
+  try {
+    return generateQuestDraft_(params);
+  } catch (e) {
+    logGenerationFailure_(params, e);
+    throw e;
+  }
+}
+
+function generateQuestDraft_(params) {
   params = params || {};
 
   let studentName;
