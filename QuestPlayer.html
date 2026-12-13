@@ -301,6 +301,8 @@
     }
     .model-offset { background: #fff0cb; border-color: #e3bd63; color: #523900; }
     .answer-label { display: block; margin-bottom: 6px; font-weight: 700; }
+    .hint-btn { margin-top: 10px; background: none; border: 1px dashed #9aa8a6; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: .88rem; color: #3b5552; cursor: pointer; }
+    .hint-list { margin: 8px 0 0; padding-left: 20px; font-size: .92rem; color: #3b5552; }
     .score-big { color: #fff1c7; }
   </style>
 </head>
@@ -379,6 +381,33 @@
   <script>
     const QUEST_ID = "<?= questId ?>";
     let questData = null;
+    // Per-question tracking: hints revealed and seconds spent while the question was the one in use.
+    let hintsShown = [];
+    let timeSpent = [];
+    let activeIdx = -1;
+    let activeSince = 0;
+    let questStartedAt = 0;
+
+    function setActiveQuestion(idx) {
+      const now = Date.now();
+      if (activeIdx >= 0 && activeSince) timeSpent[activeIdx] += (now - activeSince) / 1000;
+      activeIdx = idx;
+      activeSince = now;
+    }
+
+    function revealHint(idx) {
+      const hints = (questData.questions[idx].hints || []);
+      if (hintsShown[idx] >= hints.length) return;
+      setActiveQuestion(idx);
+      const list = document.getElementById(`hints_${idx}`);
+      const li = document.createElement("li");
+      li.textContent = hints[hintsShown[idx]];
+      list.appendChild(li);
+      hintsShown[idx]++;
+      const btn = document.getElementById(`hintBtn_${idx}`);
+      if (hintsShown[idx] >= hints.length) btn.classList.add("hidden");
+      else btn.textContent = "💡 Another hint";
+    }
 
     const SUSPENSE_THEMES = [
       { emoji: "🔐", title: "Cracking the Quantum Vault...", sub: "Spinning the cosmic tumblers to unlock your score!" },
@@ -597,10 +626,18 @@
           <div class="q-text">${escapeHtml(item.question)}</div>
           ${renderDiagram(item.diagram) || renderBarModel(item.visualSpec)}
           <div>${inputHtml}</div>
+          ${(item.hints && item.hints.length) ? `<button type="button" class="hint-btn" id="hintBtn_${idx}" onclick="revealHint(${idx})">💡 Need a hint?</button><ol class="hint-list" id="hints_${idx}"></ol>` : ""}
         `;
+        card.addEventListener("focusin", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
+        card.addEventListener("pointerdown", function() { if (activeIdx !== idx) setActiveQuestion(idx); });
         container.appendChild(card);
       });
 
+      hintsShown = q.questions.map(function() { return 0; });
+      timeSpent = q.questions.map(function() { return 0; });
+      activeIdx = -1;
+      activeSince = 0;
+      questStartedAt = Date.now();
       container.oninput = updateQuestProgress;
       updateQuestProgress();
       document.getElementById("questView").classList.remove("hidden");
@@ -688,6 +725,8 @@
         }
       }
 
+      if (activeIdx >= 0) setActiveQuestion(activeIdx);
+
       const theme = SUSPENSE_THEMES[Math.floor(Math.random() * SUSPENSE_THEMES.length)];
       document.getElementById("suspenseEmoji").textContent = theme.emoji;
       document.getElementById("suspenseTitle").textContent = theme.title;
@@ -705,7 +744,12 @@
           document.getElementById("submitBtn").disabled = false;
           alert("Error submitting mission: " + (err && err.message ? err.message : String(err)));
         })
-        .submitStudentQuest(QUEST_ID, responses);
+        .submitStudentQuest(QUEST_ID, {
+          responses: responses,
+          hintsUsed: hintsShown.slice(),
+          timeSpentSec: timeSpent.map(function(t) { return Math.round(t); }),
+          totalTimeSec: Math.round((Date.now() - questStartedAt) / 1000)
+        });
     }
 
     function renderResults(res) {
