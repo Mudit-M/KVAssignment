@@ -1254,6 +1254,8 @@
           if (MODE === "guest") {
             // Plain wording for guest parents.
             modeText = `✅ Quest ready: <strong>"${escapeHtml(res.title)}"</strong>. Share the link below with ${escapeHtml(res.studentName)} to get started.`;
+          } else if (res.classroomFailed) {
+            modeText = `⚠️ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong>, but posting to Google Classroom failed. Send the link below instead.`;
           } else if (res.skippedClassroom) {
             modeText = `✅ Ready to share for <strong>${escapeHtml(res.studentName)}</strong>: <strong>"${escapeHtml(res.title)}"</strong> (${res.isGuest ? "Guest Mode — excluded from the main tracking sheet" : "Classroom skipped"}).`;
           } else {
