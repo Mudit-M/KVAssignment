@@ -1073,10 +1073,13 @@ function publishQuestFromWebApp(data) {
     const studentUrl = `${webAppBaseUrl}?quest=${linkToken}`;
 
     let courseWorkId = null;
+    let classroomError = "";
     if (courseId && !skipClassroom) {
       const greeting = data.story || `🌟 New Quest: ${fullTitle}!`;
       const totalPoints = data.questions.length * 10;
-      courseWorkId = publishClassroomAssignment_(courseId, greeting, fullTitle, studentUrl, totalPoints);
+      const posted = publishClassroomAssignment_(courseId, greeting, fullTitle, studentUrl, totalPoints);
+      courseWorkId = posted.id;
+      classroomError = posted.error;
     }
 
     const storedQuest = {
@@ -1133,6 +1136,7 @@ function publishQuestFromWebApp(data) {
       isGuest: isGuest,
       skippedClassroom: skipClassroom,
       classroomFailed: Boolean(courseId && !skipClassroom && !courseWorkId),
+      classroomError: classroomError,
       publishedUrl: studentUrl,
       courseWorkId: courseWorkId
     };
@@ -1281,7 +1285,6 @@ function submitStudentQuest(questId, submissionPayload) {
   const timeSpentArr = (!Array.isArray(submissionPayload) && submissionPayload && submissionPayload.timeSpentSec) || [];
   const totalTimeSec = (!Array.isArray(submissionPayload) && submissionPayload && Number(submissionPayload.totalTimeSec)) || 0;
 
-  const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
 
   const openItems = [];
   quest.questions.forEach(function(q, idx) {
@@ -1309,7 +1312,6 @@ function submitStudentQuest(questId, submissionPayload) {
   let totalScore = 0;
   const maxScore = quest.questions.length * 10;
   let fullCorrectCount = 0;
-  const summaryLines = [];
 
   const results = quest.questions.map(function(q, idx) {
     const studentAns = String(studentResponses[idx] || "").trim();
@@ -1327,7 +1329,6 @@ function submitStudentQuest(questId, submissionPayload) {
         status = "pending";
         points = 0;
         feedbackText = `Saved for Parent Review! Reference answer: ${expected}. (${q.explanation || ""})`;
-        summaryLines.push(`⏳ Q${idx + 1} [Pending Review]: ${q.question}\n   Submitted: "${studentAns}" | Reference: "${expected}"`);
       } else {
         points = aiGradesMap[idx].points;
         feedbackText = aiGradesMap[idx].feedback || q.explanation || "";
@@ -1339,21 +1340,17 @@ function submitStudentQuest(questId, submissionPayload) {
         } else {
           status = "wrong";
         }
-        const icon = points === 10 ? "✅" : (points === 5 ? "🌗" : "❌");
-        summaryLines.push(`${icon} Q${idx + 1} (${points}/10 pts, ${timeSec}s, hints:${hintsUsed}): ${q.question}\n   Submitted: "${studentAns}" | Reference: "${expected}"`);
       }
     } else if (q.type === "numeric") {
       const isMatch = isNumericEquivalent_(studentAns, expected);
       points = isMatch ? 10 : 0;
       status = isMatch ? "correct" : "wrong";
       if (isMatch) fullCorrectCount++;
-      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
     } else {
       const isMatch = studentAns.toLowerCase() === expected.toLowerCase();
       points = isMatch ? 10 : 0;
       status = isMatch ? "correct" : "wrong";
       if (isMatch) fullCorrectCount++;
-      summaryLines.push(`${isMatch ? "✅" : "❌"} Q${idx + 1} (${points}/10 pts, ${timeSec}s, hints:${hintsUsed}): ${q.question}\n   Submitted: "${studentAns}" | Expected: "${expected}"`);
     }
 
     totalScore += points;
@@ -1399,9 +1396,9 @@ function submitStudentQuest(questId, submissionPayload) {
       const progressId = props.getProperty("PROGRESS_SPREADSHEET_ID");
       if (progressId) logResultToProgressSheet_(progressId, quest, results, totalScore, maxScore, completedDate, totalTimeSec, aiFallbackUsed);
     });
-    if (courseId) {
-      safely_("Classroom score", function() {
-        postScoreToClassroom_(courseId, quest.title, totalScore, maxScore, accuracyPct, summaryLines.join("\n"));
+    if (quest.courseWorkId && quest.courseId && !aiFallbackUsed) {
+      safely_("Classroom grade", function() {
+        gradeClassroomSubmission_(quest.courseId, quest.courseWorkId, totalScore);
       });
     }
     if (quest.courseWorkId && quest.courseId) {
@@ -1918,15 +1915,6 @@ function util_getNextGuestCode_() {
   return { code: next.code, icon: icons[(next.counter - 1) % icons.length] };
 }
 
-function postScoreToClassroom_(courseId, title, score, maxScore, pct, detailText) {
-  try {
-    const body = `📊 Results for "${title}"\n\nScore: ${score}/${maxScore} (${pct})\n\n${detailText}`;
-    Classroom.Courses.Announcements.create({ text: body, state: "PUBLISHED" }, courseId);
-  } catch (e) {
-    Logger.log("❌ Error posting score announcement: " + e.message);
-  }
-}
-
 function markCourseworkCompleted_(courseId, courseWorkId, title) {
   try {
     if (title.indexOf("✅") === 0) return;
@@ -1939,6 +1927,41 @@ function markCourseworkCompleted_(courseId, courseWorkId, title) {
   } catch (e) {
     Logger.log("⚠️ Could not rename coursework: " + e.message);
   }
+}
+
+/** Finds or creates the "Kid's Quest Studio" topic so quests are grouped on the Classwork page. Returns "" on failure. */
+function classroomTopicId_(courseId) {
+  const props = PropertiesService.getScriptProperties();
+  const cacheKey = "CLASSROOM_TOPIC_" + courseId;
+  const cached = props.getProperty(cacheKey);
+  if (cached) return cached;
+  try {
+    const name = "Kid's Quest Studio";
+    const existing = (Classroom.Courses.Topics.list(courseId).topic || []).filter(function(t) { return t.name === name; })[0];
+    const topic = existing || Classroom.Courses.Topics.create({ name: name }, courseId);
+    props.setProperty(cacheKey, topic.topicId);
+    return topic.topicId;
+  } catch (e) {
+    Logger.log("⚠️ Could not use a Classroom topic: " + e.message);
+    return "";
+  }
+}
+
+/** Records the quest score as the grade on Kavya's Classroom submission and returns it so she can see it. */
+function gradeClassroomSubmission_(courseId, courseWorkId, score) {
+  const subs = Classroom.Courses.CourseWork.StudentSubmissions.list(courseId, courseWorkId).studentSubmissions || [];
+  subs.forEach(function(sub) {
+    Classroom.Courses.CourseWork.StudentSubmissions.patch(
+      { draftGrade: score, assignedGrade: score },
+      courseId, courseWorkId, sub.id,
+      { updateMask: "draftGrade,assignedGrade" }
+    );
+    try {
+      Classroom.Courses.CourseWork.StudentSubmissions["return"]({}, courseId, courseWorkId, sub.id);
+    } catch (e) {
+      Logger.log("⚠️ Grade saved but the submission could not be returned: " + e.message);
+    }
+  });
 }
 
 function publishClassroomAssignment_(courseId, greeting, title, questUrl, maxPoints) {
@@ -1962,6 +1985,8 @@ function publishClassroomAssignment_(courseId, greeting, title, questUrl, maxPoi
       },
       dueTime: { hours: 23, minutes: 59 }
     };
+    const topicId = classroomTopicId_(courseId);
+    if (topicId) courseWork.topicId = topicId;
 
     let created = Classroom.Courses.CourseWork.create(courseWork, courseId);
     if (created.state !== "PUBLISHED") {
@@ -1972,10 +1997,10 @@ function publishClassroomAssignment_(courseId, greeting, title, questUrl, maxPoi
         { updateMask: "state" }
       );
     }
-    return created.id;
+    return { id: created.id, error: "" };
   } catch (e) {
     Logger.log("❌ Error publishing CourseWork to Classroom: " + e.message);
-    return null;
+    return { id: null, error: String(e.message || e).slice(0, 200) };
   }
 }
 
