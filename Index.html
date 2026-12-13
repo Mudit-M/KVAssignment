@@ -550,7 +550,6 @@
         <button type="button" class="copy-btn" style="flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectParentRating(this,'🙂 Good')" aria-label="Good">🙂</button>
         <button type="button" class="copy-btn" style="flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectParentRating(this,'🤩 Awesome')" aria-label="Awesome">🤩</button>
       </div>
-      <p style="margin: 8px 0 0; font-size: 0.8rem; color: var(--muted);">Want scores sent to your own Google Classroom gradebook automatically? Tap a face and say so. If enough families ask, it gets built.</p>
       <div id="parentFeedbackMore" class="hidden" style="margin-top: 10px;">
         <textarea id="parentFeedbackComment" rows="2" maxlength="500" placeholder="Want to add a line? (optional)" aria-label="Your feedback"></textarea>
         <button id="parentFeedbackBtn" type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="sendParentFeedback()">Send</button>
@@ -1291,7 +1290,8 @@
                <input type="text" readonly value="${escapeHtml(res.publishedUrl)}" onclick="this.select()" />
                <button id="copyLinkBtn" type="button" class="copy-btn">Share / Copy</button>
              </div>
-             ${(MODE === "guest" || res.skippedClassroom || res.classroomFailed) ? `<a class="copy-btn classroom-share" href="${escapeHtml(classroomShareUrl(res))}" target="_blank" rel="noopener">🎓 Share to Google Classroom</a>` : ""}`,
+             ${(MODE === "guest" || res.skippedClassroom || res.classroomFailed) ? `<a class="copy-btn classroom-share" href="${escapeHtml(classroomShareUrl(res))}" target="_blank" rel="noopener">🎓 Share to Google Classroom</a>` : ""}
+             ${MODE === "guest" ? `<button type="button" class="copy-btn" disabled style="opacity:.45; cursor:not-allowed;" title="Coming soon">📥 Send grades to Classroom (coming soon)</button>` : ""}`,
             false
           );
 
