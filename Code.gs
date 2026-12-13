@@ -966,7 +966,6 @@ function publishQuestFromWebApp(data) {
 
   try {
     const props = PropertiesService.getScriptProperties();
-    const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
     const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
     const folderId = props.getProperty("ASSIGNMENTS_FOLDER_ID") || DEFAULT_FOLDER_ID;
 
@@ -1188,7 +1187,6 @@ function submitStudentQuest(questId, submissionPayload) {
   const timeSpentArr = (!Array.isArray(submissionPayload) && submissionPayload && submissionPayload.timeSpentSec) || [];
   const totalTimeSec = (!Array.isArray(submissionPayload) && submissionPayload && Number(submissionPayload.totalTimeSec)) || 0;
 
-  const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
   const courseId = props.getProperty("CLASSROOM_COURSE_ID") || props.getProperty("COURSE_ID") || DEFAULT_COURSE_ID;
 
   const openItems = [];
@@ -1282,7 +1280,6 @@ function submitStudentQuest(questId, submissionPayload) {
     };
   });
 
-  const equivalentCorrect = totalScore / 10;
   const pctNum = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
   const accuracyPct = aiFallbackUsed
     ? "Pending Review"
