@@ -339,7 +339,7 @@ function readGuestModelRates_(raw) {
 }
 
 /**
- * Builds the owner's links: the progress report and guest feedback.
+ * Builds the owner's links: the progress report, the admin dashboard and guest feedback.
  */
 function getAdminQuickLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
@@ -357,6 +357,7 @@ function getAdminQuickLinksFromWebApp(parentPin) {
     const progressId = props.getProperty("PROGRESS_SPREADSHEET_ID");
     const progressUrl = progressId ? SpreadsheetApp.openById(progressId).getUrl() : ss.getUrl();
     links.push({ id: "progress", label: "Progress Report", url: progressUrl });
+    links.push({ id: "admin", label: "Admin Dashboard", url: tabUrl("Admin Dashboard") || ss.getUrl() });
     [["feedback", "Guest Feedback"]].forEach(function(pair) {
       const url = tabUrl(pair[1]);
       if (url) links.push({ id: pair[0], label: pair[1], url: url });

@@ -305,6 +305,7 @@
         <span id="modeBadge" class="badge badge-guest hidden"></span>
         <? if (mode === "owner") { ?>
         <a id="progressButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
+        <a id="adminSheetButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
         <? } ?>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
         <? if (mode === "owner") { ?>
@@ -975,8 +976,14 @@
         button.href = progress.url;
         button.classList.remove("hidden");
       }
+      const admin = list.filter(function(l) { return l.id === "admin"; })[0];
+      const adminButton = document.getElementById("adminSheetButton");
+      if (adminButton && admin) {
+        adminButton.href = admin.url;
+        adminButton.classList.remove("hidden");
+      }
       const icons = { feedback: "💬" };
-      document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress"; }).map(function(l) {
+      document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress" && l.id !== "admin"; }).map(function(l) {
         return `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link"><span aria-hidden="true">${icons[l.id] || "🔗"}</span> ${escapeHtml(l.label)}</a>`;
       }).join("");
     }
