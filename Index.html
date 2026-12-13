@@ -252,6 +252,7 @@
     .pin-pill { min-height: 38px; padding-inline: 12px; white-space: nowrap; margin: 0; font-size: 0.82rem; line-height: 1.2; }
     .header-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.2; margin: 0; }
     .about-button { text-decoration: none; }
+    .header-action.hidden { display: none; }
     .pin-help { margin: -8px 0 16px; color: var(--muted); font-size: 0.88rem; }
     .owner-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 16px; }
     .owner-links.hidden { display: none; }
@@ -307,6 +308,9 @@
       <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio – Parent Portal") ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
+        <? if (mode === "guest") { ?>
+        <a id="familyProgressButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
+        <? } ?>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill">
@@ -669,12 +673,20 @@
       if (connected) document.getElementById("familySheetStatus").textContent = "Connected. Each finished quest is added to your Sheet.";
     }
 
+    function showFamilyProgressLink(url) {
+      const button = document.getElementById("familyProgressButton");
+      if (!button) return;
+      if (url) button.href = url;
+      button.classList.toggle("hidden", !url);
+    }
+
     function loadFamilySheetStatus() {
       if (!document.getElementById("familySheetCard")) return;
       google.script.run
         .withSuccessHandler(function(res) {
           if (res && res.shareEmail) document.getElementById("familyShareEmail").textContent = res.shareEmail;
           showFamilySheetState(Boolean(res && res.connected));
+          showFamilyProgressLink(res && res.sheetUrl);
         })
         .withFailureHandler(function() {})
         .getFamilySheetStatus(GUEST_KEY);
@@ -693,6 +705,7 @@
           if (res && res.ok) {
             document.getElementById("familySheetLink").value = "";
             showFamilySheetState(true);
+            loadFamilySheetStatus();
           } else {
             status.textContent = (res && res.message) || "Couldn't connect that Sheet.";
           }
@@ -709,6 +722,7 @@
         .withSuccessHandler(function() {
           document.getElementById("familySheetStatus").textContent = "Disconnected. Your Sheet and its rows stay yours.";
           showFamilySheetState(false);
+          showFamilyProgressLink("");
         })
         .withFailureHandler(function() {
           document.getElementById("familySheetStatus").textContent = "Couldn't disconnect. Please try again.";
