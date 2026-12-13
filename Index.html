@@ -303,6 +303,9 @@
       <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio" : ((lockedName ? lockedName + "'s " : "") + "Practice Quest Builder") ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
+        <? if (mode === "owner") { ?>
+        <a id="progressButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
+        <? } ?>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill">
@@ -541,14 +544,6 @@
 
     <? if (mode === "owner") { ?>
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px; display:flex; align-items:center; gap:6px;">🔐 Admin</h2>
-    <!-- QUICK LINKS CARD (Admin Only) -->
-    <div class="card">
-      <h2 style="font-size: 1rem; margin: 0 0 10px;">🔗 Quick Links</h2>
-      <div id="quickLinksList" class="quick-links">
-        <span style="font-size:0.82rem; color:var(--muted);">Loading…</span>
-      </div>
-    </div>
-
     <!-- GUEST ACCESS CARD (Admin Only) -->
     <div class="card" style="margin-top: 14px;">
       <h2 style="font-size: 1rem; margin: 0 0 10px;">👥 Guest Access</h2>
@@ -582,6 +577,7 @@
       <h2 id="guestFeedbackTitle">Guest Feedback</h2>
       <span id="guestFeedbackCount" role="status">Loading feedback count…</span>
       <button type="button" class="copy-btn" onclick="loadGuestFeedbackSummary(); loadQuickLinks()">Refresh</button>
+      <span id="quickLinksList" class="quick-links" style="display:inline-flex;"></span>
     </section>
     <? } ?>
   <? } ?>
@@ -972,20 +968,23 @@
     }
 
     function renderQuickLinks(links) {
-      const el = document.getElementById("quickLinksList");
-      if (!links || !links.length) {
-        el.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">No links available.</span>';
-        return;
+      const list = Array.isArray(links) ? links : [];
+      const progress = list.filter(function(l) { return l.id === "progress"; })[0];
+      const button = document.getElementById("progressButton");
+      if (button && progress) {
+        button.href = progress.url;
+        button.classList.remove("hidden");
       }
-      el.innerHTML = links.map(l =>
-        `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link">${(() => { const label = String(l.label || "").replace(/^[^A-Za-z]+/, ""); const icons = {"Quest Archive":"📁","Spreadsheet":"📊","Assignments Tracker":"📝","Usage Log":"📈","Guest Tracker":"👥","Guest Feedback":"💬","Mastery State":"🎯"}; return `<span aria-hidden="true">${icons[label] || "🔗"}</span><span>${escapeHtml(label)}</span>`; })()}</a>`
-      ).join("");
+      const icons = { feedback: "💬", usage: "📈" };
+      document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress"; }).map(function(l) {
+        return `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link"><span aria-hidden="true">${icons[l.id] || "🔗"}</span> ${escapeHtml(l.label)}</a>`;
+      }).join("");
     }
 
     function loadQuickLinks() {
       google.script.run
         .withSuccessHandler(renderQuickLinks)
-        .withFailureHandler(err => { document.getElementById("quickLinksList").innerHTML = '<span style="font-size:0.82rem; color:#b91c1c;">Could not load: ' + escapeHtml(err.message) + '</span>'; })
+        .withFailureHandler(function() {})
         .getAdminQuickLinksFromWebApp(getPinValue());
     }
 
