@@ -293,6 +293,8 @@
     .guest-notice-toggle { display: flex; align-items: center; gap: 6px; margin: 5px 0; }
     .guest-feedback-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .guest-feedback-summary h2 { width: 100%; font-size: 1rem; margin: 0; }
+    .quick-link.generation-errors { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
+    .suggested-next p { margin: 6px 0 10px; }
   </style>
 </head>
 <body>
@@ -326,6 +328,7 @@
       <span class="owner-links-label">My links</span>
       <a id="progressButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
       <a id="adminSheetButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
+      <a id="generationErrorsButton" class="quick-link generation-errors hidden" href="#" target="_blank" rel="noopener"></a>
     </nav>
     <? } ?>
     <? if (mode === "owner") { ?>
@@ -334,6 +337,14 @@
 
 
 
+    <? if (mode === "guest") { ?>
+    <section id="suggestedNextCard" class="card suggested-next hidden" aria-labelledby="suggestedNextTitle">
+      <h2 id="suggestedNextTitle">Suggested next</h2>
+      <p id="suggestedNextText" role="status"></p>
+      <button id="applySuggestion" type="button" class="copy-btn hidden">Use suggestion</button>
+      <button type="button" class="copy-btn" onclick="loadFamilySheetStatus()">Refresh</button>
+    </section>
+    <? } ?>
     <div id="statusBanner" class="status-banner"></div>
     <? if (guestNotice) { ?>
     <p class="guest-notice"><?= guestNotice ?></p>
@@ -393,7 +404,7 @@
 
         <div>
           <label for="focus">Skill / Sub-Variant Focus</label>
-          <select id="focus"></select>
+          <select id="focus" onchange="selectFocusMode()"></select>
         </div>
       </div>
 
@@ -421,7 +432,7 @@
             <strong style="font-size: 0.85rem;">⚡ Speed Mode</strong>
             <div style="font-size: 0.74rem; color: var(--muted);">Kumon/Kangaroo-style timed drills, no story. Exclusive with RSM.</div>
           </div>
-          <input type="checkbox" id="speedMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary); flex-shrink: 0;" onchange="if (this.checked) document.getElementById('rsmMode').checked = false;" />
+          <input type="checkbox" id="speedMode" autocomplete="off" style="width: 20px; height: 20px; accent-color: var(--primary); flex-shrink: 0;" onchange="if (this.checked) selectSpeedMode();" />
         </div>
       </div>
 
@@ -595,9 +606,12 @@
     const GUEST_KEY = "<?= guestKey ?>";
     const guestLinkBaseUrl = "<?= guestLinkBaseUrl ?>";
 
+    const BAR_MODEL_FOCUS = "G3-MATH-BAR-01";
+    const BAR_MODEL_LABEL = "Multiplicative comparison (bar models)";
     const FOCUS_MAP = {
       "Math": [
         "Multi-Step Word Problems & Bar Modeling",
+        BAR_MODEL_FOCUS,
         "Regrouping, Borrowing & Place Value",
         "Clocks, Elapsed Time & Calendars",
         "Money Math & Decimals",
@@ -675,6 +689,49 @@
       button.classList.toggle("hidden", !url);
     }
 
+    function showFamilySuggestion(suggestion) {
+      const card = document.getElementById("suggestedNextCard");
+      const text = document.getElementById("suggestedNextText");
+      const button = document.getElementById("applySuggestion");
+      card.classList.toggle("hidden", !suggestion);
+      button.classList.add("hidden");
+      button.onclick = null;
+      if (!suggestion) return;
+
+      if (suggestion.status !== "ready") {
+        text.textContent = suggestion.status === "unavailable"
+          ? "Couldn’t read your progress Sheet. Check its sharing settings and refresh."
+          : "Finish a scored, untimed quest to get a suggestion.";
+        return;
+      }
+
+      const barModel = suggestion.skill === BAR_MODEL_FOCUS;
+      const skill = barModel ? BAR_MODEL_LABEL : suggestion.skill;
+      const enoughItems = suggestion.items === 10 && suggestion.sessions >= 2;
+      const signal = suggestion.items
+        ? suggestion.correctWithoutHints + " of " + suggestion.items + " recent answers correct without hints across " +
+          suggestion.sessions + (suggestion.sessions === 1 ? " quest." : " quests.")
+        : "There are no eligible question rows for this skill yet.";
+      text.textContent = skill + " · Level " + suggestion.level + ". " + signal +
+        (enoughItems ? "" : " Keep this level while more comparable practice is recorded.");
+
+      if (!(FOCUS_MAP[suggestion.subject] || []).includes(suggestion.skill)) return;
+      button.classList.remove("hidden");
+      button.onclick = function() {
+        document.getElementById("subject").value = suggestion.subject;
+        updateFocusOptions();
+        document.getElementById("focus").value = suggestion.skill;
+        document.getElementById("difficulty").value = String(suggestion.level);
+        const grade = document.getElementById("gradeLevel");
+        if (Array.from(grade.options).some(function(option) { return option.value === suggestion.grade; })) {
+          grade.value = suggestion.grade;
+        }
+        document.getElementById("rsmMode").checked = barModel || suggestion.reasoning;
+        document.getElementById("speedMode").checked = false;
+        document.getElementById("difficulty").focus();
+      };
+    }
+
     function loadFamilySheetStatus() {
       if (!document.getElementById("familySheetCard")) return;
       google.script.run
@@ -682,6 +739,7 @@
           if (res && res.shareEmail) document.getElementById("familyShareEmail").textContent = res.shareEmail;
           showFamilySheetState(Boolean(res && res.connected));
           showFamilyProgressLink(res && res.sheetUrl);
+          showFamilySuggestion(res && res.suggestion);
         })
         .withFailureHandler(function() {})
         .getFamilySheetStatus(GUEST_KEY);
@@ -718,6 +776,7 @@
           document.getElementById("familySheetStatus").textContent = "Disconnected. Your Sheet and its rows stay yours.";
           showFamilySheetState(false);
           showFamilyProgressLink("");
+          showFamilySuggestion(null);
         })
         .withFailureHandler(function() {
           document.getElementById("familySheetStatus").textContent = "Couldn't disconnect. Please try again.";
@@ -764,7 +823,7 @@
       (FOCUS_MAP[subj] || []).forEach(item => {
         const opt = document.createElement("option");
         opt.value = item;
-        opt.textContent = item;
+        opt.textContent = item === BAR_MODEL_FOCUS ? BAR_MODEL_LABEL : item;
         focusSelect.appendChild(opt);
       });
 
@@ -774,6 +833,18 @@
       if (!isMath) rsmCheckbox.checked = false;
       rsmCheckbox.disabled = !isMath;
       if (rsmRow) rsmRow.classList.toggle("disabled", !isMath);
+    }
+
+    function selectFocusMode() {
+      if (document.getElementById("focus").value !== BAR_MODEL_FOCUS) return;
+      document.getElementById("rsmMode").checked = true;
+      document.getElementById("speedMode").checked = false;
+    }
+
+    function selectSpeedMode() {
+      document.getElementById("rsmMode").checked = false;
+      const focus = document.getElementById("focus");
+      if (focus.value === BAR_MODEL_FOCUS) focus.selectedIndex = 0;
     }
 
     function setTheme(val) { document.getElementById("theme").value = val; }
@@ -999,8 +1070,16 @@
         adminButton.classList.remove("hidden");
         document.getElementById("ownerLinks").classList.remove("hidden");
       }
+      const errors = list.find(function(link) { return link.id === "errors"; });
+      const errorsButton = document.getElementById("generationErrorsButton");
+      errorsButton.classList.toggle("hidden", !errors);
+      if (errors) {
+        errorsButton.href = errors.url;
+        errorsButton.textContent = errors.label;
+        document.getElementById("ownerLinks").classList.remove("hidden");
+      }
       const icons = { feedback: "💬" };
-      document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress" && l.id !== "admin"; }).map(function(l) {
+      document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress" && l.id !== "admin" && l.id !== "errors"; }).map(function(l) {
         return `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener" class="quick-link"><span aria-hidden="true">${icons[l.id] || "🔗"}</span> ${escapeHtml(l.label)}</a>`;
       }).join("");
     }
@@ -1073,6 +1152,7 @@
           btn.textContent = "⚡ Generate Quest Draft";
           const msg = (err && err.message) ? err.message : JSON.stringify(err);
           showGenerateError("❌ " + escapeHtml(msg));
+          if (MODE === "owner") loadQuickLinks();
         })
         .generateQuestDraft(params);
     }
@@ -1130,7 +1210,6 @@
       currentDraft.guestKey = GUEST_KEY;
       currentDraft.studentName = (document.getElementById("studentName").value || "Kavya").trim() || "Kavya";
       currentDraft.gradeLevel = document.getElementById("gradeLevel").value;
-      currentDraft.aiRouting = getRouting();
       currentDraft.title = document.getElementById("editTitle").value.trim();
       currentDraft.story = document.getElementById("editStory").value.trim();
       currentDraft.skipClassroom = Boolean(skipClassroom) || guest;
@@ -1205,7 +1284,10 @@
       loadGuestFeedbackSummary();
     }
     const savedRouting = localStorage.getItem("kqa_routing");
-    if (savedRouting && document.getElementById("aiRouting")) document.getElementById("aiRouting").value = savedRouting;
+    const routingSelect = document.getElementById("aiRouting");
+    if (routingSelect && Array.from(routingSelect.options).some(function(option) { return option.value === savedRouting; })) {
+      routingSelect.value = savedRouting;
+    }
     if (MODE !== "guest_invalid") {
       updateFocusOptions();
       handleStudentNameChange();

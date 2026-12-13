@@ -8,7 +8,6 @@
  */
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
-// AI engine used for every friend link (free tier only). Change here to allow failover.
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -392,6 +391,13 @@ function getAdminQuickLinksFromWebApp(parentPin) {
       const sheet = ss.getSheetByName(name);
       return sheet ? `${ss.getUrl()}#gid=${sheet.getSheetId()}` : "";
     };
+    const errors = ss.getSheetByName("Errors");
+    if (errors && errors.getLastRow() > 1) {
+      links.push({
+        id: "errors", label: "Generation errors (" + (errors.getLastRow() - 1) + ")",
+        url: ss.getUrl() + "#gid=" + errors.getSheetId()
+      });
+    }
     // Kavya's progress Sheet.
     const progressId = props.getProperty("PROGRESS_SPREADSHEET_ID");
     const progressUrl = progressId ? SpreadsheetApp.openById(progressId).getUrl() : ss.getUrl();
@@ -460,14 +466,20 @@ function logGenerationFailure_(params, error) {
       sheet.appendRow(["Date", "Who", "Guest Key", "Engine", "Subject", "Questions", "Reason"]);
       sheet.setFrozenRows(1);
     }
-    const reason = String((error && error.message) || error || "Unknown error").replace(/\s+/g, " ").slice(0, 300);
+    const message = String((error && error.message) || "");
+    const providerStatuses = message.match(/(?:Gemini|OpenAI|Claude) \(\d{3}\)/g);
+    const missingKey = message.match(/^(?:GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY) is missing/m);
+    const reason = providerStatuses ? Array.from(new Set(providerStatuses)).join(", ")
+      : missingKey ? missingKey[0]
+      : message.indexOf("Story verification failed") === 0 ? "Story verification failed after repair"
+      : "Generation failed before a draft was ready.";
     sheet.appendRow([
       "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm"),
       p.guestKey ? "Guest" : "Owner",
-      neutralizeSheetText_(p.guestKey || "", 40),
+      "", // Keep the existing column without recording the bearer key.
       neutralizeSheetText_(cleanRouting_(p.aiRouting), 40),
-      neutralizeSheetText_(p.subject || "", 40),
-      Number(p.questionCount) || "",
+      ["Math", "Reading Comprehension", "Science", "Social Science"].indexOf(p.subject) >= 0 ? p.subject : "",
+      [5, 10, 20].indexOf(Number(p.questionCount)) >= 0 ? Number(p.questionCount) : "",
       neutralizeSheetText_(reason, 300)
     ]);
   } catch (e) {
@@ -629,19 +641,13 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
   const usesOpenAi = ["openai_only", "gemini_openai", "all"].indexOf(mode) !== -1;
   const usesClaude = ["claude_only", "gemini_claude", "all"].indexOf(mode) !== -1;
 
-  if (usesGemini && (!geminiKey || geminiKey === "PASTE_YOUR_AI_STUDIO_API_KEY_HERE")) {
-    throw new Error("GEMINI_API_KEY is missing in Project Settings > Script Properties.");
-  }
-  if ((mode === "openai_only" || mode === "gemini_openai") && !openaiKey) {
-    throw new Error("OPENAI_API_KEY is missing in Project Settings > Script Properties.");
-  }
-  if ((mode === "claude_only" || mode === "gemini_claude") && !claudeKey) {
-    throw new Error("ANTHROPIC_API_KEY is missing in Project Settings > Script Properties.");
-  }
-
+  const hasGeminiKey = Boolean(geminiKey && geminiKey !== "PASTE_YOUR_AI_STUDIO_API_KEY_HERE");
   const errors = [];
+  if (usesGemini && !hasGeminiKey) errors.push("GEMINI_API_KEY is missing in Project Settings > Script Properties.");
+  if (usesOpenAi && !openaiKey) errors.push("OPENAI_API_KEY is missing in Project Settings > Script Properties.");
+  if (usesClaude && !claudeKey) errors.push("ANTHROPIC_API_KEY is missing in Project Settings > Script Properties.");
 
-  if (usesGemini) {
+  if (usesGemini && hasGeminiKey) {
     const primaryGemini = complex ? MODEL_CONFIG.gemini.heavy : MODEL_CONFIG.gemini.light;
     const geminiModels = (mode === "gemini_only")
       ? [primaryGemini, MODEL_CONFIG.gemini.backup]
@@ -677,6 +683,7 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
     }
   }
 
+  if (errors.length === 1) throw new Error(errors[0]);
   throw new Error("AI Generation failed across configured providers:\n" + errors.join("\n"));
 }
 
@@ -828,17 +835,7 @@ function applyLearnerRole_(draft, studentName, role) {
  * Builds a quest draft. Any failure is recorded on the admin sheet's Errors tab, then shown to the parent as before.
  */
 function generateQuestDraft(params) {
-  try {
-    return generateQuestDraft_(params);
-  } catch (e) {
-    logGenerationFailure_(params, e);
-    throw e;
-  }
-}
-
-function generateQuestDraft_(params) {
   params = params || {};
-
   let studentName;
   if (params.guestKey) {
     studentName = assertGuestKey_(params.guestKey);
@@ -851,6 +848,15 @@ function generateQuestDraft_(params) {
     studentName = (params.studentName && params.studentName.trim()) ? params.studentName.trim() : "Kavya";
   }
 
+  try {
+    return generateQuestDraft_(params, studentName);
+  } catch (e) {
+    logGenerationFailure_(params, e);
+    throw e;
+  }
+}
+
+function generateQuestDraft_(params, studentName) {
   const gradeLevel = (params.gradeLevel && params.gradeLevel.trim()) ? params.gradeLevel.trim() : "3rd Grade";
   const subject = params.subject || "Math";
   const focus = params.focus || CURRICULUM_NODES["G3-MATH-BAR-01"].label;
@@ -869,8 +875,8 @@ function generateQuestDraft_(params) {
   const speedMode = Boolean(params.speedMode) && !rsmMode;
   const timeLimitSeconds = speedMode ? Math.max(60, questionCount * 20) : null;
 
-  // The BAR-01 focus routes to the code-seeded generator used by the nightly planner.
-  const isSeededBar01 = rsmMode && subject === "Math" && focus.indexOf("G3-MATH-BAR-01") !== -1;
+  // An explicit BAR-01 choice always uses the seeded generator.
+  const isSeededBar01 = subject === "Math" && (rsmMode || params.focus) && focus.indexOf("G3-MATH-BAR-01") === 0;
   if (isSeededBar01) {
     const seededData = generateSeededBar01Quest_({
       studentName: studentName,
@@ -1015,6 +1021,7 @@ function generateQuestDraft_(params) {
   questData.gradeLevel = gradeLevel;
   questData.subject = subject;
   questData.subskillId = "";
+  questData.practiceFocus = focus;
   questData.questionMode = questionMode;
   questData.rsmMode = rsmMode;
   questData.difficultyRating = difficultyNum;
@@ -1081,6 +1088,7 @@ function publishQuestFromWebApp(data) {
       familyKey: data.guestKey ? String(data.guestKey).trim() : "",
       subject: data.subject || "Math",
       subskillId: data.subskillId || "",
+      practiceFocus: data.practiceFocus || "",
       topic: data.topic || "",
       rsmMode: Boolean(data.rsmMode),
       difficulty: data.difficulty || "medium",
@@ -1564,7 +1572,9 @@ function ensureProgressSheet_(ss, childName) {
   const questions = ensureProgressTab_(ss, PROGRESS_QUESTIONS_TAB, PROGRESS_QUESTIONS_HEADER, "#3a5a98");
   ensureProgressTab_(ss, PROGRESS_MILESTONES_TAB, PROGRESS_MILESTONES_HEADER, "#8a5a00");
   quests.getRange("N2:P").setNumberFormat("0%");
-  if (!ss.getSheetByName(PROGRESS_DASHBOARD_TAB)) buildProgressDashboard_(ss, childName || "");
+  const dashboard = ss.getSheetByName(PROGRESS_DASHBOARD_TAB);
+  if (dashboard) updateProgressTrend_(dashboard);
+  else buildProgressDashboard_(ss, childName || "");
   // A brand-new spreadsheet starts with an empty "Sheet1".
   const blank = ss.getSheetByName("Sheet1");
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
@@ -1583,7 +1593,6 @@ function buildProgressDashboard_(ss, childName) {
   const Q = PROGRESS_QUESTS_TAB;
   const scores = `${Q}!N2:N`;
   const last5 = `QUERY(FILTER({ROW(${scores}),${scores}},${scores}<>""),"select Col2 order by Col1 desc limit 5")`;
-  const prev5 = `QUERY(FILTER({ROW(${scores}),${scores}},${scores}<>""),"select Col2 order by Col1 desc limit 5 offset 5")`;
   const tiles = [
     ["Quests done", `=COUNTA(${Q}!B2:B)`, "0", "#e3f4f1"],
     ["Average score", `=IFERROR(AVERAGE(${scores}),"–")`, "0%", "#e6eefb"],
@@ -1597,9 +1606,8 @@ function buildProgressDashboard_(ss, childName) {
     d.getRange(5, i + 1).setFormula(t[1]).setNumberFormat(t[2]).setFontSize(18).setFontWeight("bold").setBackground(t[3]);
   });
 
-  d.getRange("A7:H7").merge().setFontWeight("bold").setFontColor("#123450").setFormula(
-    `=IF(COUNT(${scores})<10,"Trends appear after 10 quests ("&COUNT(${scores})&" so far).",` +
-    `"Last 5 quests averaged "&TEXT(AVERAGE(${last5}),"0%")&", compared with "&TEXT(AVERAGE(${prev5}),"0%")&" for the 5 before, at level "&E5&".")`);
+  d.getRange("A7:H7").merge().setFontWeight("bold").setFontColor("#123450");
+  updateProgressTrend_(d);
 
   // Chart data lives in hidden columns: quest number, score, level and Challenge-question accuracy.
   d.getRange("M9:P9").setValues([["Quest", "Score", "Level", "Challenge questions"]]);
@@ -1652,6 +1660,17 @@ function buildProgressDashboard_(ss, childName) {
 }
 
 /** Builds the Quests-tab row and Questions-tab rows for one finished quest. */
+function updateProgressTrend_(dashboard) {
+  const scores = PROGRESS_QUESTS_TAB + "!N2:N";
+  const recent = 'QUERY(FILTER({ROW(' + scores + '),' + scores + '},ISNUMBER(' + scores + ')),"select Col2 order by Col1 desc limit 5",0)';
+  const previous = recent.replace("limit 5", "limit 5 offset 5");
+  const formula = '=IF(COUNT(' + scores + ')<10,"Trends appear after 10 scored quests.",' +
+    '"Last 5 scored quests averaged "&TEXT(AVERAGE(' + recent + '),"0%")&", compared with "&' +
+    'TEXT(AVERAGE(' + previous + '),"0%")&" for the prior 5. These groups can include different levels.")';
+  const trend = dashboard.getRange("A7");
+  if (trend.getFormula() !== formula) trend.setFormula(formula);
+}
+
 function progressRows_(quest, results, score, maxPoints, date, totalTimeSec, pending) {
   const n = results.length;
   const correct = results.filter(function(r) { return r.status === "correct"; }).length;
@@ -1666,7 +1685,7 @@ function progressRows_(quest, results, score, maxPoints, date, totalTimeSec, pen
   const level = Number(quest.difficultyRating) || "";
   const mode = quest.speedMode ? "Speed" : (quest.rsmMode ? "Math reasoning" : "Standard");
   const subject = quest.subject || "Math";
-  const skill = neutralizeSheetText_(quest.subskillId || quest.topic || "", 80);
+  const skill = neutralizeSheetText_(quest.subskillId || quest.practiceFocus || quest.topic || "", 120);
 
   const questRow = [
     date, quest.questId, neutralizeSheetText_(quest.studentName, 80), subject, skill,
@@ -1681,7 +1700,7 @@ function progressRows_(quest, results, score, maxPoints, date, totalTimeSec, pen
     const source = quest.questions[i] || {};
     const secs = Number(r.timeSpentSec) || 0;
     return [
-      date, quest.questId, i + 1, subject, neutralizeSheetText_(r.subskillId || skill, 80),
+      date, quest.questId, i + 1, subject, neutralizeSheetText_(r.subskillId || skill, 120),
       neutralizeSheetText_(source.stage, 40), r.type || "", r.status || "", Number(r.points) || 0,
       Number(r.hintsUsed) || 0, secs, secs > 0 ? (secs < RUSHED_SECONDS ? "Yes" : "No") : "",
       neutralizeSheetText_(r.question, 300), neutralizeSheetText_(r.studentAnswer, 200), neutralizeSheetText_(r.expectedAnswer, 200)
@@ -1768,7 +1787,63 @@ function getFamilySheetStatus(guestKey) {
   return {
     connected: Boolean(sheetId),
     sheetUrl: sheetId ? "https://docs.google.com/spreadsheets/d/" + sheetId + "/edit" : "",
-    shareEmail: familyShareEmail_()
+    shareEmail: familyShareEmail_(),
+    suggestion: sheetId ? readFamilySuggestion_(sheetId) : null
+  };
+}
+
+/** Reads only the progress tabs on the Sheet bound to the family link. */
+function readFamilySuggestion_(sheetId) {
+  try {
+    const ss = SpreadsheetApp.openById(sheetId);
+    const quests = ss.getSheetByName(PROGRESS_QUESTS_TAB);
+    const questions = ss.getSheetByName(PROGRESS_QUESTIONS_TAB);
+    if (!quests || !questions || quests.getLastRow() < 2 || questions.getLastRow() < 2) {
+      return { status: "insufficient" };
+    }
+    return suggestNextFromProgress_(quests.getRange(2, 1, quests.getLastRow() - 1, 19).getValues(),
+      questions.getRange(2, 1, questions.getLastRow() - 1, 10).getValues());
+  } catch (e) {
+    return { status: "unavailable" };
+  }
+}
+
+/** Recommends one level step using the ten latest comparable, scored questions. */
+function suggestNextFromProgress_(quests, questions) {
+  const levels = [3, 5, 7, 9];
+  const eligible = quests.filter(function(row) {
+    return row[1] && row[3] && row[4] && row[9] !== "Speed" && row[18] === "App" &&
+      typeof row[13] === "number" && Number(row[17]) > 0 && levels.indexOf(Number(row[7])) >= 0;
+  });
+  const latest = eligible[eligible.length - 1];
+  if (!latest) return { status: "insufficient" };
+
+  const level = Number(latest[7]);
+  const comparable = new Set(eligible.filter(function(row) {
+    return row[3] === latest[3] && row[4] === latest[4] && row[6] === latest[6] &&
+      Number(row[7]) === level && row[9] === latest[9];
+  }).map(function(row) { return String(row[1]); }));
+
+  const seen = new Set();
+  const sessions = new Set();
+  let correct = 0;
+  for (let i = questions.length - 1; i >= 0 && seen.size < 10; i--) {
+    const row = questions[i];
+    const id = String(row[1]);
+    const itemId = id + ":" + row[2];
+    if (!comparable.has(id) || row[3] !== latest[3] || row[4] !== latest[4] ||
+        seen.has(itemId) || !["correct", "wrong", "partial"].includes(row[7]) ||
+        typeof row[9] !== "number" || row[9] < 0) continue;
+    seen.add(itemId);
+    sessions.add(id);
+    if (row[7] === "correct" && row[9] === 0) correct++;
+  }
+  const advance = seen.size === 10 && sessions.size >= 2 && correct >= 8;
+  const next = advance ? levels[Math.min(levels.indexOf(level) + 1, levels.length - 1)] : level;
+  return {
+    status: "ready", subject: String(latest[3]), skill: String(latest[4]), grade: String(latest[6] || ""),
+    reasoning: latest[9] === "Math reasoning", level: next, currentLevel: level,
+    items: seen.size, sessions: sessions.size, correctWithoutHints: correct
   };
 }
 
@@ -2065,7 +2140,10 @@ function verifyBar01StoryDeterministic_(seed, questionText) {
   const kWords = {
     2: ["2", "twice", "two times", "double"],
     3: ["3", "three times", "triple"],
-    4: ["4", "four times"]
+    4: ["4", "four times"],
+    5: ["5", "five times"],
+    6: ["6", "six times"],
+    7: ["7", "seven times"]
   };
   const allowedK = kWords[seed.params.k] || [String(seed.params.k)];
   const hasK = allowedK.some(function(w) {
