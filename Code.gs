@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 75";
+const APP_RELEASE = "Release 76";
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
