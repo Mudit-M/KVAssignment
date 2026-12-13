@@ -372,26 +372,6 @@
     <p class="guest-notice">New quest drafts are paused for this guest link. You can still finish quests you already have.</p>
     <? } ?>
 
-    <details id="progressCard" class="card progress-card hidden" open>
-      <summary>📈 <?= mode === "owner" ? "Kavya" : (lockedName || "Your child") ?>'s progress</summary>
-      <div id="progressKpis" class="progress-kpis"></div>
-      <div class="progress-block">
-        <div class="progress-label">Score by quest <span id="progressLegend" class="progress-legend"></span></div>
-        <div id="progressTrend"></div>
-      </div>
-      <details class="progress-more">
-        <summary>Skills and recent quests</summary>
-        <div class="progress-block">
-          <div class="progress-label">Accuracy by skill</div>
-          <div id="progressSkills"></div>
-        </div>
-        <div class="progress-block">
-          <div class="progress-label">Recent quests</div>
-          <div id="progressRecent"></div>
-        </div>
-      </details>
-      <a id="progressDownload" class="copy-btn progress-download" href="<?= exportUrl ?>" target="_blank" rel="noopener">⬇️ Download detailed data (CSV)</a>
-    </details>
 
     <? if (mode === "owner") { ?>
     <h2 style="font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; display:flex; align-items:center; gap:6px;">✨ Create a Quest</h2>
@@ -621,6 +601,27 @@
       <span id="quickLinksList" class="quick-links" style="display:inline-flex;"></span>
     </section>
     <? } ?>
+
+    <details id="progressCard" class="card progress-card hidden" open>
+      <summary>📈 <?= mode === "owner" ? "Kavya" : (lockedName || "Your child") ?>'s progress</summary>
+      <div id="progressKpis" class="progress-kpis"></div>
+      <div class="progress-block">
+        <div class="progress-label">Score by quest <span id="progressLegend" class="progress-legend"></span></div>
+        <div id="progressTrend"></div>
+      </div>
+      <details class="progress-more">
+        <summary>Skills and recent quests</summary>
+        <div class="progress-block">
+          <div class="progress-label">Accuracy by skill</div>
+          <div id="progressSkills"></div>
+        </div>
+        <div class="progress-block">
+          <div class="progress-label">Recent quests</div>
+          <div id="progressRecent"></div>
+        </div>
+      </details>
+      <a id="progressDownload" class="copy-btn progress-download" href="<?= exportUrl ?>" target="_blank" rel="noopener">⬇️ Download detailed data (CSV)</a>
+    </details>
   <? } ?>
   </div>
 
@@ -960,6 +961,7 @@
               <span class="guest-usage">${escapeHtml(link.gradeLevel || "3rd Grade")}</span>
               ${renderGuestUsage(link.usage)}
               ${link.reportUrl ? `<a class="guest-usage" href="${escapeHtml(link.reportUrl)}" target="_blank" rel="noopener">📊 Report</a>` : ""}
+              ${index > 0 ? `<button type="button" class="copy-btn guest-top" data-guest-index="${index}" title="Move to the top of the list">⬆ Top</button>` : ""}
             </div>
             <details class="guest-usage guest-link-details">
               <summary>Link &amp; settings</summary>
@@ -978,6 +980,17 @@
           event.preventDefault();
           const link = links[Number(form.dataset.guestIndex)];
           saveGuestControls(form, link.key);
+        });
+      });
+
+      el.querySelectorAll(".guest-top").forEach(function(button) {
+        button.addEventListener("click", function() {
+          const link = links[Number(button.dataset.guestIndex)];
+          button.disabled = true;
+          google.script.run
+            .withSuccessHandler(renderGuestLinkList)
+            .withFailureHandler(function(err) { button.disabled = false; alert(err && err.message ? err.message : err); })
+            .moveGuestToTopFromWebApp(getPinValue(), link.key);
         });
       });
 
