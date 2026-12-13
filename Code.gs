@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 70";
+const APP_RELEASE = "Release 71";
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -674,7 +674,8 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
   }
 
   if (usesOpenAi && openaiKey) {
-    const openaiModel = complex ? MODEL_CONFIG.openai.heavy : MODEL_CONFIG.openai.light;
+    // As a backup behind Gemini, always use the lighter model so a failover never costs a premium model.
+    const openaiModel = complex && mode === "openai_only" ? MODEL_CONFIG.openai.heavy : MODEL_CONFIG.openai.light;
     try {
       return fetchOpenAi_(openaiKey, openaiModel, systemInstruction, userPrompt, responseSchema);
     } catch (e) {
@@ -683,7 +684,7 @@ function callLlmJson_(routingMode, systemInstruction, userPrompt, responseSchema
   }
 
   if (usesClaude && claudeKey) {
-    const claudeModel = complex ? MODEL_CONFIG.claude.heavy : MODEL_CONFIG.claude.light;
+    const claudeModel = complex && mode === "claude_only" ? MODEL_CONFIG.claude.heavy : MODEL_CONFIG.claude.light;
     try {
       return fetchClaude_(claudeKey, claudeModel, systemInstruction, userPrompt, responseSchema);
     } catch (e) {
