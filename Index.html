@@ -39,6 +39,7 @@
       margin-bottom: 18px;
     }
     header h1 { font-size: 1.45rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .release-tag { position: absolute; top: -18px; right: 0; font-size: .72rem; letter-spacing: .04em; color: var(--muted); }
     .header-right {
       display: flex;
       align-items: center;
@@ -307,7 +308,8 @@
       <p style="color: var(--muted);">This practice-builder link isn't valid anymore. Please ask for a fresh one.</p>
     </div>
   <? } else { ?>
-    <header>
+    <header style="position: relative;">
+      <span class="release-tag" title="Release number"><?= appRelease ?></span>
       <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio – Parent Portal") ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
