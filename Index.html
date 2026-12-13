@@ -311,7 +311,9 @@
         <? if (mode === "guest") { ?>
         <a id="familyProgressButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
         <? } ?>
+        <? if (mode === "owner") { ?>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
+        <? } ?>
         <? if (mode === "owner") { ?>
         <label class="pin-pill">
           Parent PIN
@@ -593,6 +595,11 @@
     </section>
     <? } ?>
   <? } ?>
+    <? if (mode !== "owner") { ?>
+    <footer style="text-align:center; margin: 28px 0 8px; font-size: .85rem;">
+      <a href="<?= appUrl ?>?about=1" target="_blank" rel="noopener" style="color: var(--muted);">ℹ️ About Kid's Quest Studio</a>
+    </footer>
+    <? } ?>
   </div>
 
   <script>
