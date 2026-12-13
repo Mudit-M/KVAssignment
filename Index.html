@@ -534,8 +534,10 @@
       <div style="margin-top:10px; font-size:0.92rem; color: var(--muted);">
         <p style="margin:0 0 8px;">Finished quests are added to a Sheet that you own, and no scores are kept on our side. To let the app write to your Sheet, you share it with the account that runs the app, which means that account can also open it. You can remove that access at any time from Share in your Sheet. Without a Sheet, results show on screen only.</p>
         <ol style="margin:0 0 10px; padding-left:20px;">
-          <li>Create a new Google Sheet named <strong>“<?= lockedName ? lockedName + "'s" : "Your child's" ?> Progress Report”</strong>. Use a separate Sheet for each child.</li>
-          <li>Choose <strong>Share</strong> and add <strong id="familyShareEmail">the Google account of whoever sent you this link</strong> as an <strong>Editor</strong>.</li>
+          <li>Press <strong>Create my Sheet</strong>. It opens a new Google Sheet in your own account named <strong>“<?= lockedName ? lockedName + "'s" : "Your child's" ?> Progress Report”</strong>. Use a separate Sheet for each child.
+            <div style="margin-top:6px;"><a id="createSheetBtn" class="copy-btn" href="https://docs.google.com/spreadsheets/create?title=<?= encodeURIComponent((lockedName ? lockedName + "'s" : "My child's") + " Progress Report") ?>" target="_blank" rel="noopener" style="text-decoration:none;">📄 Create my Sheet</a></div></li>
+          <li>In that Sheet, choose <strong>Share</strong> and add <strong id="familyShareEmail">the Google account of whoever sent you this link</strong> as an <strong>Editor</strong>.
+            <button type="button" id="copyShareEmail" class="copy-btn hidden" style="margin-left:6px;" onclick="copyShareAddress()">Copy address</button></li>
           <li>Paste the Sheet's link below and press Connect.</li>
         </ol>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -747,11 +749,25 @@
       };
     }
 
+    function copyShareAddress() {
+      const address = document.getElementById("familyShareEmail").textContent.trim();
+      const button = document.getElementById("copyShareEmail");
+      const done = function() { button.textContent = "Copied"; setTimeout(function() { button.textContent = "Copy address"; }, 2000); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(address).then(done, function() { window.prompt("Copy this address:", address); });
+      } else {
+        window.prompt("Copy this address:", address);
+      }
+    }
+
     function loadFamilySheetStatus() {
       if (!document.getElementById("familySheetCard")) return;
       google.script.run
         .withSuccessHandler(function(res) {
-          if (res && res.shareEmail) document.getElementById("familyShareEmail").textContent = res.shareEmail;
+          if (res && res.shareEmail) {
+            document.getElementById("familyShareEmail").textContent = res.shareEmail;
+            document.getElementById("copyShareEmail").classList.remove("hidden");
+          }
           showFamilySheetState(Boolean(res && res.connected));
           showFamilyProgressLink(res && res.sheetUrl);
           showFamilySuggestion(res && res.suggestion);
