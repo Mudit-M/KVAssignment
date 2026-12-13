@@ -12,9 +12,10 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 80";
+const APP_RELEASE = "Release 81";
 
-// Hints are rationed in the player: about one question in ten per quest (at least one).
+// Hints are rationed in the player: one hint per question, on about two questions in ten per quest (at least one).
+// A hint halves that question's points; right without a hint earns a star.
 // The explanation after submitting does the main teaching. false hides hints completely.
 const HINTS_ENABLED = true;
 /** Engine used when a request names none, and the choices a parent portal may send. */
@@ -1011,9 +1012,9 @@ function generateQuestDraft_(params, studentName) {
         `- Use at least ${Math.min(4, questionCount)} different strategies across the quest, and do not use the same strategy more than twice in a row.`,
         `- Challenge questions must be non-routine: a twist, an extra condition, or a question that asks "how many ways", "what is the smallest/largest", or "what must be true".`,
         `- Avoid keyword giveaways ("in all", "left") that let a child pick the operation without thinking.`,
-        `- Provide 3 progressive hints per question.`
+        `- Provide exactly 1 hint per question.`
       ].join("\n")
-    : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving. Provide 3 progressive hints per question.`;
+    : `Standard ${gradeLevel} Enrichment: Balance conceptual fluency with engaging narrative problem solving. Provide exactly 1 hint per question.`;
 
   const storyArcInstruction = speedMode
     ? [
@@ -1051,7 +1052,7 @@ function generateQuestDraft_(params, studentName) {
     storyArcInstruction,
     formatInstruction,
     "In 'explanation', write a friendly, clear 1-2 sentence explanation directly to " + studentName + " showing why the answer is right.",
-    "HINTS RULE: Provide an array 'hints' of exactly 3 progressive hints per question (Hint 1 = gentle nudge, Hint 2 = structural strategy, Hint 3 = the first concrete calculation step) — never the final answer.",
+    "HINTS RULE: Provide an array 'hints' with exactly 1 hint per question: one short nudge, ideally a question the child can ask themselves (for example 'What do you already know, and what are you trying to find?'). Do not assume one method, and do not mention boxes, bars, pictures or diagrams unless the question itself shows them. Never give the final answer.",
     `VISUAL DIAGRAMS: For each question, decide if a simple diagram would help a ${gradeLevel} student picture the problem — comparisons, parts of a whole, differences, counting, multiplication/area, or a sequence of values almost always benefit. Set 'diagram.kind' to exactly ONE of:`,
     `  - "bar_model": comparing or combining quantities. Give 2-4 'bars' as {label, value}, using the SAME units as the problem (no invented numbers).`,
     `  - "icon_group": counting a small concrete set. Give 'iconEmoji' (a single emoji matching the theme, e.g. 🐬 or 🍎) and 'iconCount' (the actual quantity, max 20).`,
@@ -1423,6 +1424,7 @@ function submitStudentQuest(questId, submissionPayload) {
   let totalScore = 0;
   const maxScore = quest.questions.length * 10;
   let fullCorrectCount = 0;
+  let starCount = 0;
 
   const results = quest.questions.map(function(q, idx) {
     const studentAns = String(studentResponses[idx] || "").trim();
@@ -1464,10 +1466,16 @@ function submitStudentQuest(questId, submissionPayload) {
       if (isMatch) fullCorrectCount++;
     }
 
+    // A hint halves the question's points (10 → 5, 5 → 2). Right without a hint earns a star.
+    if (assisted && points > 0) points = Math.floor(points / 2);
+    const star = status === "correct" && !assisted;
+    if (star) starCount++;
+
     totalScore += points;
 
     return {
       index: idx,
+      star: star,
       subskillId: q.subskillId || quest.subskillId || "",
       type: q.type,
       question: q.question,
@@ -1527,6 +1535,7 @@ function submitStudentQuest(questId, submissionPayload) {
     totalScore: totalScore,
     maxScore: maxScore,
     fullCorrectCount: fullCorrectCount,
+    stars: starCount,
     totalQuestions: quest.questions.length,
     pctNum: pctNum,
     accuracyPct: accuracyPct,
@@ -2433,7 +2442,7 @@ function generateSeededBar01Quest_(cfg) {
     "4. Always state the combined total T clearly (e.g., 'Together they have <T> <items>.').",
     "5. Use countable whole discrete items (stickers, shells, star-gems, lap tokens, pastries).",
     "6. Match targetType strictly: if targetType == 'B', ask for the larger entity's amount. If targetType == 'diff', ask 'How many more <items> does <Entity B> have than <Entity A>?'",
-    "7. Provide 3 concise progressive hints per item (Hint 1 = box-drawing nudge, Hint 2 = subtract d from T before dividing by k+1, Hint 3 = worked first step without stating the final answer)."
+    "7. Provide exactly 1 short hint per item: a nudge about how the two amounts are related (what the total is made of), phrased as a question, without naming a method and without the final answer."
   ].join("\n");
 
   const seedSpecsText = seeds.map(function(s, idx) {
@@ -2531,13 +2540,9 @@ function generateSeededBar01Quest_(cfg) {
       answer: seed.answer,
       seedParams: seed.params,
       visualSpec: vis,
-      hints: Array.isArray(item.hints) && item.hints.length >= 3
-        ? item.hints.slice(0, 3)
-        : [
-            "Draw 1 equal box for the smaller amount, and " + seed.params.k + " equal boxes" + (seed.params.d > 0 ? (" plus " + seed.params.d) : "") + " for the larger amount.",
-            "Look at the bar model above! Subtract " + seed.params.d + " from the total " + seed.params.T + " so only equal-sized boxes remain.",
-            seed.params.T + " - " + seed.params.d + " = " + (seed.params.T - seed.params.d) + ". Split equally across " + (seed.params.k + 1) + " boxes to get 1 box = " + seed.params.u + "."
-          ],
+      hints: Array.isArray(item.hints) && item.hints.length >= 1
+        ? item.hints.slice(0, 1)
+        : ["One amount is " + seed.params.k + " times the other" + (seed.params.d > 0 ? (" plus " + seed.params.d) : "") + ". How many equal parts make up the total of " + seed.params.T + "?"],
       explanation: item.explanation || `1 unit = ${seed.params.u}, Larger = ${seed.params.B}, Answer = ${seed.answer}.`
     };
   });
