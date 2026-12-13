@@ -1277,11 +1277,15 @@
             `${modeText}
              <div class="link-box">
                <input type="text" readonly value="${escapeHtml(res.publishedUrl)}" onclick="this.select()" />
-               <button id="copyLinkBtn" type="button" class="copy-btn" onclick="shareOrCopyLink('${escapeHtml(res.title)}', '${escapeHtml(res.publishedUrl)}')">Share / Copy</button>
+               <button id="copyLinkBtn" type="button" class="copy-btn">Share / Copy</button>
              </div>
              ${(MODE === "guest" || res.skippedClassroom || res.classroomFailed) ? `<a class="copy-btn classroom-share" href="${escapeHtml(classroomShareUrl(res))}" target="_blank" rel="noopener">🎓 Share to Google Classroom</a>` : ""}`,
             false
           );
+
+          // Bound here rather than inline, so titles with apostrophes (e.g. "Kavya's") don't break the button.
+          const copyLinkBtn = document.getElementById("copyLinkBtn");
+          if (copyLinkBtn) copyLinkBtn.onclick = function() { shareOrCopyLink(res.title, res.publishedUrl); };
 
           if (res.skippedClassroom) {
             shareOrCopyLink(res.title, res.publishedUrl);
