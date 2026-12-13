@@ -1685,7 +1685,12 @@ function disconnectFamilySheet(guestKey) {
 function getFamilySheetStatus(guestKey) {
   const key = String(guestKey || "").trim();
   assertGuestKey_(key);
-  return { connected: Boolean(getFamilySheetId_(key)), shareEmail: familyShareEmail_() };
+  const sheetId = getFamilySheetId_(key);
+  return {
+    connected: Boolean(sheetId),
+    sheetUrl: sheetId ? "https://docs.google.com/spreadsheets/d/" + sheetId + "/edit" : "",
+    shareEmail: familyShareEmail_()
+  };
 }
 
 /**
