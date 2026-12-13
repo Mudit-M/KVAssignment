@@ -21,4 +21,4 @@ These helpers only run when the project owner runs them from the Apps Script edi
 **Hints**: one per question, and each hint opened in a quest costs more. The 1st hinted question keeps full points (only the ⭐ is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none. A correct answer without a hint earns a ⭐. Hints never assume a method or mention pictures that aren't shown. `HINTS_ENABLED = false` in Code.gs hides hints completely.
 
 ## Release number
-Both portals show `APP_RELEASE` (top of `Code.gs`) in the top-right corner. Raise it by one with every change merged to `main`, so each new deployment shows a new number.
+Both portals show `APP_RELEASE` from `Code.gs`. After GitHub assigns a pull request number, set the label to `Release <PR number>` on that branch before merging the app update into `main`. The new label appears when you deploy the updated code in Apps Script.
