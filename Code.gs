@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
  * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
  */
-const APP_RELEASE = "Release 81";
+const APP_RELEASE = "Release 82";
 
 // Hints are rationed in the player: one hint per question, on about two questions in ten per quest (at least one).
 // A hint halves that question's points; right without a hint earns a star.
@@ -292,7 +292,9 @@ function createGuestLinkFromWebApp(parentPin, studentName, gradeLevel) {
 function listGuestLinksFromWebApp(parentPin) {
   assertOwner_(parentPin);
   const map = ensureFamilyTokens_(getGuestKeyMap_());
-  const keys = Object.keys(map);
+  // Atharv is the test guest, so he is always listed first.
+  const isTestGuest = function(key) { return /^atharv/i.test(resolveGuestEntry_(map, key).studentName || ""); };
+  const keys = Object.keys(map).filter(isTestGuest).concat(Object.keys(map).filter(function(k) { return !isTestGuest(k); }));
   const usageByKey = summarizeGuestUsage_(keys);
   const props = PropertiesService.getScriptProperties();
   return keys.map(function(key) {
@@ -466,19 +468,6 @@ function getAdminQuickLinksFromWebApp(parentPin) {
 /**
  * Revokes a guest’s builder access by removing their key.
  */
-/** Moves one family to the top of the Guest Access list (the list follows the saved order). */
-function moveGuestToTopFromWebApp(parentPin, key) {
-  assertOwner_(parentPin);
-  const cleanKey = String(key || "").trim();
-  const map = getGuestKeyMap_();
-  if (!map[cleanKey]) throw new Error("That family link no longer exists.");
-  const reordered = {};
-  reordered[cleanKey] = map[cleanKey];
-  Object.keys(map).forEach(function(k) { if (k !== cleanKey) reordered[k] = map[k]; });
-  PropertiesService.getScriptProperties().setProperty("GUEST_KEYS", JSON.stringify(reordered));
-  return listGuestLinksFromWebApp(parentPin);
-}
-
 function removeGuestLinkFromWebApp(parentPin, key) {
   assertOwner_(parentPin);
   const cleanKey = String(key || "").trim();
