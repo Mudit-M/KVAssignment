@@ -627,7 +627,7 @@
         <button id="createGuestLinkButton" type="button" class="btn btn-secondary" onclick="createGuestLink()">➕ <?= guestLinkBaseUrl ? "Create Link" : "Add Friend" ?></button>
       </div>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
-      <details id="guestModelRates" class="guest-usage model-rates" ontoggle="if (this.open) loadGuestModelRates()">
+      <details id="guestModelRates" class="guest-usage model-rates hidden" ontoggle="if (this.open) loadGuestModelRates()">
         <summary>Model pricing for guest estimates</summary>
         <p>Enter your rates in USD per million tokens. Use 0 for free usage or leave both fields blank if the rate is unknown.</p>
         <form id="guestModelRateForm" class="hidden" onsubmit="saveGuestModelRates(event)">
@@ -1112,23 +1112,34 @@
       return cents.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "¢";
     }
 
+    // Pricing is hidden until the pricing model is decided. true brings back cost estimates and the rates form.
+    const SHOW_GUEST_PRICING = false;
+    if (SHOW_GUEST_PRICING) {
+      document.addEventListener("DOMContentLoaded", function() {
+        const rates = document.getElementById("guestModelRates");
+        if (rates) rates.classList.remove("hidden");
+      });
+    }
+
     function renderGuestUsage(usage) {
       if (!usage) return '<span class="guest-usage">Usage unavailable</span>';
       const unpriced = usage.generations - usage.pricedGenerations;
       const spend = usage.pricedGenerations ? formatGuestCents(usage.estimatedUsd) + " est." :
         (usage.generations ? "Cost unpriced" : "0¢");
-      const coverage = unpriced ? " · " + unpriced + " unpriced" : "";
+      const coverage = SHOW_GUEST_PRICING && unpriced ? " · " + unpriced + " unpriced" : "";
       const models = usage.modelCounts.map(function(entry) {
         const cost = entry.pricedGenerations ? formatGuestCents(entry.estimatedUsd) + " est." : "unpriced";
         const remaining = entry.count - entry.pricedGenerations;
         const partial = entry.pricedGenerations && remaining ? " · " + remaining + " unpriced" : "";
-        return `<li>${escapeHtml(entry.model)} · ${entry.count} ${entry.count === 1 ? "quest" : "quests"} · ${entry.tokens.toLocaleString("en-US")} tokens · ${cost}${partial}</li>`;
+        const price = SHOW_GUEST_PRICING ? ` · ${cost}${partial}` : "";
+        return `<li>${escapeHtml(entry.model)} · ${entry.count} ${entry.count === 1 ? "quest" : "quests"} · ${entry.tokens.toLocaleString("en-US")} tokens${price}</li>`;
       }).join("");
+      const lead = SHOW_GUEST_PRICING ? `<strong>${spend}</strong> · ` : "";
       return `<details class="guest-usage guest-spend">
-        <summary><strong>${spend}</strong> · ${usage.tokens.toLocaleString("en-US")} tokens · ${usage.generations} ${usage.generations === 1 ? "quest" : "quests"}${coverage}</summary>
+        <summary>${lead}${usage.tokens.toLocaleString("en-US")} tokens · ${usage.generations} ${usage.generations === 1 ? "quest" : "quests"}${coverage}</summary>
         <p>${usage.recentGenerations} generated in the last 7 days${usage.missingTokens ? " · " + usage.missingTokens + " without token counts" : ""}.</p>
         ${models ? `<ul>${models}</ul>` : ""}
-        <p>Successful generations at the saved model rates. Estimates exclude grading, retries, discounts, credits, and taxes.</p>
+        ${SHOW_GUEST_PRICING ? "<p>Successful generations at the saved model rates. Estimates exclude grading, retries, discounts, credits, and taxes.</p>" : ""}
       </details>`;
     }
 
