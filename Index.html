@@ -1154,12 +1154,17 @@
         speedMode: document.getElementById("speedMode").checked
       };
 
+      // Premium models and reasoning quests can take a few minutes; the server allows up to 6.
+      // Say so at 60s instead of giving up, and only stop waiting after 5 minutes.
+      const slowNotice = setTimeout(function() {
+        showGenerateError("⏳ Still working. Bigger models and reasoning quests can take a few minutes, so please keep this page open.");
+      }, 60000);
       const watchdog = setTimeout(function() {
         clearInterval(genTimerInterval);
         btn.disabled = false;
         btn.textContent = "⚡ Generate Quest Draft";
-        showGenerateError("❌ Request timed out after 65s. Refresh the page and try again.");
-      }, 65000);
+        showGenerateError("❌ No answer after 5 minutes. Refresh the page and try again, or pick Gemini or fewer questions.");
+      }, 300000);
 
       genTimerInterval = setInterval(() => {
         seconds++;
@@ -1169,6 +1174,8 @@
       google.script.run
         .withSuccessHandler(function(draft) {
           clearTimeout(watchdog);
+          clearTimeout(slowNotice);
+          clearStatus();
           clearInterval(genTimerInterval);
           btn.disabled = false;
           btn.textContent = "⚡ Generate Quest Draft";
@@ -1177,10 +1184,14 @@
         })
         .withFailureHandler(function(err) {
           clearTimeout(watchdog);
+          clearTimeout(slowNotice);
           clearInterval(genTimerInterval);
           btn.disabled = false;
           btn.textContent = "⚡ Generate Quest Draft";
-          const msg = (err && err.message) ? err.message : JSON.stringify(err);
+          let msg = (err && err.message) ? err.message : JSON.stringify(err);
+          if (/HTTP 0|NetworkError/i.test(msg)) {
+            msg = "The connection dropped before the quest came back. Refresh the page and try again. If it keeps happening, try Gemini or fewer questions, and check that only one Google account is signed in in this browser.";
+          }
           showGenerateError("❌ " + escapeHtml(msg));
           if (MODE === "owner") loadQuickLinks();
         })
