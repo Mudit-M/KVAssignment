@@ -502,7 +502,7 @@ function doGet(e) {
     const template = HtmlService.createTemplateFromFile("QuestPlayer");
     template.questId = questId;
     return template.evaluate()
-      .setTitle("Kid's Quest Studio | Quest")
+      .setTitle("Quest Player – Kid's Quest Studio")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
@@ -541,7 +541,7 @@ function doGet(e) {
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true, true) : "";
 
   return template.evaluate()
-    .setTitle(mode === "owner" ? "Kid's Quest Studio 🧭✨" : "Practice Quest Builder 🧭")
+    .setTitle(mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((boundName ? boundName + "'s " : "") + "Quest Studio – Parent Portal"))
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
