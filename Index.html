@@ -296,7 +296,13 @@
     .guest-feedback-summary h2 { width: 100%; font-size: 1rem; margin: 0; }
     .quick-link.generation-errors { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
     .classroom-share { display: inline-block; margin-top: 10px; text-decoration: none; }
-    .suggested-next p { margin: 6px 0 10px; }
+    .suggestion-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .85rem; line-height: 1.4; }
+    .suggestion-line.hidden { display: none; }
+    .suggestion-line span { flex: 1; }
+    .suggestion-line .copy-btn { padding: 3px 10px; font-size: .8rem; }
+    .suggestion-line.up { color: #0f6e56; }
+    .suggestion-line.down { color: #854f0b; }
+    .suggestion-line.stay { color: var(--muted); }
   </style>
 </head>
 <body>
@@ -340,14 +346,6 @@
 
 
 
-    <? if (mode === "owner" || mode === "guest") { ?>
-    <section id="suggestedNextCard" class="card suggested-next hidden" aria-labelledby="suggestedNextTitle">
-      <h2 id="suggestedNextTitle">Suggested next</h2>
-      <p id="suggestedNextText" role="status"></p>
-      <button id="applySuggestion" type="button" class="copy-btn hidden">Use suggestion</button>
-      <button type="button" class="copy-btn" onclick="refreshSuggestion()">Refresh</button>
-    </section>
-    <? } ?>
     <div id="statusBanner" class="status-banner"></div>
     <? if (guestNotice) { ?>
     <p class="guest-notice"><?= guestNotice ?></p>
@@ -419,6 +417,10 @@
           <option value="7">7 — Advanced Challenge (Multi-Step)</option>
           <option value="9">9 — Genius (Complex Logic)</option>
         </select>
+        <div id="suggestionLine" class="suggestion-line hidden" role="status">
+          <span id="suggestionText"></span>
+          <button id="applySuggestion" type="button" class="copy-btn hidden">Use</button>
+        </div>
       </div>
 
       <div class="grid-2" style="margin-top: 14px; gap: 10px;">
@@ -694,11 +696,6 @@
       button.classList.toggle("hidden", !url);
     }
 
-    function refreshSuggestion() {
-      if (MODE === "owner") loadOwnerSuggestion();
-      else loadFamilySheetStatus();
-    }
-
     function loadOwnerSuggestion() {
       if (MODE !== "owner" || !getPinValue()) return;
       google.script.run
@@ -707,36 +704,33 @@
         .getOwnerSuggestion(getPinValue());
     }
 
+    // Shows a one-line suggestion under the Level picker, only when there is enough recent practice to make one.
     function showFamilySuggestion(suggestion) {
-      const card = document.getElementById("suggestedNextCard");
-      const text = document.getElementById("suggestedNextText");
+      const line = document.getElementById("suggestionLine");
+      const text = document.getElementById("suggestionText");
       const button = document.getElementById("applySuggestion");
-      card.classList.toggle("hidden", !suggestion);
+      if (!line) return;
+      const ready = suggestion && suggestion.status === "ready" && suggestion.items === 10 && suggestion.sessions >= 2;
+      line.classList.toggle("hidden", !ready);
       button.classList.add("hidden");
       button.onclick = null;
-      if (!suggestion) return;
-
-      if (suggestion.status !== "ready") {
-        text.textContent = suggestion.status === "unavailable"
-          ? "Couldn’t read your progress Sheet. Check its sharing settings and refresh."
-          : "Finish a scored, untimed quest to get a suggestion.";
-        return;
-      }
+      if (!ready) return;
 
       const barModel = suggestion.skill === BAR_MODEL_FOCUS;
       const skill = barModel ? BAR_MODEL_LABEL : suggestion.skill;
-      const enoughItems = suggestion.items === 10 && suggestion.sessions >= 2;
-      const signal = suggestion.items
-        ? suggestion.correctWithoutHints + " of " + suggestion.items + " recent answers correct without hints across " +
-          suggestion.sessions + (suggestion.sessions === 1 ? " quest." : " quests.")
-        : "There are no eligible question rows for this skill yet.";
-      const lead = suggestion.action === "up" ? "Move up to Level " + suggestion.level + ". "
-        : suggestion.action === "down" ? "Step back to Level " + suggestion.level + " for a while. "
-        : "Stay at Level " + suggestion.level + ". ";
-      text.textContent = skill + " · " + lead + signal +
-        (enoughItems ? "" : " Keep this level while more comparable practice is recorded.");
+      const focusEl = document.getElementById("focus");
+      const otherSkill = focusEl && focusEl.value !== suggestion.skill ? skill + " · " : "";
+      const evidence = suggestion.action === "down"
+        ? suggestion.correct + " of 10 right, hints on " + suggestion.hinted + "."
+        : suggestion.correctWithoutHints + " of 10 right without hints.";
+      const lead = suggestion.action === "up" ? "Try level " + suggestion.level + ". "
+        : suggestion.action === "down" ? "Try level " + suggestion.level + " for a while. "
+        : "Stay at level " + suggestion.level + ". ";
+      line.classList.remove("up", "down", "stay");
+      line.classList.add(suggestion.action || "stay");
+      text.textContent = (suggestion.action === "up" ? "↗ " : suggestion.action === "down" ? "↘ " : "") + otherSkill + lead + evidence;
 
-      if (!(FOCUS_MAP[suggestion.subject] || []).includes(suggestion.skill)) return;
+      if (suggestion.action === "stay" || !(FOCUS_MAP[suggestion.subject] || []).includes(suggestion.skill)) return;
       button.classList.remove("hidden");
       button.onclick = function() {
         document.getElementById("subject").value = suggestion.subject;
@@ -749,7 +743,7 @@
         }
         document.getElementById("rsmMode").checked = barModel || suggestion.reasoning;
         document.getElementById("speedMode").checked = false;
-        document.getElementById("difficulty").focus();
+        line.classList.add("hidden");
       };
     }
 
