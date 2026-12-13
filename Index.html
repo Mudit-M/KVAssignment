@@ -526,8 +526,16 @@
         <button id="classroomBtn" class="btn btn-success" onclick="handlePublish(false)">
           🚀 Approve and Assign to Google Classroom
         </button>
+        <? } else { ?>
+        <button id="classroomSoonBtn" type="button" class="btn btn-success" aria-disabled="true" title="Coming soon"
+          style="opacity:.45; cursor:not-allowed;" onclick="showClassroomSoon()">
+          🚀 Approve and Assign to Google Classroom
+        </button>
         <? } ?>
       </div>
+      <? if (mode !== "owner") { ?>
+      <p id="classroomSoonNote" class="hidden" role="status" style="margin:-8px 0 12px; text-align:right; font-size:.85rem; color:var(--muted);">Coming soon</p>
+      <? } ?>
 
       <div style="margin-bottom: 12px;">
         <label for="editTitle">Mission Title<? if (mode === "owner") { ?> (A# for Primary Student / G# for Guest added automatically)<? } ?></label>
@@ -841,6 +849,14 @@
         if (note) note.style.display = "none";
         if (classBtn) classBtn.disabled = false;
       }
+    }
+
+    function showClassroomSoon() {
+      const note = document.getElementById("classroomSoonNote");
+      if (!note) return;
+      note.classList.remove("hidden");
+      clearTimeout(showClassroomSoon.timer);
+      showClassroomSoon.timer = setTimeout(function() { note.classList.add("hidden"); }, 2500);
     }
 
     function updateFocusOptions() {
@@ -1290,8 +1306,7 @@
                <input type="text" readonly value="${escapeHtml(res.publishedUrl)}" onclick="this.select()" />
                <button id="copyLinkBtn" type="button" class="copy-btn">Share / Copy</button>
              </div>
-             ${(MODE === "guest" || res.skippedClassroom || res.classroomFailed) ? `<a class="copy-btn classroom-share" href="${escapeHtml(classroomShareUrl(res))}" target="_blank" rel="noopener">🎓 Share to Google Classroom</a>` : ""}
-             ${MODE === "guest" ? `<button type="button" class="copy-btn" disabled style="opacity:.45; cursor:not-allowed;" title="Coming soon">📥 Send grades to Classroom (coming soon)</button>` : ""}`,
+             ${(MODE === "guest" || res.skippedClassroom || res.classroomFailed) ? `<a class="copy-btn classroom-share" href="${escapeHtml(classroomShareUrl(res))}" target="_blank" rel="noopener">🎓 Share to Google Classroom</a>` : ""}`,
             false
           );
 
