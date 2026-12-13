@@ -8,6 +8,11 @@
  */
 const DEFAULT_SPREADSHEET_ID = "1UIKs1VK9YQED9WqbUDRjlzT-mkvL_Ux8BwGe906C9uU";
 const DEFAULT_COURSE_ID = "876498128301";
+/**
+ * Release shown in the top-right corner of both portals. Raise it by one with every change merged to main,
+ * so each new deployment shows a new number. Apps Script cannot read its own deployment version, so it lives here.
+ */
+const APP_RELEASE = "Release 69";
 /** Engine used when a request names none, and the choices a parent portal may send. */
 const GUEST_AI_ROUTING = "gemini_claude";
 const ALLOWED_AI_ROUTING = ["gemini_only", "gemini_openai", "gemini_claude", "openai_only", "claude_only", "all"];
@@ -608,6 +613,7 @@ function doGet(e) {
   const template = HtmlService.createTemplateFromFile("Index");
   template.mode = mode;
   template.engineChoices = engineChoices_();
+  template.appRelease = APP_RELEASE;
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;

@@ -12,3 +12,6 @@ These helpers only run when the project owner runs them from the Apps Script edi
 
 ## Progress and diagnostics
 **Suggested next** appears on the Parent Portal once a family connects its Sheet, and on the Admin Portal from Kavya’s Progress Report. It looks at the 10 latest scored, untimed answers at the same skill and level: move up at 8+ right without hints across 2+ quests, step back at 5 or fewer right or hints on more than half, otherwise stay. Choose **Multiplicative comparison (bar models)** to use the four code-verified number ranges. In the Admin Portal, **Generation errors** opens the Errors tab when failures have been recorded.
+
+## Release number
+Both portals show `APP_RELEASE` (top of `Code.gs`) in the top-right corner. Raise it by one with every change merged to `main`, so each new deployment shows a new number.
