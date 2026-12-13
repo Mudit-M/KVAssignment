@@ -253,6 +253,10 @@
     .header-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.2; margin: 0; }
     .about-button { text-decoration: none; }
     .pin-help { margin: -8px 0 16px; color: var(--muted); font-size: 0.88rem; }
+    .owner-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 16px; }
+    .owner-links.hidden { display: none; }
+    .owner-links .quick-link.hidden { display: none; }
+    .owner-links-label { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
     .quick-links { display: flex; gap: 6px; overflow-x: auto; padding: 4px; }
     .quick-link {
       display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; padding: 5px 9px; border: 1px solid var(--border);
@@ -303,10 +307,6 @@
       <h1>🧭 <?= mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio – Parent Portal") ?></h1>
       <div class="header-right">
         <span id="modeBadge" class="badge badge-guest hidden"></span>
-        <? if (mode === "owner") { ?>
-        <a id="progressButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
-        <a id="adminSheetButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
-        <? } ?>
         <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
         <? if (mode === "owner") { ?>
         <label class="pin-pill">
@@ -317,6 +317,13 @@
         <? } ?>
       </div>
     </header>
+    <? if (mode === "owner") { ?>
+    <nav id="ownerLinks" class="owner-links hidden" aria-label="My links">
+      <span class="owner-links-label">My links</span>
+      <a id="progressButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">📊 Progress Report</a>
+      <a id="adminSheetButton" class="quick-link hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
+    </nav>
+    <? } ?>
     <? if (mode === "owner") { ?>
     <p id="pinHelp" class="pin-help">Use your Parent PIN to create and publish quests and manage guest access. Children open their quest links directly.</p>
     <? } ?>
@@ -975,12 +982,14 @@
       if (button && progress) {
         button.href = progress.url;
         button.classList.remove("hidden");
+        document.getElementById("ownerLinks").classList.remove("hidden");
       }
       const admin = list.filter(function(l) { return l.id === "admin"; })[0];
       const adminButton = document.getElementById("adminSheetButton");
       if (adminButton && admin) {
         adminButton.href = admin.url;
         adminButton.classList.remove("hidden");
+        document.getElementById("ownerLinks").classList.remove("hidden");
       }
       const icons = { feedback: "💬" };
       document.getElementById("quickLinksList").innerHTML = list.filter(function(l) { return l.id !== "progress" && l.id !== "admin"; }).map(function(l) {

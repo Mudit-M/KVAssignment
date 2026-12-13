@@ -502,7 +502,7 @@ function doGet(e) {
     const template = HtmlService.createTemplateFromFile("QuestPlayer");
     template.questId = questId;
     return template.evaluate()
-      .setTitle("Quest Player – Kid's Quest Studio")
+      .setTitle("Assignment – Kid's Quest Studio")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
       .addMetaTag("viewport", "width=device-width, initial-scale=1");
   }
