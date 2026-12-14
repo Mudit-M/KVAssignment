@@ -1098,12 +1098,14 @@
         const remaining = entry.count - entry.pricedGenerations;
         const partial = entry.pricedGenerations && remaining ? " · " + remaining + " unpriced" : "";
         const price = SHOW_GUEST_PRICING ? ` · ${cost}${partial}` : "";
-        const calls = entry.count ? `${entry.count} ${entry.count === 1 ? "quest" : "quests"}` : "grading/repair only";
+        const calls = entry.count ? `${entry.count} ${entry.count === 1 ? "draft" : "drafts"}` : "grading/repair only";
         return `<li>${escapeHtml(entry.model)} · ${calls} · ${entry.tokens.toLocaleString("en-US")} tokens${price}</li>`;
       }).join("");
-      const lead = SHOW_GUEST_PRICING ? `<strong>${spend}</strong> · ` : "";
+      const perQuest = SHOW_GUEST_PRICING && usage.costPerFinishedUsd !== null && usage.costPerFinishedUsd !== undefined
+        ? `<strong>~${formatGuestCents(usage.costPerFinishedUsd)} per finished quest</strong> (${usage.finishedQuests} finished) · ` : "";
+      const lead = perQuest + (SHOW_GUEST_PRICING ? `${spend} total · ` : "");
       return `<details class="guest-usage guest-spend">
-        <summary>${lead}${usage.tokens.toLocaleString("en-US")} tokens · ${usage.generations} ${usage.generations === 1 ? "quest" : "quests"}${coverage}</summary>
+        <summary>${lead}${usage.tokens.toLocaleString("en-US")} tokens · ${usage.generations} ${usage.generations === 1 ? "draft" : "drafts"}${coverage}</summary>
         <p>${usage.recentGenerations} generated in the last 7 days${usage.missingTokens ? " · " + usage.missingTokens + " without token counts" : ""}.</p>
         ${usage.supportCalls ? `<p>Includes ${usage.supportCalls} grading or repair ${usage.supportCalls === 1 ? "call" : "calls"} (${usage.supportTokens.toLocaleString("en-US")} tokens).</p>` : ""}
         ${models ? `<ul>${models}</ul>` : ""}

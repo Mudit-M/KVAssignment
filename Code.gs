@@ -355,6 +355,7 @@ function listGuestLinksFromWebApp(parentPin) {
   const isTestGuest = function(key) { return /^atharv/i.test(resolveGuestEntry_(map, key).studentName || ""); };
   const keys = Object.keys(map).filter(isTestGuest).concat(Object.keys(map).filter(function(k) { return !isTestGuest(k); }));
   const usageByKey = summarizeGuestUsage_(keys);
+  usageByKey.forEach(function(usage, key) { addFinishedQuests_(usage, getFamilySheetId_(key)); });
   const props = PropertiesService.getScriptProperties();
   return keys.map(function(key) {
     const entry = resolveGuestEntry_(map, key);
@@ -415,7 +416,29 @@ function getKavyaUsageFromWebApp(parentPin) {
   const isKavya = function(row) {
     return row[1] === "Owner" && String(row[3] || "").trim().toLowerCase() === "kavya" ? "kavya" : "";
   };
-  return summarizeUsage_(["kavya"], isKavya).get("kavya") || null;
+  const usage = summarizeUsage_(["kavya"], isKavya).get("kavya") || null;
+  return addFinishedQuests_(usage, PropertiesService.getScriptProperties().getProperty("PROGRESS_SPREADSHEET_ID"));
+}
+
+/**
+ * Adds finished quests (rows in the child's progress Sheet dated on or after their first logged generation)
+ * and the estimated cost per finished quest. Drafts that were never finished are part of that cost.
+ */
+function addFinishedQuests_(usage, sheetId) {
+  if (!usage) return usage;
+  usage.finishedQuests = 0;
+  usage.costPerFinishedUsd = null;
+  if (!sheetId || !usage.firstDate) return usage;
+  try {
+    const since = usage.firstDate.slice(0, 10);
+    usage.finishedQuests = readProgressRows_(sheetId).quests.filter(function(row) {
+      return String(cellText_(row[0])).slice(0, 10) >= since;
+    }).length;
+    if (usage.finishedQuests && usage.pricedGenerations) usage.costPerFinishedUsd = usage.estimatedUsd / usage.finishedQuests;
+  } catch (e) {
+    Logger.log("⚠️ Could not count finished quests: " + e.message);
+  }
+  return usage;
 }
 
 /**
@@ -434,7 +457,7 @@ function summarizeUsage_(keys, rowKey) {
     keys.forEach(function(key) {
       summaries.set(key, {
         generations: 0, recentGenerations: 0, tokens: 0, missingTokens: 0,
-        pricedGenerations: 0, estimatedUsd: 0, supportCalls: 0, supportTokens: 0, modelCounts: []
+        pricedGenerations: 0, estimatedUsd: 0, supportCalls: 0, supportTokens: 0, firstDate: "", modelCounts: []
       });
     });
     if (!sheet) return summaries;
@@ -457,6 +480,7 @@ function summarizeUsage_(keys, rowKey) {
         : String(row[0] || "").replace(/^'/, "");
 
       usage.tokens += total;
+      if (date && (!usage.firstDate || date < usage.firstDate)) usage.firstDate = date;
       if (isGeneration) {
         usage.generations++;
         if (date >= cutoff) usage.recentGenerations++;
