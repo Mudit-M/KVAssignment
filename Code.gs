@@ -83,6 +83,23 @@ const MODEL_CONFIG = {
 };
 
 /**
+ * MODEL PRICES: edit here. USD per 1 million tokens, from each provider's pricing page.
+ * input = prompt tokens, output = completion tokens (including thinking). Use 0 for a free model.
+ * Leave a model as null to show its tokens without a cost. Add a line for any model not listed.
+ * Cost estimates appear on the Admin page (Kavya and each family) once at least one model has a price.
+ * Prices apply to all past Usage Log rows too, so changing one re-prices history.
+ */
+const MODEL_PRICES_USD = {
+  "gemini-3.5-flash-lite": null,   // e.g. { input: 0.10, output: 0.40 }
+  "gemini-3.8-flash":      null,
+  "gemini-3.1-flash-lite": null,
+  "gpt-6-luna":            null,
+  "gpt-6.2-astra":         null,
+  "claude-haiku-5-5":      null,
+  "claude-opus-5-5":       null
+};
+
+/**
  * Setup and maintenance helpers are run by hand from the Apps Script editor. Every public function in this project can also be
  * called from the browser by anyone who opens the web app, so these helpers check who is calling.
  * A visitor to the web app has no email address in this runtime; only the owner running the helper matches the deploying account.
@@ -371,7 +388,7 @@ function summarizeUsage_(keys, rowKey) {
 
   try {
     const props = PropertiesService.getScriptProperties();
-    const rates = readGuestModelRates_(props.getProperty("GUEST_MODEL_RATES_USD"));
+    const rates = modelRates_();
     const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
     const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName("Usage Log");
     keys.forEach(function(key) {
@@ -443,49 +460,20 @@ function summarizeUsage_(keys, rowKey) {
   }
 }
 
-/**
- * Reads input and output USD rates per million tokens, keyed by model ID.
- */
-function readGuestModelRates_(raw) {
+
+/** Valid prices from MODEL_PRICES_USD, keyed by model ID. A model with a missing or negative rate stays unpriced. */
+function modelRates_() {
   const rates = new Map();
-  if (!raw) return rates;
-  try {
-    const config = JSON.parse(raw) || {};
-    Object.keys(config).forEach(function(model) {
-      const rate = config[model];
-      if (rate && Number.isFinite(rate.input) && rate.input >= 0 &&
-          Number.isFinite(rate.output) && rate.output >= 0) {
-        rates.set(model, rate);
-      }
-    });
-  } catch (e) {
-    Logger.log("Could not read guest model rates: " + e.message);
-  }
-  return rates;
-}
-
-/** Returns the model IDs and fixed USD rates for the owner’s rate editor. */
-function getGuestModelRatesFromWebApp(parentPin) {
-  assertOwner_(parentPin);
-  const rates = readGuestModelRates_(PropertiesService.getScriptProperties().getProperty("GUEST_MODEL_RATES_USD"));
-  const models = new Set(Object.keys(MODEL_CONFIG).flatMap(function(provider) {
-    return Object.values(MODEL_CONFIG[provider]);
-  }));
-  rates.forEach(function(rate, model) { models.add(model); });
-  return Array.from(models, function(model) {
-    return { model: model, rate: rates.get(model) || null };
+  Object.keys(MODEL_PRICES_USD).forEach(function(model) {
+    const rate = MODEL_PRICES_USD[model];
+    if (rate && Number.isFinite(rate.input) && rate.input >= 0 &&
+        Number.isFinite(rate.output) && rate.output >= 0) {
+      rates.set(model, rate);
+    } else if (rate) {
+      Logger.log("⚠️ MODEL_PRICES_USD for " + model + " needs a nonnegative input and output; left unpriced.");
+    }
   });
-}
-
-/** Saves the owner’s rate table. Removing a rate leaves that model’s usage unpriced. */
-function saveGuestModelRatesFromWebApp(parentPin, rates) {
-  assertOwner_(parentPin);
-  if (!rates || typeof rates !== "object" || Array.isArray(rates)) throw new Error("Enter a model rate table.");
-  const json = JSON.stringify(rates);
-  if (readGuestModelRates_(json).size !== Object.keys(rates).length) {
-    throw new Error("Enter nonnegative input and output rates for each model, or leave both blank.");
-  }
-  PropertiesService.getScriptProperties().setProperty("GUEST_MODEL_RATES_USD", json);
+  return rates;
 }
 
 /**
@@ -660,20 +648,6 @@ function setPublishedWebAppUrl(webAppUrl) {
 }
 
 /**
- * Sets the USD price per million tokens for each model so the owner dashboard can show cost estimates.
- * Example: setGuestModelRates({"gemini-3.5-flash-lite": {input: 0.10, output: 0.40}})
- * Use the current prices from each provider's pricing page; models without a rate show tokens only.
- */
-function setGuestModelRates(rates) {
-  assertEditorRun_();
-  const parsed = typeof rates === "string" ? JSON.parse(rates) : rates;
-  const checked = readGuestModelRates_(JSON.stringify(parsed || {}));
-  if (!checked.size) throw new Error("Pass {modelId: {input: <USD per 1M>, output: <USD per 1M>}}.");
-  PropertiesService.getScriptProperties().setProperty("GUEST_MODEL_RATES_USD", JSON.stringify(parsed));
-  Logger.log("✅ Saved rates for " + checked.size + " model(s).");
-}
-
-/**
  * Serves About, the quest player, or the builder based on the request parameters.
  * About: ?page=about or ?about=1. Player: ?quest=<link token> (older links: ?quest=<code>).
  * Builder: ?admin=<owner key> or ?build=<family link token>. Download: ?export=csv with either.
@@ -746,6 +720,7 @@ function doGet(e) {
   template.mode = mode;
   template.engineChoices = engineChoices_();
   template.appRelease = APP_RELEASE;
+  template.showPricing = modelRates_().size > 0;
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
@@ -2848,7 +2823,6 @@ function util_purgeEverythingExceptCore() {
     "ANTHROPIC_API_KEY",
     "PARENT_PIN",
     "PUBLISHED_WEB_APP_URL",
-    "GUEST_MODEL_RATES_USD",
     "SPREADSHEET_ID",
     "PREBUILT_NEXT_FILE_ID"
   ];

@@ -300,19 +300,6 @@
     .guest-spend { margin: 6px 0; }
     .guest-spend summary { color: var(--text); padding: 4px 0; }
     .guest-spend strong { font-variant-numeric: tabular-nums; }
-    .model-rates { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
-    .model-rates summary { color: var(--primary); font-weight: 700; }
-    .model-rate-row {
-      display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
-      align-items: center; gap: 8px; margin: 0; padding: 8px 0; border: 0;
-    }
-    .model-rate-row strong { overflow-wrap: anywhere; }
-    .model-rate-row label { margin: 0; font-size: .78rem; }
-    .model-rate-row input { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
-    @media (max-width: 500px) {
-      .model-rate-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .model-rate-row strong { grid-column: 1 / -1; }
-    }
     .guest-remove { background: #fff; border-color: #fca5a5; color: #b91c1c; }
     @media (max-width: 550px) {
       .guest-create-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -628,15 +615,6 @@
       </div>
       <div id="kavyaUsage" style="margin-top: 14px;"></div>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
-      <details id="guestModelRates" class="guest-usage model-rates hidden" ontoggle="if (this.open) loadGuestModelRates()">
-        <summary>Model pricing for guest estimates</summary>
-        <p>Enter your rates in USD per million tokens. Use 0 for free usage or leave both fields blank if the rate is unknown.</p>
-        <form id="guestModelRateForm" class="hidden" onsubmit="saveGuestModelRates(event)">
-          <div id="guestModelRateRows"></div>
-          <button type="submit" class="copy-btn">Save rates</button>
-        </form>
-        <p id="guestModelRateStatus" role="status"></p>
-      </details>
     </div>
 
     <section class="card guest-feedback-summary" aria-labelledby="guestFeedbackTitle">
@@ -944,7 +922,6 @@
 
     function saveParentPin(pin) {
       localStorage.setItem("kqa_pin", pin);
-      if (document.getElementById("guestModelRates").open) loadGuestModelRates();
       loadProgress();
       loadGuestLinks();
       loadQuickLinks();
@@ -1003,12 +980,7 @@
       }
     }
 
-    let observedGuestModels = new Set();
-
     function renderGuestLinkList(links) {
-      observedGuestModels = new Set((links || []).flatMap(function(link) {
-        return link.usage ? link.usage.modelCounts.map(function(entry) { return entry.model; }) : [];
-      }).concat(kavyaUsageModels).filter(function(model) { return model !== "Unknown model"; }));
       const el = document.getElementById("guestLinkList");
       if (!links || !links.length) {
         el.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">No guest links yet — add a friend\'s name above.</div>';
@@ -1113,14 +1085,8 @@
       return cents.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "¢";
     }
 
-    // Pricing is hidden until the pricing model is decided. true brings back cost estimates and the rates form.
-    const SHOW_GUEST_PRICING = false;
-    if (SHOW_GUEST_PRICING) {
-      document.addEventListener("DOMContentLoaded", function() {
-        const rates = document.getElementById("guestModelRates");
-        if (rates) rates.classList.remove("hidden");
-      });
-    }
+    // Cost estimates show once MODEL_PRICES_USD at the top of Code.gs has at least one price.
+    const SHOW_GUEST_PRICING = <?= showPricing ? "true" : "false" ?>;
 
     function renderGuestUsage(usage) {
       if (!usage) return '<span class="guest-usage">Usage unavailable</span>';
@@ -1142,76 +1108,11 @@
         <p>${usage.recentGenerations} generated in the last 7 days${usage.missingTokens ? " · " + usage.missingTokens + " without token counts" : ""}.</p>
         ${usage.supportCalls ? `<p>Includes ${usage.supportCalls} grading or repair ${usage.supportCalls === 1 ? "call" : "calls"} (${usage.supportTokens.toLocaleString("en-US")} tokens).</p>` : ""}
         ${models ? `<ul>${models}</ul>` : ""}
-        ${SHOW_GUEST_PRICING ? "<p>Successful calls at the saved model rates, including grading and repair calls logged since this update. Estimates exclude failed attempts, discounts, credits, and taxes.</p>" : ""}
+        ${SHOW_GUEST_PRICING ? "<p>Successful calls at the MODEL_PRICES_USD rates in Code.gs, including grading and repair calls logged since this update. Estimates exclude failed attempts, discounts, credits, and taxes.</p>" : ""}
       </details>`;
     }
 
-    function loadGuestModelRates() {
-      const form = document.getElementById("guestModelRateForm");
-      const status = document.getElementById("guestModelRateStatus");
-      const pin = getPinValue();
-      form.classList.add("hidden");
-      status.textContent = "Loading rates…";
-      google.script.run
-        .withSuccessHandler(function(entries) {
-          if (pin !== getPinValue()) return;
-          const rates = new Map(entries.map(function(entry) { return [entry.model, entry.rate]; }));
-          observedGuestModels.forEach(function(model) {
-            if (!rates.has(model)) rates.set(model, null);
-          });
-          const fields = Array.from(rates, function(pair) {
-            const model = escapeHtml(pair[0]);
-            const rate = pair[1];
-            return `<div class="model-rate-row" data-model="${model}">
-              <strong>${model}</strong>
-              <label>Input <input name="input" aria-label="${model} input rate" type="number" min="0" step="any" value="${rate ? rate.input : ""}"></label>
-              <label>Output <input name="output" aria-label="${model} output rate" type="number" min="0" step="any" value="${rate ? rate.output : ""}"></label>
-            </div>`;
-          });
-          document.getElementById("guestModelRateRows").innerHTML = fields.join("");
-          status.textContent = "";
-          form.classList.remove("hidden");
-        })
-        .withFailureHandler(function(err) { status.textContent = err.message; })
-        .getGuestModelRatesFromWebApp(pin);
-    }
-
-    function saveGuestModelRates(event) {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const status = document.getElementById("guestModelRateStatus");
-      const rates = Object.create(null);
-      for (const row of form.querySelectorAll(".model-rate-row")) {
-        const input = row.querySelector('[name="input"]').value;
-        const output = row.querySelector('[name="output"]').value;
-        if (!input && !output) continue;
-        if (!input || !output) {
-          status.textContent = "Enter both rates for " + row.dataset.model + ", or leave both blank.";
-          return;
-        }
-        rates[row.dataset.model] = { input: Number(input), output: Number(output) };
-      }
-      const button = form.querySelector('button[type="submit"]');
-      button.disabled = true;
-      status.textContent = "Saving rates…";
-      google.script.run
-        .withSuccessHandler(function() {
-          button.disabled = false;
-          status.textContent = "Rates saved. Guest estimates updated.";
-          loadGuestLinks();
-        })
-        .withFailureHandler(function(err) {
-          button.disabled = false;
-          status.textContent = err.message;
-        })
-        .saveGuestModelRatesFromWebApp(getPinValue(), Object.fromEntries(Object.entries(rates)));
-    }
-
-    let kavyaUsageModels = [];
-
     function renderKavyaUsage(usage) {
-      kavyaUsageModels = usage ? usage.modelCounts.map(function(entry) { return entry.model; }) : [];
-      kavyaUsageModels.forEach(function(model) { if (model !== "Unknown model") observedGuestModels.add(model); });
       document.getElementById("kavyaUsage").innerHTML = `
         <div class="guest-entry">
           <div class="guest-meta">
