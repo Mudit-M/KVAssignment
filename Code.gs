@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in both portals. Set it to the GitHub PR number before merging an app update to main.
  * Apps Script serves this label from the deployed code.
  */
-const APP_RELEASE = "Release 97";
+const APP_RELEASE = "Release 98";
 
 // One hint per question. The cost rises with each hint used in the quest: the 1st hinted question keeps full
 // points (only the star is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none.
@@ -48,10 +48,32 @@ function prettyModel_(id) {
 }
 
 /** Plain-language labels for the engine picker, built from MODEL_CONFIG so they stay current. */
+/** The routing preselected for anyone without a saved choice. Sorting by price doesn't change it. */
+const DEFAULT_ROUTING = "gemini_claude";
+
+/**
+ * Typical quest used to rank the AI model choices by cost: tokens from Kavya's Usage Log (Dec 2026 median,
+ * about 900 in and 2,500 out) and the share of quests that use the heavy model (about 1 in 10).
+ */
+const TYPICAL_QUEST = { inputTokens: 900, outputTokens: 2500, heavyShare: 0.1 };
+
+/** Estimated USD for one quest with this routing, from its first-choice models. Fallbacks run only on failure. */
+function estimateRoutingCostUsd_(value) {
+  const providers = { claude_only: MODEL_CONFIG.claude, openai_only: MODEL_CONFIG.openai };
+  const p = providers[value] || MODEL_CONFIG.gemini;
+  const rates = modelRates_();
+  const one = function(model) {
+    const r = rates.get(model);
+    return r ? (TYPICAL_QUEST.inputTokens * r.input + TYPICAL_QUEST.outputTokens * r.output) / 1000000 : NaN;
+  };
+  return (1 - TYPICAL_QUEST.heavyShare) * one(p.light) + TYPICAL_QUEST.heavyShare * one(p.heavy);
+}
+
+/** Choices for the AI model dropdown, cheapest first. Unpriced choices go last in their original order. */
 function engineChoices_() {
   const g = MODEL_CONFIG.gemini, o = MODEL_CONFIG.openai, c = MODEL_CONFIG.claude;
   const pair = function(light, heavy) { return prettyModel_(light) + " (" + prettyModel_(heavy) + " for harder quests)"; };
-  return [
+  const choices = [
     { value: "gemini_claude", label: "Google " + pair(g.light, g.heavy) + ", then Anthropic " + prettyModel_(c.light) + " if needed" },
     { value: "gemini_openai", label: "Google " + pair(g.light, g.heavy) + ", then OpenAI " + prettyModel_(o.light) + " if needed" },
     { value: "gemini_only", label: "Google " + pair(g.light, g.heavy) + " only" },
@@ -59,6 +81,14 @@ function engineChoices_() {
     { value: "openai_only", label: "OpenAI " + pair(o.light, o.heavy) },
     { value: "all", label: "Gemini, then " + prettyModel_(o.light) + ", then " + prettyModel_(c.light) + " (most reliable)" }
   ];
+  choices.forEach(function(choice, i) {
+    const usd = estimateRoutingCostUsd_(choice.value);
+    choice.order = i;
+    choice.cost = Number.isFinite(usd) ? usd : Infinity;
+    if (Number.isFinite(usd)) choice.label += " · ~" + (usd * 100).toFixed(2) + "¢/quest";
+    choice.isDefault = choice.value === DEFAULT_ROUTING;
+  });
+  return choices.sort(function(a, b) { return a.cost - b.cost || a.order - b.order; });
 }
 
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
@@ -80,6 +110,25 @@ const MODEL_CONFIG = {
     light: "claude-haiku-5-5",      // Standard quests & open-ended grading
     heavy: "claude-opus-5-5"        // RSM/AoPS, Difficulty 7+, or 20-Q quests (upgraded from claude-haiku-5-5)
   }
+};
+
+/**
+ * MODEL PRICES: edit here. USD per 1 million tokens, from each provider's pricing page.
+ * input = prompt tokens, output = completion tokens (including thinking). Use 0 for a free model.
+ * Leave a model as null to show its tokens without a cost. Add a line for any model not listed.
+ * Cost estimates appear on the Admin page (Kavya and each family) once at least one model has a price.
+ * Prices apply to all past Usage Log rows too, so changing one re-prices history.
+ */
+// Prices checked 2026-12-14. Anthropic: platform.claude.com pricing (list rates).
+// Google and OpenAI: third-party price trackers, not the providers' own pages. Recheck before relying on them.
+const MODEL_PRICES_USD = {
+  "gpt-6-luna":            { input: 0.10, output: 0.50 },
+  "claude-haiku-5-5":      { input: 0.10, output: 0.50 },   // Prompts over 100K tokens: 0.50 / 2.50 (quests stay far below).
+  "gemini-3.5-flash-lite": { input: 0.30, output: 2.50 },
+  "gemini-3.8-flash":      { input: 0.75, output: 3.75 },   // INTRO RATE. Rises to 1.50 / 7.50 on 2027-01-01: update then.
+  "claude-opus-5-5":       { input: 4.00, output: 20.00 },
+  "gpt-6.2-astra":         { input: 8.00, output: 40.00 },
+  "gemini-3.1-flash-lite": null                              // Backup only; no price found.
 };
 
 /**
@@ -349,18 +398,35 @@ function getGuestFeedbackSummaryFromWebApp(parentPin) {
 }
 
 function summarizeGuestUsage_(keys) {
+  return summarizeUsage_(keys, function(row) { return row[1] === "Guest" ? String(row[2] || "") : ""; });
+}
+
+/** Kavya's usage: owner rows logged for her. Rows the owner made for other names are left out. */
+function getKavyaUsageFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const isKavya = function(row) {
+    return row[1] === "Owner" && String(row[3] || "").trim().toLowerCase() === "kavya" ? "kavya" : "";
+  };
+  return summarizeUsage_(["kavya"], isKavya).get("kavya") || null;
+}
+
+/**
+ * Totals Usage Log rows by the key rowKey returns ("" skips the row). Quest counts include generations only;
+ * tokens and estimates also include grading and repair calls.
+ */
+function summarizeUsage_(keys, rowKey) {
   const summaries = new Map();
   if (!keys.length) return summaries;
 
   try {
     const props = PropertiesService.getScriptProperties();
-    const rates = readGuestModelRates_(props.getProperty("GUEST_MODEL_RATES_USD"));
+    const rates = modelRates_();
     const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
     const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName("Usage Log");
     keys.forEach(function(key) {
       summaries.set(key, {
         generations: 0, recentGenerations: 0, tokens: 0, missingTokens: 0,
-        pricedGenerations: 0, estimatedUsd: 0, modelCounts: []
+        pricedGenerations: 0, estimatedUsd: 0, supportCalls: 0, supportTokens: 0, modelCounts: []
       });
     });
     if (!sheet) return summaries;
@@ -368,9 +434,11 @@ function summarizeGuestUsage_(keys) {
     const cutoff = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), "America/New_York", "yyyy-MM-dd HH:mm");
     const countsByKey = new Map(keys.map(function(key) { return [key, new Map()]; }));
     sheet.getDataRange().getValues().slice(1).forEach(function(row) {
-      const key = String(row[2] || "");
-      const usage = summaries.get(key);
-      if (row[1] !== "Guest" || !usage) return;
+      const key = rowKey(row);
+      const usage = key ? summaries.get(key) : null;
+      if (!usage) return;
+      const purpose = String(row[9] || "generate");
+      const isGeneration = purpose === "generate";
 
       const model = String(row[4] || "Unknown model");
       const input = Math.max(0, Number(row[6]) || 0);
@@ -380,27 +448,35 @@ function summarizeGuestUsage_(keys) {
         ? Utilities.formatDate(row[0], "America/New_York", "yyyy-MM-dd HH:mm")
         : String(row[0] || "").replace(/^'/, "");
 
-      usage.generations++;
-      if (date >= cutoff) usage.recentGenerations++;
       usage.tokens += total;
-      if (!total) usage.missingTokens++;
+      if (isGeneration) {
+        usage.generations++;
+        if (date >= cutoff) usage.recentGenerations++;
+        if (!total) usage.missingTokens++;
+      } else {
+        usage.supportCalls++;
+        usage.supportTokens += total;
+      }
 
       const modelCounts = countsByKey.get(key);
       if (!modelCounts.has(model)) {
         modelCounts.set(model, { model: model, count: 0, tokens: 0, pricedGenerations: 0, estimatedUsd: 0 });
       }
       const modelUsage = modelCounts.get(model);
-      modelUsage.count++;
+      if (isGeneration) modelUsage.count++;
       modelUsage.tokens += total;
 
       // Older rows can have a total without the input/output split needed for pricing.
       const rate = rates.get(model);
+      // Grading and repair calls add to the estimate but not to the quest counts used for "unpriced".
       if (rate && input + output > 0) {
         const usd = (input * rate.input + output * rate.output) / 1000000;
-        usage.pricedGenerations++;
         usage.estimatedUsd += usd;
-        modelUsage.pricedGenerations++;
         modelUsage.estimatedUsd += usd;
+        if (isGeneration) {
+          usage.pricedGenerations++;
+          modelUsage.pricedGenerations++;
+        }
       }
     });
 
@@ -411,54 +487,25 @@ function summarizeGuestUsage_(keys) {
     });
     return summaries;
   } catch (e) {
-    Logger.log("Could not summarize guest usage: " + e.message);
+    Logger.log("Could not summarize usage: " + e.message);
     return new Map();
   }
 }
 
-/**
- * Reads input and output USD rates per million tokens, keyed by model ID.
- */
-function readGuestModelRates_(raw) {
+
+/** Valid prices from MODEL_PRICES_USD, keyed by model ID. A model with a missing or negative rate stays unpriced. */
+function modelRates_() {
   const rates = new Map();
-  if (!raw) return rates;
-  try {
-    const config = JSON.parse(raw) || {};
-    Object.keys(config).forEach(function(model) {
-      const rate = config[model];
-      if (rate && Number.isFinite(rate.input) && rate.input >= 0 &&
-          Number.isFinite(rate.output) && rate.output >= 0) {
-        rates.set(model, rate);
-      }
-    });
-  } catch (e) {
-    Logger.log("Could not read guest model rates: " + e.message);
-  }
-  return rates;
-}
-
-/** Returns the model IDs and fixed USD rates for the owner’s rate editor. */
-function getGuestModelRatesFromWebApp(parentPin) {
-  assertOwner_(parentPin);
-  const rates = readGuestModelRates_(PropertiesService.getScriptProperties().getProperty("GUEST_MODEL_RATES_USD"));
-  const models = new Set(Object.keys(MODEL_CONFIG).flatMap(function(provider) {
-    return Object.values(MODEL_CONFIG[provider]);
-  }));
-  rates.forEach(function(rate, model) { models.add(model); });
-  return Array.from(models, function(model) {
-    return { model: model, rate: rates.get(model) || null };
+  Object.keys(MODEL_PRICES_USD).forEach(function(model) {
+    const rate = MODEL_PRICES_USD[model];
+    if (rate && Number.isFinite(rate.input) && rate.input >= 0 &&
+        Number.isFinite(rate.output) && rate.output >= 0) {
+      rates.set(model, rate);
+    } else if (rate) {
+      Logger.log("⚠️ MODEL_PRICES_USD for " + model + " needs a nonnegative input and output; left unpriced.");
+    }
   });
-}
-
-/** Saves the owner’s rate table. Removing a rate leaves that model’s usage unpriced. */
-function saveGuestModelRatesFromWebApp(parentPin, rates) {
-  assertOwner_(parentPin);
-  if (!rates || typeof rates !== "object" || Array.isArray(rates)) throw new Error("Enter a model rate table.");
-  const json = JSON.stringify(rates);
-  if (readGuestModelRates_(json).size !== Object.keys(rates).length) {
-    throw new Error("Enter nonnegative input and output rates for each model, or leave both blank.");
-  }
-  PropertiesService.getScriptProperties().setProperty("GUEST_MODEL_RATES_USD", json);
+  return rates;
 }
 
 /**
@@ -514,10 +561,11 @@ function removeGuestLinkFromWebApp(parentPin, key) {
 }
 
 /**
- * Records model and token usage for successful quest generations.
- * Reporting failures do not interrupt quest generation.
+ * Records model and token usage for successful provider calls. Purpose is "generate" for a quest draft,
+ * "grade" for written-answer grading and "repair" for a BAR-01 wording repair.
+ * Reporting failures do not interrupt quest generation or grading.
  */
-function logUsage_(guestKey, studentName, model, usage, isComplex) {
+function logUsage_(guestKey, studentName, model, usage, isComplex, purpose) {
   try {
     const props = PropertiesService.getScriptProperties();
     const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
@@ -525,14 +573,16 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
     let sheet = ss.getSheetByName("Usage Log");
     if (!sheet) {
       sheet = ss.insertSheet("Usage Log");
-      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens"]);
+      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens", "Purpose"]);
+    } else if (!sheet.getRange(1, 10).getValue()) {
+      sheet.getRange(1, 10).setValue("Purpose"); // Older logs: rows without a purpose are generations.
     }
     // Store the timestamp as text to preserve its format across sheet locales.
     const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     const u = usage || {};
     sheet.appendRow([
       date, guestKey ? "Guest" : "Owner", guestKey || "", guestKey ? "" : (studentName || ""), model || "", Boolean(isComplex),
-      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0
+      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0, purpose || "generate"
     ]);
   } catch (e) {
     Logger.log("⚠️ Could not log usage: " + e.message);
@@ -630,20 +680,6 @@ function setPublishedWebAppUrl(webAppUrl) {
 }
 
 /**
- * Sets the USD price per million tokens for each model so the owner dashboard can show cost estimates.
- * Example: setGuestModelRates({"gemini-3.5-flash-lite": {input: 0.10, output: 0.40}})
- * Use the current prices from each provider's pricing page; models without a rate show tokens only.
- */
-function setGuestModelRates(rates) {
-  assertEditorRun_();
-  const parsed = typeof rates === "string" ? JSON.parse(rates) : rates;
-  const checked = readGuestModelRates_(JSON.stringify(parsed || {}));
-  if (!checked.size) throw new Error("Pass {modelId: {input: <USD per 1M>, output: <USD per 1M>}}.");
-  PropertiesService.getScriptProperties().setProperty("GUEST_MODEL_RATES_USD", JSON.stringify(parsed));
-  Logger.log("✅ Saved rates for " + checked.size + " model(s).");
-}
-
-/**
  * Serves About, the quest player, or the builder based on the request parameters.
  * About: ?page=about or ?about=1. Player: ?quest=<link token> (older links: ?quest=<code>).
  * Builder: ?admin=<owner key> or ?build=<family link token>. Download: ?export=csv with either.
@@ -716,6 +752,7 @@ function doGet(e) {
   template.mode = mode;
   template.engineChoices = engineChoices_();
   template.appRelease = APP_RELEASE;
+  template.showPricing = modelRates_().size > 0;
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
@@ -1007,7 +1044,8 @@ function generateQuestDraft_(params, studentName) {
       theme: theme,
       preferredRole: preferredRole,
       difficultyNum: difficultyNum,
-      questionCount: questionCount
+      questionCount: questionCount,
+      familyKey: params.familyKey || ""
     });
     seededData.guestKey = params.guestKey || null;
     seededData.speedMode = false;
@@ -1373,6 +1411,7 @@ function evaluateOpenEndedBatch_(quest, openItems) {
   };
 
   const res = callLlmJson_(quest.aiRouting || "gemini_only", systemInstruction, itemsText, responseSchema, false);
+  logUsage_(quest.familyKey || "", quest.studentName, res.model, res.usage, false, "grade");
   const map = {};
   (res.data.grades || []).forEach(function(g) {
     map[g.index] = {
@@ -2414,7 +2453,7 @@ function verifyBar01StoryDeterministic_(seed, questionText) {
 /**
  * Asks the provider to rewrite only the items that failed the wording checks.
  */
-function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries) {
+function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries, familyKey) {
   const systemInstruction = [
     `You are rewriting defective Grade 3 math word problems for ${studentName}.`,
     "Fix ONLY the listed failed items so each problem strictly satisfies its exact (k, d, T, targetType) parameters:",
@@ -2455,6 +2494,7 @@ function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries)
   };
 
   const res = callLlmJson_(routingMode, systemInstruction, promptText, schema, false);
+  logUsage_(familyKey || "", studentName, res.model, res.usage, false, "repair");
   return res.data.repaired || [];
 }
 
@@ -2541,7 +2581,7 @@ function generateSeededBar01Quest_(cfg) {
 
   let verifierStatus = "Code-Computed + 0ms Code QA";
   if (failedEntries.length > 0) {
-    const repairedList = repairFailedBar01Items_(cfg.aiRouting, cfg.theme, cfg.studentName, failedEntries);
+    const repairedList = repairFailedBar01Items_(cfg.aiRouting, cfg.theme, cfg.studentName, failedEntries, cfg.familyKey);
     repairedList.forEach(function(rep) {
       const targetSlot = rawItems.findIndex(function(x) { return x.index === rep.index; });
       if (targetSlot !== -1) rawItems[targetSlot] = rep;
@@ -2815,7 +2855,6 @@ function util_purgeEverythingExceptCore() {
     "ANTHROPIC_API_KEY",
     "PARENT_PIN",
     "PUBLISHED_WEB_APP_URL",
-    "GUEST_MODEL_RATES_USD",
     "SPREADSHEET_ID",
     "PREBUILT_NEXT_FILE_ID"
   ];
