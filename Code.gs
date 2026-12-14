@@ -63,7 +63,7 @@ function estimateRoutingCostUsd_(value) {
   const p = providers[value] || MODEL_CONFIG.gemini;
   const rates = modelRates_();
   const one = function(model) {
-    const r = rates.get(model);
+    const r = rateFor_(rates, model);
     return r ? (TYPICAL_QUEST.inputTokens * r.input + TYPICAL_QUEST.outputTokens * r.output) / 1000000 : NaN;
   };
   return (1 - TYPICAL_QUEST.heavyShare) * one(p.light) + TYPICAL_QUEST.heavyShare * one(p.heavy);
@@ -85,7 +85,7 @@ function engineChoices_() {
     const usd = estimateRoutingCostUsd_(choice.value);
     choice.order = i;
     choice.cost = Number.isFinite(usd) ? usd : Infinity;
-    if (Number.isFinite(usd)) choice.label += " · ~" + (usd * 100).toFixed(2) + "¢/quest";
+    if (Number.isFinite(usd)) choice.label += usd === 0 ? " · free" : " · ~" + (usd * 100).toFixed(2) + "¢/quest";
     choice.isDefault = choice.value === DEFAULT_ROUTING;
   });
   return choices.sort(function(a, b) { return a.cost - b.cost || a.order - b.order; });
@@ -121,6 +121,14 @@ const MODEL_CONFIG = {
  */
 // Prices checked 2026-12-14. Anthropic: platform.claude.com pricing (list rates).
 // Google and OpenAI: third-party price trackers, not the providers' own pages. Recheck before relying on them.
+/**
+ * GEMINI FREE TIER: true while the GEMINI_API_KEY's Google project has no billing account linked.
+ * Free-tier calls cost nothing (they are capped by rate limits instead), so Gemini models count as $0.
+ * Set to false if you link billing; the paid prices below then apply. Note: on the free tier Google may use
+ * prompts and responses to improve its products, and quest prompts include the child's first name.
+ */
+const GEMINI_FREE_TIER = true;
+
 const MODEL_PRICES_USD = {
   "gpt-6-luna":            { input: 0.10, output: 0.50 },
   "claude-haiku-5-5":      { input: 0.10, output: 0.50 },   // Prompts over 100K tokens: 0.50 / 2.50 (quests stay far below).
@@ -128,7 +136,7 @@ const MODEL_PRICES_USD = {
   "gemini-3.8-flash":      { input: 0.75, output: 3.75 },   // INTRO RATE. Rises to 1.50 / 7.50 on 2027-01-01: update then.
   "claude-opus-5-5":       { input: 4.00, output: 20.00 },
   "gpt-6.2-astra":         { input: 8.00, output: 40.00 },
-  "gemini-3.1-flash-lite": null                              // Backup only; no price found.
+  "gemini-3.1-flash-lite": null                              // Backup only; no paid price found. Free while GEMINI_FREE_TIER.
 };
 
 /**
@@ -467,7 +475,7 @@ function summarizeUsage_(keys, rowKey) {
       modelUsage.tokens += total;
 
       // Older rows can have a total without the input/output split needed for pricing.
-      const rate = rates.get(model);
+      const rate = rateFor_(rates, model);
       // Grading and repair calls add to the estimate but not to the quest counts used for "unpriced".
       if (rate && input + output > 0) {
         const usd = (input * rate.input + output * rate.output) / 1000000;
@@ -492,6 +500,12 @@ function summarizeUsage_(keys, rowKey) {
   }
 }
 
+
+/** The rate for one model. Any Gemini model is free while GEMINI_FREE_TIER is true, listed or not. */
+function rateFor_(rates, model) {
+  if (GEMINI_FREE_TIER && /^gemini-/.test(String(model))) return { input: 0, output: 0 };
+  return rates.get(model);
+}
 
 /** Valid prices from MODEL_PRICES_USD, keyed by model ID. A model with a missing or negative rate stays unpriced. */
 function modelRates_() {
@@ -752,7 +766,7 @@ function doGet(e) {
   template.mode = mode;
   template.engineChoices = engineChoices_();
   template.appRelease = APP_RELEASE;
-  template.showPricing = modelRates_().size > 0;
+  template.showPricing = GEMINI_FREE_TIER || modelRates_().size > 0;
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;

@@ -589,7 +589,6 @@
     <h2 class="section-title">Family access</h2>
     <!-- GUEST ACCESS CARD (Admin Only) -->
     <div class="card" style="margin-top: 14px;">
-      <h3 class="card-title">Guest links</h3>
       <? if (!guestLinkBaseUrl) { ?>
       <p class="guest-usage">Friends are added here, but links appear only on your public admin page: open <strong>showAdminLink</strong>'s /exec link once and the Copy buttons show up everywhere.</p>
       <? } ?>
@@ -1108,7 +1107,6 @@
         <p>${usage.recentGenerations} generated in the last 7 days${usage.missingTokens ? " · " + usage.missingTokens + " without token counts" : ""}.</p>
         ${usage.supportCalls ? `<p>Includes ${usage.supportCalls} grading or repair ${usage.supportCalls === 1 ? "call" : "calls"} (${usage.supportTokens.toLocaleString("en-US")} tokens).</p>` : ""}
         ${models ? `<ul>${models}</ul>` : ""}
-        ${SHOW_GUEST_PRICING ? "<p>Successful calls at the MODEL_PRICES_USD rates in Code.gs, including grading and repair calls logged since this update. Estimates exclude failed attempts, discounts, credits, and taxes.</p>" : ""}
       </details>`;
     }
 
