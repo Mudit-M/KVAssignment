@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Technical design – Kid's Quest Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fffaf0;color:#123450;font:16px/1.55 system-ui,sans-serif}
+main{width:min(1080px,94%);margin:auto;padding:28px 0 56px}
+a{color:#075e61;text-underline-offset:4px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.15;letter-spacing:-.03em}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:850}
+h2{font-size:clamp(22px,3vw,30px);margin-bottom:12px}
+h3{font-size:18px;margin-top:18px}
+p{margin-top:10px}
+header{background:#c3f2ef;border-radius:28px;padding:28px clamp(20px,4vw,40px)}
+header p{max-width:70ch}
+small{display:block;text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:800;color:#056761;margin-bottom:8px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+nav a{font-size:13px;font-weight:700;text-decoration:none;background:#fff;border:1px solid #b6cfce;border-radius:999px;padding:5px 11px}
+section{margin:40px 0 0;scroll-margin-top:16px}
+figure{margin:16px 0 0;background:#fff;border:1px solid #b6cfce;border-radius:20px;padding:14px;overflow-x:auto}
+figure svg{display:block;width:100%;min-width:720px;height:auto}
+figcaption{font-size:14px;color:#426174;margin-top:8px}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#eef6f4;border-radius:5px;padding:1px 5px}
+table{width:100%;font-size:14px;text-align:left;border-collapse:collapse;margin-top:12px;background:#fff}
+td,th{padding:7px 9px;border-bottom:1px solid #d5e4e3;vertical-align:top}
+th{background:#eef6f4;font-weight:750}
+.wrap{overflow-x:auto}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px}
+.facts div{background:#fff;border:1px solid #b6cfce;border-radius:16px;padding:12px 14px;font-size:14px}
+.facts b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#056761}
+ul{margin:10px 0 0;padding-left:20px}
+li{margin-top:6px}
+.gaps li b{color:#8a3b00}
+.tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:1px}
+.t-risk{background:#fde2cf;color:#8a3b00}.t-idea{background:#e6e0fb;color:#3b2a85}.t-ok{background:#caf1ec;color:#075e61}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#123450"/></marker>
+    <marker id="arrT" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#08736b"/></marker>
+    <marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c4621a"/></marker>
+  </defs>
+</svg>
+<main>
+<header>
+  <small>Admin only · Technical design &amp; architecture</small>
+  <h1>How Kid's Quest Studio works</h1>
+  <p>A Google Apps Script web app that turns a parent's choices into a story-based quest with a multi-provider LLM, verifies what it can in code, grades in code wherever the answer is exact, and logs every successful model call for cost tracking. Everything below is taken from <code>Code.gs</code>, <code>Index.html</code> and <code>QuestPlayer.html</code>.</p>
+  <nav>
+    <a href="#stack">Stack</a><a href="#components">Components</a><a href="#flow">Execution flow</a><a href="#routing">Model routing</a><a href="#bar01">Verified math path</a><a href="#grading">Grading</a><a href="#data">Data &amp; trust boundary</a><a href="#cost">Cost model</a><a href="#security">Access</a><a href="#jobs">Scheduled jobs</a><a href="#gaps">Gaps &amp; next ideas</a>
+  </nav>
+</header>
+
+<section id="stack">
+  <h2>Stack at a glance</h2>
+  <div class="facts">
+    <div><b>Runtime</b>Apps Script V8 web app. Executes as the deploying owner, open to anyone with a link (<code>appsscript.json</code>).</div>
+    <div><b>UI</b>HtmlService templates: <code>Index</code> (admin and parent portals), <code>QuestPlayer</code>, <code>About</code>, this page. Calls the server with <code>google.script.run</code>.</div>
+    <div><b>Models</b>Gemini <code>3.5-flash-lite</code> / <code>3.8-flash</code> (backup <code>3.1-flash-lite</code>), OpenAI <code>gpt-6-luna</code> / <code>gpt-6.2-astra</code>, Claude <code>haiku-5-5</code> / <code>opus-5-5</code>. Set in <code>MODEL_CONFIG</code>.</div>
+    <div><b>Storage</b>Script Properties (index, secrets), Drive (quest JSON), Sheets (usage, errors, feedback, progress), Google Classroom (Kavya only).</div>
+    <div><b>Default routing</b><code>gemini_claude</code>: Gemini first, Claude Haiku if Gemini fails.</div>
+    <div><b>Schedules</b>Nightly 3 AM ET prebuild of Kavya's next quest. Sunday 4 AM ET Script Properties cleanup.</div>
+  </div>
+</section>
+
+<section id="components">
+  <h2>Component architecture</h2>
+  <p>One Apps Script project is the whole backend. <code>doGet</code> routes by URL parameter; the pages call named server functions. Nothing runs outside Google except the three model APIs.</p>
+  <figure>
+  <svg viewBox="0 0 1000 600" role="img" aria-label="Component diagram" font-family="system-ui,sans-serif" font-size="13">
+    <!-- clients -->
+    <rect x="10" y="10" width="200" height="580" rx="16" fill="#eef6f4" stroke="#b6cfce"/>
+    <text x="110" y="36" text-anchor="middle" font-weight="800" font-size="14">Browsers</text>
+    <g font-size="12.5">
+      <rect x="25" y="55" width="170" height="62" rx="10" fill="#fff" stroke="#123450"/><text x="110" y="79" text-anchor="middle" font-weight="700">Admin Portal</text><text x="110" y="98" text-anchor="middle" fill="#426174">?admin=&lt;key&gt; + PIN</text>
+      <rect x="25" y="130" width="170" height="62" rx="10" fill="#fff" stroke="#123450"/><text x="110" y="154" text-anchor="middle" font-weight="700">Parent Portal</text><text x="110" y="173" text-anchor="middle" fill="#426174">?build=&lt;family token&gt;</text>
+      <rect x="25" y="205" width="170" height="62" rx="10" fill="#fff" stroke="#123450"/><text x="110" y="229" text-anchor="middle" font-weight="700">Quest Player</text><text x="110" y="248" text-anchor="middle" fill="#426174">?quest=&lt;quest token&gt;</text>
+      <rect x="25" y="280" width="170" height="62" rx="10" fill="#fff" stroke="#123450"/><text x="110" y="304" text-anchor="middle" font-weight="700">About / Tech pages</text><text x="110" y="323" text-anchor="middle" fill="#426174">?about=1 · ?page=tech</text>
+      <rect x="25" y="355" width="170" height="62" rx="10" fill="#fff" stroke="#123450"/><text x="110" y="379" text-anchor="middle" font-weight="700">CSV download</text><text x="110" y="398" text-anchor="middle" fill="#426174">?export=csv</text>
+      <rect x="25" y="470" width="170" height="100" rx="10" fill="#ffebbf" stroke="#c4621a"/><text x="110" y="494" text-anchor="middle" font-weight="700">Time triggers</text><text x="110" y="515" text-anchor="middle" fill="#426174">3 AM nightly prebuild</text><text x="110" y="534" text-anchor="middle" fill="#426174">Sun 4 AM cleanup</text><text x="110" y="553" text-anchor="middle" fill="#426174">(owner's identity)</text>
+    </g>
+    <!-- apps script -->
+    <rect x="250" y="10" width="440" height="580" rx="16" fill="#fff" stroke="#08736b" stroke-width="2"/>
+    <text x="470" y="36" text-anchor="middle" font-weight="800" font-size="14" fill="#08736b">Apps Script project (Code.gs)</text>
+    <g font-size="12.5">
+      <rect x="270" y="52" width="400" height="44" rx="10" fill="#c3f2ef"/><text x="470" y="72" text-anchor="middle" font-weight="700">doGet router</text><text x="470" y="88" text-anchor="middle" fill="#426174">owner / guest / locked mode · template variables</text>
+      <rect x="270" y="108" width="195" height="88" rx="10" fill="#e6e0fb"/><text x="367" y="128" text-anchor="middle" font-weight="700">Builder</text><text x="367" y="146" text-anchor="middle" fill="#426174">generateQuestDraft</text><text x="367" y="163" text-anchor="middle" fill="#426174">publishQuestFromWebApp</text><text x="367" y="180" text-anchor="middle" fill="#426174">guest link admin</text>
+      <rect x="475" y="108" width="195" height="88" rx="10" fill="#e6e0fb"/><text x="572" y="128" text-anchor="middle" font-weight="700">Player</text><text x="572" y="146" text-anchor="middle" fill="#426174">getQuestForStudent</text><text x="572" y="163" text-anchor="middle" fill="#426174">submitStudentQuest</text><text x="572" y="180" text-anchor="middle" fill="#426174">feedback</text>
+      <rect x="270" y="208" width="195" height="88" rx="10" fill="#fff" stroke="#123450"/><text x="367" y="228" text-anchor="middle" font-weight="700">Prompt builder</text><text x="367" y="246" text-anchor="middle" fill="#426174">system + user prompt</text><text x="367" y="263" text-anchor="middle" fill="#426174">JSON response schema</text><text x="367" y="280" text-anchor="middle" fill="#426174">RSM / speed / story modes</text>
+      <rect x="475" y="208" width="195" height="88" rx="10" fill="#fff" stroke="#123450"/><text x="572" y="228" text-anchor="middle" font-weight="700">BAR-01 engine</text><text x="572" y="246" text-anchor="middle" fill="#426174">seeded math in code</text><text x="572" y="263" text-anchor="middle" fill="#426174">regex verifier</text><text x="572" y="280" text-anchor="middle" fill="#426174">targeted repair call</text>
+      <rect x="270" y="308" width="400" height="62" rx="10" fill="#123450"/><text x="470" y="332" text-anchor="middle" font-weight="700" fill="#fff">callLlmJson_  ·  provider router + fallback chain</text><text x="470" y="353" text-anchor="middle" fill="#c3f2ef" font-size="11.5">fetchGemini_ · fetchOpenAi_ · fetchClaude_ → { data, model, usage }</text>
+      <rect x="270" y="382" width="195" height="88" rx="10" fill="#fff" stroke="#123450"/><text x="367" y="402" text-anchor="middle" font-weight="700">Grader</text><text x="367" y="420" text-anchor="middle" fill="#426174">MCQ / numeric in code</text><text x="367" y="437" text-anchor="middle" fill="#426174">written: LLM 0/5/10</text><text x="367" y="454" text-anchor="middle" fill="#426174">hint cost ladder</text>
+      <rect x="475" y="382" width="195" height="88" rx="10" fill="#fff" stroke="#123450"/><text x="572" y="402" text-anchor="middle" font-weight="700">Usage &amp; cost</text><text x="572" y="420" text-anchor="middle" fill="#426174" font-size="12">logUsage_, summarizeUsage_</text><text x="572" y="437" text-anchor="middle" fill="#426174">MODEL_PRICES_USD</text><text x="572" y="454" text-anchor="middle" fill="#426174">GEMINI_FREE_TIER</text>
+      <rect x="475" y="482" width="195" height="88" rx="10" fill="#fff" stroke="#123450"/><text x="572" y="502" text-anchor="middle" font-weight="700">Progress</text><text x="572" y="520" text-anchor="middle" fill="#426174">per-child Sheet rows</text><text x="572" y="537" text-anchor="middle" fill="#426174">summary panel, CSV</text><text x="572" y="554" text-anchor="middle" fill="#426174">"Suggested next" rule</text>
+      <rect x="270" y="482" width="195" height="88" rx="10" fill="#ffebbf"/><text x="367" y="502" text-anchor="middle" font-weight="700">Jobs</text><text x="367" y="520" text-anchor="middle" fill="#426174" font-size="12">nightlyPrebuildKavyaQuest</text><text x="367" y="537" text-anchor="middle" fill="#426174" font-size="12">cleanupScriptProperties</text><text x="367" y="554" text-anchor="middle" fill="#426174" font-size="12">setup helpers (editor only)</text>
+    </g>
+    <!-- providers -->
+    <rect x="730" y="10" width="260" height="215" rx="16" fill="#e6e0fb" stroke="#3b2a85"/>
+    <text x="860" y="36" text-anchor="middle" font-weight="800" font-size="14" fill="#3b2a85">External model APIs</text>
+    <g font-size="12.5">
+      <rect x="745" y="52" width="230" height="50" rx="10" fill="#fff"/><text x="860" y="73" text-anchor="middle" font-weight="700">Google Gemini</text><text x="860" y="91" text-anchor="middle" fill="#426174">generateContent · responseSchema</text>
+      <rect x="745" y="110" width="230" height="50" rx="10" fill="#fff"/><text x="860" y="131" text-anchor="middle" font-weight="700">OpenAI</text><text x="860" y="149" text-anchor="middle" fill="#426174">chat/completions · json_object</text>
+      <rect x="745" y="168" width="230" height="50" rx="10" fill="#fff"/><text x="860" y="189" text-anchor="middle" font-weight="700">Anthropic Claude</text><text x="860" y="207" text-anchor="middle" fill="#426174">v1/messages · schema in prompt</text>
+    </g>
+    <!-- storage -->
+    <rect x="730" y="245" width="260" height="345" rx="16" fill="#eef6f4" stroke="#08736b"/>
+    <text x="860" y="271" text-anchor="middle" font-weight="800" font-size="14" fill="#08736b">Google storage (owner's account)</text>
+    <g font-size="12.5">
+      <rect x="745" y="285" width="230" height="56" rx="10" fill="#fff"/><text x="860" y="306" text-anchor="middle" font-weight="700">Script Properties</text><text x="860" y="325" text-anchor="middle" fill="#426174">API keys, PIN, links, quest pointers</text>
+      <rect x="745" y="349" width="230" height="56" rx="10" fill="#fff"/><text x="860" y="370" text-anchor="middle" font-weight="700">Drive</text><text x="860" y="389" text-anchor="middle" fill="#426174">quest JSON · prebuilt draft · reports</text>
+      <rect x="745" y="413" width="230" height="56" rx="10" fill="#fff"/><text x="860" y="434" text-anchor="middle" font-weight="700">Admin Sheet</text><text x="860" y="453" text-anchor="middle" fill="#426174">Usage Log · Errors · Guest Feedback</text>
+      <rect x="745" y="477" width="230" height="46" rx="10" fill="#fff"/><text x="860" y="496" text-anchor="middle" font-weight="700">Progress Sheets</text><text x="860" y="513" text-anchor="middle" fill="#426174">one per child</text>
+      <rect x="745" y="531" width="230" height="46" rx="10" fill="#fff"/><text x="860" y="550" text-anchor="middle" font-weight="700">Google Classroom</text><text x="860" y="567" text-anchor="middle" fill="#426174">Kavya's quests and grades</text>
+    </g>
+    <!-- arrows -->
+    <g stroke="#123450" stroke-width="1.6" fill="none">
+      <path d="M195 86H232M195 161H232M195 236H232M195 311H232M195 386H232M232 86V386"/>
+    </g>
+    <g stroke="#123450" stroke-width="1.6" fill="none" marker-end="url(#arr)">
+      <path d="M232 74H268"/>
+      <path d="M195 526H268"/>
+      <path d="M670 339H708V130H743"/>
+    </g>
+    <g stroke="#08736b" stroke-width="1.6" fill="none" marker-end="url(#arrT)">
+      <path d="M670 426H712V441H743"/>
+      <path d="M670 526H712V500H743"/>
+    </g>
+    <text x="704" y="230" font-size="11" fill="#426174" text-anchor="end" transform="rotate(-90 704 230)">HTTPS</text>
+  </svg>
+  <figcaption>Purple: model APIs outside Google. Green: storage inside the owner's Google account. The Tech page is served only with the admin key.</figcaption>
+  </figure>
+</section>
+
+<section id="flow">
+  <h2>End-to-end execution flow</h2>
+  <p>A quest moves through three phases: <b>build</b> (draft and preview), <b>publish</b> (store and issue a link) and <b>play</b> (answer and grade). The draft is never stored until the parent approves it, so the parent preview is the human review step.</p>
+  <figure>
+  <svg viewBox="0 0 1000 830" role="img" aria-label="Sequence diagram" font-family="system-ui,sans-serif" font-size="12.5">
+    <g font-weight="800" font-size="13.5" text-anchor="middle">
+      <rect x="20" y="10" width="170" height="40" rx="10" fill="#c3f2ef"/><text x="105" y="35">Parent / child browser</text>
+      <rect x="300" y="10" width="170" height="40" rx="10" fill="#123450"/><text x="385" y="35" fill="#fff">Apps Script</text>
+      <rect x="580" y="10" width="170" height="40" rx="10" fill="#e6e0fb"/><text x="665" y="35">LLM provider</text>
+      <rect x="810" y="10" width="170" height="40" rx="10" fill="#eef6f4" stroke="#08736b"/><text x="895" y="35">Google storage</text>
+    </g>
+    <g stroke="#b6cfce" stroke-width="1.5" stroke-dasharray="4 4"><path d="M105 50V820"/><path d="M385 50V820"/><path d="M665 50V820"/><path d="M895 50V820"/></g>
+    <!-- phases -->
+    <rect x="8" y="62" width="984" height="338" rx="12" fill="#08736b" fill-opacity=".05"/>
+    <rect x="8" y="408" width="984" height="118" rx="12" fill="#c4621a" fill-opacity=".06"/>
+    <rect x="8" y="534" width="984" height="288" rx="12" fill="#3b2a85" fill-opacity=".05"/>
+    <g font-weight="800" font-size="12" fill="#056761"><text x="16" y="80">BUILD</text></g>
+    <g font-weight="800" font-size="12" fill="#c4621a"><text x="16" y="426">PUBLISH</text></g>
+    <g font-weight="800" font-size="12" fill="#3b2a85"><text x="16" y="552">PLAY</text></g>
+    <g stroke="#123450" stroke-width="1.5" fill="none" marker-end="url(#arr)">
+      <path d="M105 100H380"/>
+      <path d="M385 130h40v18h-36"/>
+      <path d="M385 180h40v18h-36"/>
+      <path d="M385 236H660"/>
+      <path d="M385 300h40v18h-36"/>
+      <path d="M385 350H890"/>
+      <path d="M385 472H890"/>
+      <path d="M105 578H380"/>
+      <path d="M105 638H380"/>
+      <path d="M385 664h40v18h-36"/>
+      <path d="M385 712H660"/>
+      <path d="M385 772H890"/>
+    </g>
+    <g stroke="#08736b" stroke-width="1.5" fill="none" stroke-dasharray="6 4" marker-end="url(#arrT)">
+      <path d="M665 266H390"/>
+      <path d="M385 382H110"/>
+      <path d="M385 504H110"/>
+      <path d="M385 610H110"/>
+      <path d="M665 740H390"/>
+      <path d="M385 804H110"/>
+    </g>
+    <path d="M105 446H380" stroke="#123450" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+    <g>
+      <text x="115" y="94">1  generateQuestDraft(params)  ·  PIN or family token</text>
+      <text x="432" y="144">2  auth: assertOwner_ / familyKeyOrThrow_, paused link check</text>
+      <text x="432" y="194">3  build prompt + JSON schema (or BAR-01 seeds in code)</text>
+      <text x="395" y="230">4  callLlmJson_ → primary model (light or heavy tier)</text>
+      <text x="395" y="260" fill="#08736b">5  JSON + token usage  ·  on error, next provider in chain</text>
+      <text x="432" y="314">6  BAR-01 only: verify text → repair failed items → re-verify</text>
+      <text x="395" y="344">7  logUsage_ → Usage Log row  ·  final failure → Errors tab</text>
+      <text x="120" y="376" fill="#08736b">8  draft returned for preview; parent can edit before publishing</text>
+      <text x="115" y="440">9  publishQuestFromWebApp(approved draft)</text>
+      <text x="395" y="466">10  lock · A#/G# code · JSON → Drive · token props · Classroom</text>
+      <text x="120" y="498" fill="#08736b">11  link: ?quest=&lt;random 128-bit token&gt;</text>
+      <text x="115" y="572">12  getQuestForStudent(token)</text>
+      <text x="120" y="604" fill="#08736b">13  questions, hints, diagrams; answer key stripped</text>
+      <text x="115" y="632">14  submitStudentQuest(answers, hints, timings)</text>
+      <text x="432" y="678">15  lock + claim quest (one submission); score MCQ / numeric in code</text>
+      <text x="395" y="706">16  written answers only: one batch grading call (0 / 5 / 10)</text>
+      <text x="395" y="734" fill="#08736b">grades + feedback (failure → "pending parent review")</text>
+      <text x="395" y="766">17  progress Sheet rows · Classroom grade · grade usage row</text>
+      <text x="120" y="798" fill="#08736b">18  score, stars, per-question explanations</text>
+    </g>
+  </svg>
+  <figcaption>Solid arrows are calls; dashed arrows are returns. If grading crashes before a result exists, the claim in step 15 is released so the child can retry.</figcaption>
+  </figure>
+</section>
+
+<section id="routing">
+  <h2>Model routing and fallback chain</h2>
+  <p><code>callLlmJson_(routingMode, system, user, schema, isComplex)</code> tries providers in a fixed order and returns the first response that parses as JSON. Any HTTP error, missing key or JSON parse error moves on to the next provider. All errors are collected and thrown together only if every provider fails.</p>
+  <figure>
+  <svg viewBox="0 0 1000 300" role="img" aria-label="Fallback chain" font-family="system-ui,sans-serif" font-size="12.5">
+    <rect x="10" y="20" width="190" height="110" rx="12" fill="#ffebbf"/>
+    <text x="105" y="44" text-anchor="middle" font-weight="800">Pick tier</text>
+    <text x="105" y="66" text-anchor="middle">heavy if RSM mode,</text>
+    <text x="105" y="84" text-anchor="middle">difficulty ≥ 7, or</text>
+    <text x="105" y="102" text-anchor="middle">20 questions;</text>
+    <text x="105" y="120" text-anchor="middle">else light</text>
+    <rect x="240" y="20" width="170" height="110" rx="12" fill="#fff" stroke="#123450" stroke-width="1.5"/>
+    <text x="325" y="44" text-anchor="middle" font-weight="800">1 · Gemini</text>
+    <text x="325" y="66" text-anchor="middle">light: 3.5-flash-lite</text>
+    <text x="325" y="84" text-anchor="middle">heavy: 3.8-flash</text>
+    <text x="325" y="108" text-anchor="middle" fill="#426174" font-size="11.5">native responseSchema</text>
+    <rect x="240" y="160" width="170" height="70" rx="12" fill="#fff" stroke="#c4621a" stroke-dasharray="5 4"/>
+    <text x="325" y="184" text-anchor="middle" font-weight="700">gemini_only only:</text>
+    <text x="325" y="202" text-anchor="middle">wait 1 s, then</text>
+    <text x="325" y="220" text-anchor="middle">3.1-flash-lite backup</text>
+    <rect x="450" y="20" width="170" height="110" rx="12" fill="#fff" stroke="#123450" stroke-width="1.5"/>
+    <text x="535" y="44" text-anchor="middle" font-weight="800">2 · OpenAI</text>
+    <text x="535" y="66" text-anchor="middle">gpt-6-luna</text>
+    <text x="535" y="84" text-anchor="middle">(astra only in openai_only)</text>
+    <text x="535" y="108" text-anchor="middle" fill="#426174" font-size="11.5">json_object + schema text</text>
+    <rect x="660" y="20" width="170" height="110" rx="12" fill="#fff" stroke="#123450" stroke-width="1.5"/>
+    <text x="745" y="44" text-anchor="middle" font-weight="800">3 · Claude</text>
+    <text x="745" y="66" text-anchor="middle">claude-haiku-5-5</text>
+    <text x="745" y="84" text-anchor="middle">(opus only in claude_only)</text>
+    <text x="745" y="108" text-anchor="middle" fill="#426174" font-size="11.5">schema text, fences stripped</text>
+    <rect x="860" y="20" width="130" height="110" rx="12" fill="#fde2cf"/>
+    <text x="925" y="44" text-anchor="middle" font-weight="800">All failed</text>
+    <text x="925" y="66" text-anchor="middle">throw joined</text>
+    <text x="925" y="84" text-anchor="middle">errors →</text>
+    <text x="925" y="102" text-anchor="middle">Errors tab</text>
+    <g stroke="#123450" stroke-width="1.6" fill="none" marker-end="url(#arr)">
+      <path d="M200 75H238"/>
+    </g>
+    <g stroke="#c4621a" stroke-width="1.6" fill="none" marker-end="url(#arrO)">
+      <path d="M410 75H448"/><path d="M620 75H658"/><path d="M830 75H858"/>
+      <path d="M325 130V158"/>
+    </g>
+    <g font-size="11" fill="#c4621a" text-anchor="middle"><text x="429" y="68">fail</text><text x="639" y="68">fail</text><text x="844" y="68">fail</text></g>
+    <rect x="240" y="252" width="590" height="36" rx="10" fill="#caf1ec"/>
+    <text x="535" y="275" text-anchor="middle">Success at any step returns { data, model, usage }. Only successful calls reach logUsage_.</text>
+  </svg>
+  <figcaption>Providers not in the chosen routing are skipped. A fallback provider always uses its light model, so a failover never lands on a premium model.</figcaption>
+  </figure>
+  <div class="wrap"><table>
+    <tr><th>Routing value</th><th>Chain</th><th>Used by</th></tr>
+    <tr><td><code>gemini_claude</code></td><td>Gemini → Claude Haiku</td><td>Default (<code>DEFAULT_ROUTING</code>, <code>GUEST_AI_ROUTING</code>)</td></tr>
+    <tr><td><code>gemini_openai</code></td><td>Gemini → GPT luna</td><td>Dropdown choice</td></tr>
+    <tr><td><code>gemini_only</code></td><td>Gemini primary → Gemini 3.1 backup</td><td>Nightly prebuild</td></tr>
+    <tr><td><code>claude_only</code> / <code>openai_only</code></td><td>One provider, light or heavy by tier</td><td>Dropdown choice</td></tr>
+    <tr><td><code>all</code></td><td>Gemini → GPT luna → Claude Haiku</td><td>"Most reliable"</td></tr>
+  </table></div>
+  <p>The quest's routing is saved with the quest, so written-answer grading later uses the same chain. The dropdown is sorted cheapest first by <code>estimateRoutingCostUsd_</code>, which prices only the first-choice models.</p>
+</section>
+
+<section id="bar01">
+  <h2>Two generation paths: open LLM vs verified math</h2>
+  <p>Most quests use the <b>standard path</b>: the model writes questions, options, answers, hints, explanations and a diagram spec in one schema-constrained call. The answer key comes from the model. For <b>G3-MATH-BAR-01</b> (multiplicative comparison with bar models), the math is computed in code and the model only writes the words around it.</p>
+  <figure>
+  <svg viewBox="0 0 1000 250" role="img" aria-label="BAR-01 pipeline" font-family="system-ui,sans-serif" font-size="12.5">
+    <rect x="10" y="30" width="180" height="120" rx="12" fill="#caf1ec"/>
+    <text x="100" y="54" text-anchor="middle" font-weight="800">1 · Seed in code</text>
+    <text x="100" y="76" text-anchor="middle">u, k, d from BAR01_RANGES</text>
+    <text x="100" y="94" text-anchor="middle">A = u, B = k·u + d</text>
+    <text x="100" y="112" text-anchor="middle">T = A + B</text>
+    <text x="100" y="130" text-anchor="middle">answer = B or B − A</text>
+    <rect x="215" y="30" width="180" height="120" rx="12" fill="#e6e0fb"/>
+    <text x="305" y="54" text-anchor="middle" font-weight="800">2 · LLM writes words</text>
+    <text x="305" y="76" text-anchor="middle">gets k, d, T, targetType</text>
+    <text x="305" y="94" text-anchor="middle">"never change a number"</text>
+    <text x="305" y="112" text-anchor="middle">returns story, entities,</text>
+    <text x="305" y="130" text-anchor="middle">question, hint</text>
+    <rect x="420" y="30" width="180" height="120" rx="12" fill="#fff" stroke="#123450" stroke-width="1.5"/>
+    <text x="510" y="54" text-anchor="middle" font-weight="800">3 · Verify in code</text>
+    <text x="510" y="76" text-anchor="middle">has T, has d (if d &gt; 0)</text>
+    <text x="510" y="94" text-anchor="middle">has k ("twice", "3")</text>
+    <text x="510" y="112" text-anchor="middle">ends in a question</text>
+    <text x="510" y="130" text-anchor="middle">no "times more than"</text>
+    <rect x="625" y="30" width="170" height="120" rx="12" fill="#ffebbf"/>
+    <text x="710" y="54" text-anchor="middle" font-weight="800">4 · Repair once</text>
+    <text x="710" y="76" text-anchor="middle">only failed items,</text>
+    <text x="710" y="94" text-anchor="middle">with failure reason;</text>
+    <text x="710" y="112" text-anchor="middle">re-verify; still bad</text>
+    <text x="710" y="130" text-anchor="middle">→ whole draft fails</text>
+    <rect x="820" y="30" width="170" height="120" rx="12" fill="#123450"/>
+    <text x="905" y="54" text-anchor="middle" font-weight="800" fill="#fff">5 · Assemble</text>
+    <text x="905" y="76" text-anchor="middle" fill="#c3f2ef">answer from seed,</text>
+    <text x="905" y="94" text-anchor="middle" fill="#c3f2ef">bar model from seed,</text>
+    <text x="905" y="112" text-anchor="middle" fill="#c3f2ef">labels from LLM</text>
+    <text x="905" y="130" text-anchor="middle" fill="#c3f2ef">type = numeric</text>
+    <g stroke="#123450" stroke-width="1.6" fill="none" marker-end="url(#arr)"><path d="M190 90H213"/><path d="M395 90H418"/><path d="M795 90H818"/></g>
+    <g stroke="#c4621a" stroke-width="1.6" fill="none" marker-end="url(#arrO)"><path d="M600 90H623"/></g>
+    <path d="M510 150V200H905V152" stroke="#08736b" stroke-width="1.6" fill="none" marker-end="url(#arrT)"/>
+    <text x="707" y="194" text-anchor="middle" fill="#08736b">all pass: "Code-Computed + 0ms Code QA"</text>
+    <text x="500" y="236" text-anchor="middle" fill="#426174">test_bar01Seed1000 checks 4,000 seeds (1,000 per level) for whole-number blocks, ranges and answers.</text>
+  </svg>
+  <figcaption>The model can make the wording worse but cannot make the answer wrong. This is the pattern to extend to other skills.</figcaption>
+  </figure>
+  <div class="wrap"><table>
+    <tr><th></th><th>Standard path</th><th>BAR-01 seeded path</th></tr>
+    <tr><td>Answer key</td><td>Written by the model</td><td>Computed in code</td></tr>
+    <tr><td>Output control</td><td>JSON schema, enum fields, prompt rules</td><td>Same, plus a deterministic text verifier</td></tr>
+    <tr><td>Model calls</td><td>1</td><td>1, plus 1 repair if any item fails</td></tr>
+    <tr><td>Status label</td><td><code>Standard LLM</code></td><td><code>Code-Computed + 0ms Code QA</code> or <code>+ Repaired (n item)</code></td></tr>
+    <tr><td>Post-processing</td><td colspan="2">Learner role applied by regex (replaces "Agent &lt;name&gt;"), routing and metadata attached</td></tr>
+  </table></div>
+</section>
+
+<section id="grading">
+  <h2>Grading</h2>
+  <ul>
+    <li><span class="tag t-ok">code</span><b>MCQ</b>: case-insensitive exact match. <b>Numeric</b>: <code>isNumericEquivalent_</code> parses the child's answer so "12", "12.0" and similar match.</li>
+    <li><span class="tag t-idea">LLM</span><b>Written answers</b>: one batched call per submission with a fixed rubric (10 right with reasoning, 5 partial, 0 wrong), response schema with <code>points</code> limited to 0, 5 or 10, and points re-checked in code. If the call fails, those items are marked pending for parent review and nothing is sent to Classroom.</li>
+    <li><b>Hints</b>: the 1st hinted question keeps full points, then ½, ¼, 0 (<code>HINT_POINT_MULTIPLIERS</code>), in the order hints were opened. A star means right without a hint.</li>
+    <li><b>Concurrency</b>: a script lock claims the quest before grading, so a double submit cannot score twice. If grading throws, the claim is released.</li>
+  </ul>
+</section>
+
+<section id="data">
+  <h2>Data flow and trust boundary</h2>
+  <p>Everything is stored in the owner's Google account. The only data that leaves it is the prompt sent to a model API.</p>
+  <figure>
+  <svg viewBox="0 0 1000 380" role="img" aria-label="Trust boundary" font-family="system-ui,sans-serif" font-size="12.5">
+    <rect x="10" y="10" width="610" height="360" rx="16" fill="#eef6f4" stroke="#08736b" stroke-width="2"/>
+    <text x="24" y="34" font-weight="800" fill="#08736b">Owner's Google account (Apps Script runs as owner)</text>
+    <rect x="30" y="52" width="170" height="300" rx="12" fill="#fff" stroke="#123450"/>
+    <text x="115" y="76" text-anchor="middle" font-weight="800">Apps Script</text>
+    <text x="115" y="100" text-anchor="middle" fill="#426174">prompt builder</text>
+    <text x="115" y="118" text-anchor="middle" fill="#426174">grader</text>
+    <text x="115" y="136" text-anchor="middle" fill="#426174">usage logger</text>
+    <text x="115" y="166" text-anchor="middle" font-weight="700">API keys read from</text>
+    <text x="115" y="184" text-anchor="middle" font-weight="700">Script Properties</text>
+    <text x="115" y="214" text-anchor="middle" fill="#426174">answer keys never</text>
+    <text x="115" y="232" text-anchor="middle" fill="#426174">sent to the player</text>
+    <g font-size="12">
+      <rect x="250" y="110" width="350" height="50" rx="10" fill="#fff"/><text x="262" y="131" font-weight="700">Drive: quest JSON (full answer key)</text><text x="262" y="149" fill="#426174">file named by quest code, no child name</text>
+      <rect x="250" y="168" width="350" height="50" rx="10" fill="#fff"/><text x="262" y="189" font-weight="700">Usage Log: model, tokens, purpose</text><text x="262" y="207" fill="#426174">owner rows: student name · guest rows: family key</text>
+      <rect x="250" y="226" width="350" height="50" rx="10" fill="#fff"/><text x="262" y="247" font-weight="700">Errors / Guest Feedback</text><text x="262" y="265" fill="#426174">no names, no bearer tokens, formula-safe text</text>
+      <rect x="250" y="284" width="350" height="68" rx="10" fill="#fff"/><text x="262" y="305" font-weight="700">Progress Sheets (one per child)</text><text x="262" y="323" fill="#426174">per-question answers, time, hints</text><text x="262" y="341" fill="#426174">Kavya's results also go to Classroom</text>
+    </g>
+    <g stroke="#08736b" stroke-width="1.5" marker-end="url(#arrT)"><path d="M200 135H248"/><path d="M200 193H248"/><path d="M200 251H248"/><path d="M200 318H248"/></g>
+    <rect x="680" y="10" width="310" height="360" rx="16" fill="#e6e0fb" stroke="#3b2a85" stroke-width="2" stroke-dasharray="7 5"/>
+    <text x="694" y="34" font-weight="800" fill="#3b2a85">Outside: model providers</text>
+    <g font-size="12">
+      <text x="694" y="64" font-weight="700">Quest prompt contains</text>
+      <text x="704" y="84">• child's first name and grade</text>
+      <text x="704" y="102">• subject, focus, theme, difficulty</text>
+      <text x="694" y="132" font-weight="700">Grading prompt contains</text>
+      <text x="704" y="152">• child's name</text>
+      <text x="704" y="170">• question, reference answer</text>
+      <text x="704" y="188">• the child's written answer</text>
+      <text x="694" y="218" font-weight="700">Never sent</text>
+      <text x="704" y="238">• progress history, scores</text>
+      <text x="704" y="256">• family tokens, PIN, other keys</text>
+      <text x="694" y="290" fill="#8a3b00" font-weight="700">Gemini free tier: Google may use</text>
+      <text x="694" y="308" fill="#8a3b00" font-weight="700">prompts to improve its products.</text>
+    </g>
+    <path d="M200 78H676" stroke="#3b2a85" stroke-width="2" fill="none" marker-end="url(#arr)" stroke-dasharray="6 4"/>
+    <text x="430" y="70" text-anchor="middle" font-size="11.5" fill="#3b2a85" font-weight="700">prompts over HTTPS (UrlFetchApp)</text>
+  </svg>
+  <figcaption>Dashed purple arrow: the only outbound data path (HTTPS from UrlFetchApp).</figcaption>
+  </figure>
+  <h3>Where each piece of state lives</h3>
+  <div class="wrap"><table>
+    <tr><th>Store</th><th>Keys / tabs</th><th>Written by</th></tr>
+    <tr><td>Script Properties</td><td><code>GEMINI_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>ANTHROPIC_API_KEY</code>, <code>PARENT_PIN</code>, <code>ADMIN_ACCESS_KEY</code>, <code>GUEST_KEYS</code>, <code>GUEST_CONTROLS_*</code>, <code>GUEST_SHEET_*</code>, <code>QUEST_PTR_*</code>, <code>QUEST_TOK_*</code>, <code>PREBUILT_NEXT_FILE_ID</code></td><td>Setup helpers, publish, guest admin</td></tr>
+    <tr><td>Drive archive folder</td><td><code>A#.json</code> / <code>G#.json</code>, <code>PREBUILT_KAVYA_NEXT.json</code>; guest quest files are trashed after submit</td><td><code>archiveQuestToDrive_</code>, prebuild</td></tr>
+    <tr><td>Admin Sheet</td><td>Usage Log, Errors, Guest Feedback, MasteryState (read only)</td><td><code>logUsage_</code>, <code>logGenerationFailure_</code>, feedback</td></tr>
+    <tr><td>Progress Sheets</td><td>Dashboard, Quests, Questions, Milestones</td><td><code>logResultToProgressSheet_</code></td></tr>
+    <tr><td>CacheService</td><td><code>PIN_FAILURES</code> (15 min)</td><td><code>assertOwner_</code></td></tr>
+  </table></div>
+</section>
+
+<section id="cost">
+  <h2>Cost model</h2>
+  <ul>
+    <li><b>Capture</b>: every successful call returns normalized usage (Gemini counts thinking tokens as output). <code>logUsage_</code> writes one row with Purpose <code>generate</code>, <code>grade</code> or <code>repair</code>.</li>
+    <li><b>Price</b>: <code>MODEL_PRICES_USD</code> holds USD per million input and output tokens. Prices are applied when the admin page is read, so changing a price re-prices history.</li>
+    <li><b>Free tier</b>: <code>GEMINI_FREE_TIER = true</code> prices every <code>gemini-*</code> model at $0.</li>
+    <li><b>Dropdown estimate</b>: cost per quest = 0.9 × light + 0.1 × heavy, using <code>TYPICAL_QUEST</code> (900 input, 2,500 output tokens, from Kavya's December median).</li>
+    <li><b>Reported metric</b>: cost per <i>finished</i> quest = all logged spend ÷ quests in the progress Sheet since the first logged call. Drafts that were never finished are part of the cost.</li>
+  </ul>
+</section>
+
+<section id="security">
+  <h2>Access model</h2>
+  <div class="wrap"><table>
+    <tr><th>Who</th><th>Credential</th><th>Can do</th></tr>
+    <tr><td>Owner</td><td>Admin key in URL (20 chars) to see the portal; Parent PIN on every server call; 20 wrong PINs lock for 15 minutes</td><td>Everything, including this page</td></tr>
+    <tr><td>Family</td><td>Random 128-bit token (<code>?build=</code>); the internal key is never accepted from a page</td><td>Build and publish quests for their one child, see that child's progress</td></tr>
+    <tr><td>Child</td><td>Random 128-bit quest token (<code>?quest=</code>); answer key is removed server-side</td><td>Play one quest once</td></tr>
+    <tr><td>Editor-only helpers</td><td><code>assertEditorRun_</code>: active user email must equal the deploying owner</td><td>Set keys, PIN, triggers, run tests</td></tr>
+  </table></div>
+</section>
+
+<section id="jobs">
+  <h2>Scheduled jobs</h2>
+  <ul>
+    <li><b>3 AM ET nightly</b> (<code>nightlyPrebuildKavyaQuest</code>): reads the planner recommendation, generates a 5-question BAR-01 reasoning quest on <code>gemini_only</code>, saves it to Drive and stores the file ID. The admin portal offers it as a ready draft and clears the pointer on load.</li>
+    <li><b>Sunday 4 AM ET</b> (<code>cleanupScriptProperties</code>): removes finished quest pointers older than 30 days, orphan tokens and settings for removed family links. Keeps Script Properties under its size cap.</li>
+  </ul>
+</section>
+
+<section id="gaps">
+  <h2>Known gaps and next ideas</h2>
+  <ul class="gaps">
+    <li><span class="tag t-risk">gap</span><b>Answer keys on the standard path are unverified.</b> Only BAR-01 computes answers in code. Every other quest trusts the model's answer, with the parent preview as the only check.</li>
+    <li><span class="tag t-risk">gap</span><b>Failed attempts are not logged.</b> A 200 response that fails JSON parsing still costs tokens, but only successful calls reach the Usage Log. Fallback rate per provider is invisible.</li>
+    <li><span class="tag t-risk">gap</span><b>Child names go to the Gemini free tier</b>, where Google may use prompts for product improvement. A placeholder name swapped back in code would remove it (<code>applyLearnerRole_</code> already rewrites text after generation).</li>
+    <li><span class="tag t-risk">gap</span><b>Structured output is uneven.</b> Gemini uses native schema enforcement; OpenAI uses <code>json_object</code> with the schema as text; Claude gets the schema as text and fences are stripped. No schema validation runs on the parsed result.</li>
+    <li><span class="tag t-risk">gap</span><b>No retries with backoff</b> beyond the 1-second Gemini backup, and no per-call timeout, inside Apps Script's 6-minute execution limit.</li>
+    <li><span class="tag t-risk">gap</span><b>The planner is fixed.</b> It reads a MasteryState tab that nothing writes, and always recommends BAR-01. "Suggested next" uses the progress Sheet instead.</li>
+    <li><span class="tag t-risk">gap</span><b>No evaluation set or prompt versioning.</b> Prompt changes ship without a regression check, and quests do not record which prompt version made them.</li>
+    <li><span class="tag t-idea">idea</span><b>Ground on curated problems.</b> Keep vetted problems per skill in a Sheet, retrieve 3 to 5 by skill and level, and pass them as few-shot examples. Cheap retrieval with no vector store needed at this size.</li>
+    <li><span class="tag t-idea">idea</span><b>Extend the seeded pattern.</b> Code generates numbers and answers for more skills (place value, area, fractions); the model writes only the story.</li>
+    <li><span class="tag t-idea">idea</span><b>Independent answer check.</b> For non-seeded math, a second cheap model or a code solver re-solves each item; disagreements are flagged in the preview.</li>
+    <li><span class="tag t-idea">idea</span><b>Use the progress data.</b> Per-skill accuracy, hint use and time already sit in the Questions tab. They could drive level and skill choice, and feed weak skills into the prompt.</li>
+    <li><span class="tag t-idea">idea</span><b>Native structured outputs</b> for OpenAI and Claude, plus an attempt log with latency, status and fallback depth.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

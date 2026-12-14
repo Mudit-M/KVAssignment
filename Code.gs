@@ -719,7 +719,7 @@ function setPublishedWebAppUrl(webAppUrl) {
 
 /**
  * Serves About, the quest player, or the builder based on the request parameters.
- * About: ?page=about or ?about=1. Player: ?quest=<link token> (older links: ?quest=<code>).
+ * About: ?page=about or ?about=1. Technical design (owner only): ?page=tech&admin=<owner key>. Player: ?quest=<link token> (older links: ?quest=<code>).
  * Builder: ?admin=<owner key> or ?build=<family link token>. Download: ?export=csv with either.
  */
 function doGet(e) {
@@ -727,6 +727,16 @@ function doGet(e) {
   // Any visit to the public /exec address saves it, so guest links can be built from every admin page.
   try { guestLinkBaseUrl_(ScriptApp.getService().getUrl(), true); } catch (err) { Logger.log("URL not saved: " + err.message); }
   const page = String(params.page || "").trim().toLowerCase();
+  // Technical design page: owner only, so it needs the admin key like the Admin Portal.
+  if (page === "tech") {
+    if (!(params.admin && String(params.admin).trim() === getAdminKey_())) {
+      return HtmlService.createHtmlOutput("<p>This link isn't recognized.</p>").setTitle("Kid's Quest Studio");
+    }
+    return HtmlService.createHtmlOutputFromFile("Tech")
+      .setTitle("Technical design – Kid's Quest Studio")
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+      .addMetaTag("viewport", "width=device-width, initial-scale=1");
+  }
   if (page === "about" || params.about === "1") {
     return HtmlService.createHtmlOutputFromFile("About")
       .setTitle("About Kid's Quest Studio")
@@ -802,6 +812,7 @@ function doGet(e) {
   const appUrl = ScriptApp.getService().getUrl();
   template.appUrl = appUrl;
   const exportBase = guestLinkBaseUrl_(appUrl) || appUrl;
+  template.techUrl = mode === "owner" ? exportBase + "?page=tech&admin=" + encodeURIComponent(adminKey) : "";
   template.exportUrl = mode === "owner" ? exportBase + "?export=csv&admin=" + encodeURIComponent(adminKey)
     : (mode === "guest" ? exportBase + "?export=csv&build=" + encodeURIComponent(buildKey) : "");
   // Refresh the saved public address so a new deployment URL is picked up.
