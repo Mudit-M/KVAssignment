@@ -349,6 +349,23 @@ function getGuestFeedbackSummaryFromWebApp(parentPin) {
 }
 
 function summarizeGuestUsage_(keys) {
+  return summarizeUsage_(keys, function(row) { return row[1] === "Guest" ? String(row[2] || "") : ""; });
+}
+
+/** Kavya's usage: owner rows logged for her. Rows the owner made for other names are left out. */
+function getKavyaUsageFromWebApp(parentPin) {
+  assertOwner_(parentPin);
+  const isKavya = function(row) {
+    return row[1] === "Owner" && String(row[3] || "").trim().toLowerCase() === "kavya" ? "kavya" : "";
+  };
+  return summarizeUsage_(["kavya"], isKavya).get("kavya") || null;
+}
+
+/**
+ * Totals Usage Log rows by the key rowKey returns ("" skips the row). Quest counts include generations only;
+ * tokens and estimates also include grading and repair calls.
+ */
+function summarizeUsage_(keys, rowKey) {
   const summaries = new Map();
   if (!keys.length) return summaries;
 
@@ -360,7 +377,7 @@ function summarizeGuestUsage_(keys) {
     keys.forEach(function(key) {
       summaries.set(key, {
         generations: 0, recentGenerations: 0, tokens: 0, missingTokens: 0,
-        pricedGenerations: 0, estimatedUsd: 0, modelCounts: []
+        pricedGenerations: 0, estimatedUsd: 0, supportCalls: 0, supportTokens: 0, modelCounts: []
       });
     });
     if (!sheet) return summaries;
@@ -368,9 +385,11 @@ function summarizeGuestUsage_(keys) {
     const cutoff = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), "America/New_York", "yyyy-MM-dd HH:mm");
     const countsByKey = new Map(keys.map(function(key) { return [key, new Map()]; }));
     sheet.getDataRange().getValues().slice(1).forEach(function(row) {
-      const key = String(row[2] || "");
-      const usage = summaries.get(key);
-      if (row[1] !== "Guest" || !usage) return;
+      const key = rowKey(row);
+      const usage = key ? summaries.get(key) : null;
+      if (!usage) return;
+      const purpose = String(row[9] || "generate");
+      const isGeneration = purpose === "generate";
 
       const model = String(row[4] || "Unknown model");
       const input = Math.max(0, Number(row[6]) || 0);
@@ -380,27 +399,35 @@ function summarizeGuestUsage_(keys) {
         ? Utilities.formatDate(row[0], "America/New_York", "yyyy-MM-dd HH:mm")
         : String(row[0] || "").replace(/^'/, "");
 
-      usage.generations++;
-      if (date >= cutoff) usage.recentGenerations++;
       usage.tokens += total;
-      if (!total) usage.missingTokens++;
+      if (isGeneration) {
+        usage.generations++;
+        if (date >= cutoff) usage.recentGenerations++;
+        if (!total) usage.missingTokens++;
+      } else {
+        usage.supportCalls++;
+        usage.supportTokens += total;
+      }
 
       const modelCounts = countsByKey.get(key);
       if (!modelCounts.has(model)) {
         modelCounts.set(model, { model: model, count: 0, tokens: 0, pricedGenerations: 0, estimatedUsd: 0 });
       }
       const modelUsage = modelCounts.get(model);
-      modelUsage.count++;
+      if (isGeneration) modelUsage.count++;
       modelUsage.tokens += total;
 
       // Older rows can have a total without the input/output split needed for pricing.
       const rate = rates.get(model);
+      // Grading and repair calls add to the estimate but not to the quest counts used for "unpriced".
       if (rate && input + output > 0) {
         const usd = (input * rate.input + output * rate.output) / 1000000;
-        usage.pricedGenerations++;
         usage.estimatedUsd += usd;
-        modelUsage.pricedGenerations++;
         modelUsage.estimatedUsd += usd;
+        if (isGeneration) {
+          usage.pricedGenerations++;
+          modelUsage.pricedGenerations++;
+        }
       }
     });
 
@@ -411,7 +438,7 @@ function summarizeGuestUsage_(keys) {
     });
     return summaries;
   } catch (e) {
-    Logger.log("Could not summarize guest usage: " + e.message);
+    Logger.log("Could not summarize usage: " + e.message);
     return new Map();
   }
 }
@@ -514,10 +541,11 @@ function removeGuestLinkFromWebApp(parentPin, key) {
 }
 
 /**
- * Records model and token usage for successful quest generations.
- * Reporting failures do not interrupt quest generation.
+ * Records model and token usage for successful provider calls. Purpose is "generate" for a quest draft,
+ * "grade" for written-answer grading and "repair" for a BAR-01 wording repair.
+ * Reporting failures do not interrupt quest generation or grading.
  */
-function logUsage_(guestKey, studentName, model, usage, isComplex) {
+function logUsage_(guestKey, studentName, model, usage, isComplex, purpose) {
   try {
     const props = PropertiesService.getScriptProperties();
     const spreadsheetId = props.getProperty("SPREADSHEET_ID") || DEFAULT_SPREADSHEET_ID;
@@ -525,14 +553,16 @@ function logUsage_(guestKey, studentName, model, usage, isComplex) {
     let sheet = ss.getSheetByName("Usage Log");
     if (!sheet) {
       sheet = ss.insertSheet("Usage Log");
-      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens"]);
+      sheet.appendRow(["Date", "Who", "Guest Key", "Student Name", "Model", "Complex Tier", "Prompt Tokens", "Completion Tokens", "Total Tokens", "Purpose"]);
+    } else if (!sheet.getRange(1, 10).getValue()) {
+      sheet.getRange(1, 10).setValue("Purpose"); // Older logs: rows without a purpose are generations.
     }
     // Store the timestamp as text to preserve its format across sheet locales.
     const date = "'" + Utilities.formatDate(new Date(), "America/New_York", "yyyy-MM-dd HH:mm");
     const u = usage || {};
     sheet.appendRow([
       date, guestKey ? "Guest" : "Owner", guestKey || "", guestKey ? "" : (studentName || ""), model || "", Boolean(isComplex),
-      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0
+      u.promptTokens || 0, u.completionTokens || 0, u.totalTokens || 0, purpose || "generate"
     ]);
   } catch (e) {
     Logger.log("⚠️ Could not log usage: " + e.message);
@@ -1007,7 +1037,8 @@ function generateQuestDraft_(params, studentName) {
       theme: theme,
       preferredRole: preferredRole,
       difficultyNum: difficultyNum,
-      questionCount: questionCount
+      questionCount: questionCount,
+      familyKey: params.familyKey || ""
     });
     seededData.guestKey = params.guestKey || null;
     seededData.speedMode = false;
@@ -1373,6 +1404,7 @@ function evaluateOpenEndedBatch_(quest, openItems) {
   };
 
   const res = callLlmJson_(quest.aiRouting || "gemini_only", systemInstruction, itemsText, responseSchema, false);
+  logUsage_(quest.familyKey || "", quest.studentName, res.model, res.usage, false, "grade");
   const map = {};
   (res.data.grades || []).forEach(function(g) {
     map[g.index] = {
@@ -2414,7 +2446,7 @@ function verifyBar01StoryDeterministic_(seed, questionText) {
 /**
  * Asks the provider to rewrite only the items that failed the wording checks.
  */
-function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries) {
+function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries, familyKey) {
   const systemInstruction = [
     `You are rewriting defective Grade 3 math word problems for ${studentName}.`,
     "Fix ONLY the listed failed items so each problem strictly satisfies its exact (k, d, T, targetType) parameters:",
@@ -2455,6 +2487,7 @@ function repairFailedBar01Items_(routingMode, theme, studentName, failedEntries)
   };
 
   const res = callLlmJson_(routingMode, systemInstruction, promptText, schema, false);
+  logUsage_(familyKey || "", studentName, res.model, res.usage, false, "repair");
   return res.data.repaired || [];
 }
 
@@ -2541,7 +2574,7 @@ function generateSeededBar01Quest_(cfg) {
 
   let verifierStatus = "Code-Computed + 0ms Code QA";
   if (failedEntries.length > 0) {
-    const repairedList = repairFailedBar01Items_(cfg.aiRouting, cfg.theme, cfg.studentName, failedEntries);
+    const repairedList = repairFailedBar01Items_(cfg.aiRouting, cfg.theme, cfg.studentName, failedEntries, cfg.familyKey);
     repairedList.forEach(function(rep) {
       const targetSlot = rawItems.findIndex(function(x) { return x.index === rep.index; });
       if (targetSlot !== -1) rawItems[targetSlot] = rep;

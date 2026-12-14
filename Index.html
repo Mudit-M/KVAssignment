@@ -626,6 +626,7 @@
         </div>
         <button id="createGuestLinkButton" type="button" class="btn btn-secondary" onclick="createGuestLink()">➕ <?= guestLinkBaseUrl ? "Create Link" : "Add Friend" ?></button>
       </div>
+      <div id="kavyaUsage" style="margin-top: 14px;"></div>
       <div id="guestLinkList" style="margin-top: 14px;"></div>
       <details id="guestModelRates" class="guest-usage model-rates hidden" ontoggle="if (this.open) loadGuestModelRates()">
         <summary>Model pricing for guest estimates</summary>
@@ -1007,7 +1008,7 @@
     function renderGuestLinkList(links) {
       observedGuestModels = new Set((links || []).flatMap(function(link) {
         return link.usage ? link.usage.modelCounts.map(function(entry) { return entry.model; }) : [];
-      }).filter(function(model) { return model !== "Unknown model"; }));
+      }).concat(kavyaUsageModels).filter(function(model) { return model !== "Unknown model"; }));
       const el = document.getElementById("guestLinkList");
       if (!links || !links.length) {
         el.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">No guest links yet — add a friend\'s name above.</div>';
@@ -1132,14 +1133,16 @@
         const remaining = entry.count - entry.pricedGenerations;
         const partial = entry.pricedGenerations && remaining ? " · " + remaining + " unpriced" : "";
         const price = SHOW_GUEST_PRICING ? ` · ${cost}${partial}` : "";
-        return `<li>${escapeHtml(entry.model)} · ${entry.count} ${entry.count === 1 ? "quest" : "quests"} · ${entry.tokens.toLocaleString("en-US")} tokens${price}</li>`;
+        const calls = entry.count ? `${entry.count} ${entry.count === 1 ? "quest" : "quests"}` : "grading/repair only";
+        return `<li>${escapeHtml(entry.model)} · ${calls} · ${entry.tokens.toLocaleString("en-US")} tokens${price}</li>`;
       }).join("");
       const lead = SHOW_GUEST_PRICING ? `<strong>${spend}</strong> · ` : "";
       return `<details class="guest-usage guest-spend">
         <summary>${lead}${usage.tokens.toLocaleString("en-US")} tokens · ${usage.generations} ${usage.generations === 1 ? "quest" : "quests"}${coverage}</summary>
         <p>${usage.recentGenerations} generated in the last 7 days${usage.missingTokens ? " · " + usage.missingTokens + " without token counts" : ""}.</p>
+        ${usage.supportCalls ? `<p>Includes ${usage.supportCalls} grading or repair ${usage.supportCalls === 1 ? "call" : "calls"} (${usage.supportTokens.toLocaleString("en-US")} tokens).</p>` : ""}
         ${models ? `<ul>${models}</ul>` : ""}
-        ${SHOW_GUEST_PRICING ? "<p>Successful generations at the saved model rates. Estimates exclude grading, retries, discounts, credits, and taxes.</p>" : ""}
+        ${SHOW_GUEST_PRICING ? "<p>Successful calls at the saved model rates, including grading and repair calls logged since this update. Estimates exclude failed attempts, discounts, credits, and taxes.</p>" : ""}
       </details>`;
     }
 
@@ -1204,7 +1207,26 @@
         .saveGuestModelRatesFromWebApp(getPinValue(), Object.fromEntries(Object.entries(rates)));
     }
 
+    let kavyaUsageModels = [];
+
+    function renderKavyaUsage(usage) {
+      kavyaUsageModels = usage ? usage.modelCounts.map(function(entry) { return entry.model; }) : [];
+      kavyaUsageModels.forEach(function(model) { if (model !== "Unknown model") observedGuestModels.add(model); });
+      document.getElementById("kavyaUsage").innerHTML = `
+        <div class="guest-entry">
+          <div class="guest-meta">
+            <strong>Kavya</strong>
+            <span class="guest-usage">Owner learner, logged since Dec 6, 2026</span>
+          </div>
+          ${renderGuestUsage(usage)}
+        </div>`;
+    }
+
     function loadGuestLinks() {
+      google.script.run
+        .withSuccessHandler(renderKavyaUsage)
+        .withFailureHandler(function() { renderKavyaUsage(null); })
+        .getKavyaUsageFromWebApp(getPinValue());
       google.script.run
         .withSuccessHandler(renderGuestLinkList)
         .withFailureHandler(err => { document.getElementById("guestLinkList").innerHTML = '<div style="font-size:0.82rem; color:#b91c1c;">Could not load: ' + escapeHtml(err.message) + '</div>'; })
