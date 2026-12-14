@@ -48,10 +48,32 @@ function prettyModel_(id) {
 }
 
 /** Plain-language labels for the engine picker, built from MODEL_CONFIG so they stay current. */
+/** The routing preselected for anyone without a saved choice. Sorting by price doesn't change it. */
+const DEFAULT_ROUTING = "gemini_claude";
+
+/**
+ * Typical quest used to rank the AI model choices by cost: tokens from Kavya's Usage Log (Dec 2026 median,
+ * about 900 in and 2,500 out) and the share of quests that use the heavy model (about 1 in 10).
+ */
+const TYPICAL_QUEST = { inputTokens: 900, outputTokens: 2500, heavyShare: 0.1 };
+
+/** Estimated USD for one quest with this routing, from its first-choice models. Fallbacks run only on failure. */
+function estimateRoutingCostUsd_(value) {
+  const providers = { claude_only: MODEL_CONFIG.claude, openai_only: MODEL_CONFIG.openai };
+  const p = providers[value] || MODEL_CONFIG.gemini;
+  const rates = modelRates_();
+  const one = function(model) {
+    const r = rates.get(model);
+    return r ? (TYPICAL_QUEST.inputTokens * r.input + TYPICAL_QUEST.outputTokens * r.output) / 1000000 : NaN;
+  };
+  return (1 - TYPICAL_QUEST.heavyShare) * one(p.light) + TYPICAL_QUEST.heavyShare * one(p.heavy);
+}
+
+/** Choices for the AI model dropdown, cheapest first. Unpriced choices go last in their original order. */
 function engineChoices_() {
   const g = MODEL_CONFIG.gemini, o = MODEL_CONFIG.openai, c = MODEL_CONFIG.claude;
   const pair = function(light, heavy) { return prettyModel_(light) + " (" + prettyModel_(heavy) + " for harder quests)"; };
-  return [
+  const choices = [
     { value: "gemini_claude", label: "Google " + pair(g.light, g.heavy) + ", then Anthropic " + prettyModel_(c.light) + " if needed" },
     { value: "gemini_openai", label: "Google " + pair(g.light, g.heavy) + ", then OpenAI " + prettyModel_(o.light) + " if needed" },
     { value: "gemini_only", label: "Google " + pair(g.light, g.heavy) + " only" },
@@ -59,6 +81,14 @@ function engineChoices_() {
     { value: "openai_only", label: "OpenAI " + pair(o.light, o.heavy) },
     { value: "all", label: "Gemini, then " + prettyModel_(o.light) + ", then " + prettyModel_(c.light) + " (most reliable)" }
   ];
+  choices.forEach(function(choice, i) {
+    const usd = estimateRoutingCostUsd_(choice.value);
+    choice.order = i;
+    choice.cost = Number.isFinite(usd) ? usd : Infinity;
+    if (Number.isFinite(usd)) choice.label += " · ~" + (usd * 100).toFixed(2) + "¢/quest";
+    choice.isDefault = choice.value === DEFAULT_ROUTING;
+  });
+  return choices.sort(function(a, b) { return a.cost - b.cost || a.order - b.order; });
 }
 
 const DEFAULT_FOLDER_ID = "1IOQNJA88pGzgsF7xrBd_YxaL9HkJxuIe";
@@ -89,14 +119,16 @@ const MODEL_CONFIG = {
  * Cost estimates appear on the Admin page (Kavya and each family) once at least one model has a price.
  * Prices apply to all past Usage Log rows too, so changing one re-prices history.
  */
+// Prices checked 2026-12-14. Anthropic: platform.claude.com pricing (list rates).
+// Google and OpenAI: third-party price trackers, not the providers' own pages. Recheck before relying on them.
 const MODEL_PRICES_USD = {
-  "gemini-3.5-flash-lite": null,   // e.g. { input: 0.10, output: 0.40 }
-  "gemini-3.8-flash":      null,
-  "gemini-3.1-flash-lite": null,
-  "gpt-6-luna":            null,
-  "gpt-6.2-astra":         null,
-  "claude-haiku-5-5":      null,
-  "claude-opus-5-5":       null
+  "gpt-6-luna":            { input: 0.10, output: 0.50 },
+  "claude-haiku-5-5":      { input: 0.10, output: 0.50 },   // Prompts over 100K tokens: 0.50 / 2.50 (quests stay far below).
+  "gemini-3.5-flash-lite": { input: 0.30, output: 2.50 },
+  "gemini-3.8-flash":      { input: 0.75, output: 3.75 },   // INTRO RATE. Rises to 1.50 / 7.50 on 2027-01-01: update then.
+  "claude-opus-5-5":       { input: 4.00, output: 20.00 },
+  "gpt-6.2-astra":         { input: 8.00, output: 40.00 },
+  "gemini-3.1-flash-lite": null                              // Backup only; no price found.
 };
 
 /**

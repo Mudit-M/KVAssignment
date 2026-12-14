@@ -518,7 +518,7 @@
         <label for="aiRouting">AI model</label>
         <select id="aiRouting" onchange="try { localStorage.setItem(ROUTING_KEY, this.value); } catch (e) {}">
           <? engineChoices.forEach(function(choice, i) { ?>
-          <option value="<?= choice.value ?>" <?= i === 0 ? "selected" : "" ?>><?= choice.label ?></option>
+          <option value="<?= choice.value ?>" <?= choice.isDefault ? "selected" : "" ?>><?= choice.label ?></option>
           <? }); ?>
         </select>
       </div>
