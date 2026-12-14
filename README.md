@@ -20,5 +20,8 @@ These helpers only run when the project owner runs them from the Apps Script edi
 
 **Hints**: one per question, and each hint opened in a quest costs more. The 1st hinted question keeps full points (only the ⭐ is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none. A correct answer without a hint earns a ⭐. Hints never assume a method or mention pictures that aren't shown. `HINTS_ENABLED = false` in Code.gs hides hints completely.
 
+## Technical design page
+The Admin Portal header has a **🛠️ Tech design** link to `Tech.html` (`?page=tech&admin=<owner key>`). It shows the architecture, execution flow, model routing, data flow and known gaps. It needs the admin key and is not linked from the parent portal. When deploying by hand, add an HTML file named `Tech` in the Apps Script editor with the contents of `Tech.html`. Update it when the flow it describes changes.
+
 ## Release number
 Both portals show `APP_RELEASE` from `Code.gs`. After GitHub assigns a pull request number, set the label to `Release <PR number>` on that branch before merging the app update into `main`. The new label appears when you deploy the updated code in Apps Script.
