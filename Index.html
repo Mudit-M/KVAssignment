@@ -56,7 +56,7 @@
     .studio-intro p { margin: 12px 0 18px; max-width: 38ch; }
     .release-tag { color: var(--muted); font-size: .76rem; white-space: nowrap; }
     .header-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .guest-header-bar {
+    .studio-header-bar {
       grid-column: 1 / -1;
       display: flex;
       align-items: center;
@@ -65,9 +65,9 @@
       padding: 10px clamp(12px, 3vw, 24px);
       background: #e5f8f5;
     }
-    .guest-brand { font-size: .85rem; font-weight: 800; white-space: nowrap; }
-    .guest-header-bar .header-right { flex-wrap: nowrap; }
-    .guest-header-bar .header-action { white-space: nowrap; }
+    .studio-brand { font-size: .85rem; font-weight: 800; white-space: nowrap; }
+    .studio-header-bar .header-right { flex-wrap: nowrap; }
+    .studio-header-bar .header-action { white-space: nowrap; }
     .studio-art {
       min-height: 112px;
       background:
@@ -376,15 +376,13 @@
     </div>
   <? } else { ?>
     <header class="studio-hero">
-      <? if (mode === "guest") { ?>
-      <div class="guest-header-bar">
-        <span class="guest-brand">Kid’s Quest Studio</span>
+      <div class="studio-header-bar">
+        <span class="studio-brand">Kid’s Quest Studio</span>
         <div class="header-right">
           <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
           <span class="release-tag" title="Release number"><?= appRelease ?></span>
         </div>
       </div>
-      <? } ?>
       <div class="studio-intro">
         <span class="studio-role"><?= mode === "owner" ? "Admin Portal" : "Parent Portal" ?></span>
         <h1><?= studioTitle ?></h1>
@@ -392,7 +390,6 @@
         <? if (mode === "owner") { ?>
         <div class="header-right">
           <span id="modeBadge" class="badge badge-guest hidden"></span>
-          <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
           <a id="adminSheetButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
           <a id="techButton" class="header-action about-button" href="<?= techUrl ?>" target="_blank" rel="noopener">🛠️ Tech design</a>
           <label class="pin-pill">
@@ -400,7 +397,6 @@
             <input type="password" id="parentPin" value="" autocomplete="off"
               onchange="saveParentPin(this.value)" />
           </label>
-          <span class="release-tag" title="Release number"><?= appRelease ?></span>
         </div>
         <? } else { ?>
         <span id="modeBadge" class="badge badge-guest hidden"></span>

@@ -798,7 +798,8 @@ function doGet(e) {
   // Index.html uses mode to render the owner, guest, or locked view.
   const template = HtmlService.createTemplateFromFile("Index");
   template.mode = mode;
-  const studioTitle = mode === "guest" ? boundName + "’s Quest Studio" : "Kid's Quest Studio";
+  const studioName = mode === "owner" ? "Kavya" : boundName;
+  const studioTitle = studioName ? studioName + "’s Quest Studio" : "Kid’s Quest Studio";
   template.studioTitle = studioTitle;
   template.engineChoices = engineChoices_();
   template.appRelease = APP_RELEASE;
@@ -821,7 +822,7 @@ function doGet(e) {
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true, true) : "";
 
   return template.evaluate()
-    .setTitle(mode === "owner" ? studioTitle + " – Admin Portal" : studioTitle)
+    .setTitle(studioTitle)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
