@@ -387,7 +387,7 @@
       <? } ?>
       <div class="studio-intro">
         <span class="studio-role"><?= mode === "owner" ? "Admin Portal" : "Parent Portal" ?></span>
-        <h1><?= mode === "owner" ? "Kid's Quest Studio" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio") ?></h1>
+        <h1><?= studioTitle ?></h1>
         <p><?= mode === "owner" ? "Create quests and manage family access." : "Choose a skill and a story, then preview the quest before sharing it." ?></p>
         <? if (mode === "owner") { ?>
         <div class="header-right">
