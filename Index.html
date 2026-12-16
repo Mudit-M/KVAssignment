@@ -56,6 +56,18 @@
     .studio-intro p { margin: 12px 0 18px; max-width: 38ch; }
     .release-tag { color: var(--muted); font-size: .76rem; white-space: nowrap; }
     .header-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .studio-header-bar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px clamp(12px, 3vw, 24px);
+      background: #e5f8f5;
+    }
+    .studio-brand { font-size: .85rem; font-weight: 800; white-space: nowrap; }
+    .studio-header-bar .header-right { flex-wrap: nowrap; }
+    .studio-header-bar .header-action { white-space: nowrap; }
     .studio-art {
       min-height: 112px;
       background:
@@ -297,6 +309,8 @@
     .guest-usage summary { cursor: pointer; }
     .guest-usage p { margin: 4px 0; }
     .guest-usage li { margin: 3px 0; }
+    .guest-invitation { margin: 8px 0; }
+    .guest-invitation textarea { display: block; margin: 6px 0; resize: vertical; }
     .guest-spend { margin: 6px 0; }
     .guest-spend summary { color: var(--text); padding: 4px 0; }
     .guest-spend strong { font-variant-numeric: tabular-nums; }
@@ -362,14 +376,20 @@
     </div>
   <? } else { ?>
     <header class="studio-hero">
+      <div class="studio-header-bar">
+        <span class="studio-brand">Kid’s Quest Studio</span>
+        <div class="header-right">
+          <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
+          <span class="release-tag" title="Release number"><?= appRelease ?></span>
+        </div>
+      </div>
       <div class="studio-intro">
         <span class="studio-role"><?= mode === "owner" ? "Admin Portal" : "Parent Portal" ?></span>
-        <h1><?= mode === "owner" ? "Kid's Quest Studio" : ((lockedName ? lockedName + "'s " : "") + "Quest Studio") ?></h1>
+        <h1><?= studioTitle ?></h1>
         <p><?= mode === "owner" ? "Create quests and manage family access." : "Choose a skill and a story, then preview the quest before sharing it." ?></p>
+        <? if (mode === "owner") { ?>
         <div class="header-right">
           <span id="modeBadge" class="badge badge-guest hidden"></span>
-          <a id="aboutButton" class="header-action about-button" href="<?= appUrl ?>?about=1" target="_blank" rel="noopener">ℹ️ About</a>
-          <? if (mode === "owner") { ?>
           <a id="adminSheetButton" class="header-action about-button hidden" href="#" target="_blank" rel="noopener">🗂️ Admin Dashboard</a>
           <a id="techButton" class="header-action about-button" href="<?= techUrl ?>" target="_blank" rel="noopener">🛠️ Tech design</a>
           <label class="pin-pill">
@@ -377,9 +397,10 @@
             <input type="password" id="parentPin" value="" autocomplete="off"
               onchange="saveParentPin(this.value)" />
           </label>
-          <? } ?>
-          <span class="release-tag" title="Release number"><?= appRelease ?></span>
         </div>
+        <? } else { ?>
+        <span id="modeBadge" class="badge badge-guest hidden"></span>
+        <? } ?>
       </div>
       <div class="studio-art" aria-hidden="true"><span>🧭</span></div>
     </header>
@@ -986,6 +1007,7 @@
         el.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">No guest links yet — add a friend\'s name above.</div>';
         return;
       }
+      const invitation = "Kid’s Quest Studio\n\nTurn math practice into a story-based quest. Choose a skill and theme, preview the questions, then share the quest with your child.\n\nOpen your family’s Parent Portal:\n";
       el.innerHTML = links.map(function(link, index) {
         const url = guestLinkBaseUrl && link.token ? guestLinkBaseUrl + "?build=" + encodeURIComponent(link.token) : "";
         return `
@@ -1003,6 +1025,12 @@
                 <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy</button>` : '<span class="guest-usage">Open your /exec admin link once to see the link</span>'}
                 <button type="button" class="copy-btn guest-remove" data-guest-index="${index}">Remove</button>
               </div>
+              ${url ? `<details class="guest-invitation">
+                <summary>Share invitation</summary>
+                <label for="guest-invitation-${index}">Message to send</label>
+                <textarea id="guest-invitation-${index}" rows="5" readonly>${escapeHtml(invitation + url)}</textarea>
+                <button type="button" class="copy-btn" onclick="copyText(this, this.previousElementSibling.value)">Copy invitation</button>
+              </details>` : ""}
               ${renderGuestControls(link.controls, index)}
             </details>
           </div>`;

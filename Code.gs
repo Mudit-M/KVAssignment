@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in both portals. Set it to the GitHub PR number before merging an app update to main.
  * Apps Script serves this label from the deployed code.
  */
-const APP_RELEASE = "Release 101";
+const APP_RELEASE = "Release 102";
 
 // One hint per question. The cost rises with each hint used in the quest: the 1st hinted question keeps full
 // points (only the star is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none.
@@ -798,6 +798,9 @@ function doGet(e) {
   // Index.html uses mode to render the owner, guest, or locked view.
   const template = HtmlService.createTemplateFromFile("Index");
   template.mode = mode;
+  const studioName = mode === "owner" ? "Kavya" : boundName;
+  const studioTitle = studioName ? studioName + "’s Quest Studio" : "Kid’s Quest Studio";
+  template.studioTitle = studioTitle;
   template.engineChoices = engineChoices_();
   template.appRelease = APP_RELEASE;
   template.showPricing = GEMINI_FREE_TIER || modelRates_().size > 0;
@@ -819,7 +822,7 @@ function doGet(e) {
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true, true) : "";
 
   return template.evaluate()
-    .setTitle(mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((boundName ? boundName + "'s " : "") + "Quest Studio – Parent Portal"))
+    .setTitle(studioTitle)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
