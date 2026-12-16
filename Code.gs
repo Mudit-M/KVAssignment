@@ -69,8 +69,8 @@ function estimateRoutingCostUsd_(value) {
   return (1 - TYPICAL_QUEST.heavyShare) * one(p.light) + TYPICAL_QUEST.heavyShare * one(p.heavy);
 }
 
-/** Choices for the AI model dropdown, cheapest first. Unpriced choices go last in their original order. */
-function engineChoices_() {
+/** Lists model routes. The Admin Portal adds estimated prices and sorts by cost. */
+function engineChoices_(showPrices) {
   const g = MODEL_CONFIG.gemini, o = MODEL_CONFIG.openai, c = MODEL_CONFIG.claude;
   const pair = function(light, heavy) { return prettyModel_(light) + " (" + prettyModel_(heavy) + " for harder quests)"; };
   const choices = [
@@ -81,12 +81,16 @@ function engineChoices_() {
     { value: "openai_only", label: "OpenAI " + pair(o.light, o.heavy) },
     { value: "all", label: "Gemini, then " + prettyModel_(o.light) + ", then " + prettyModel_(c.light) + " (most reliable)" }
   ];
+  choices.forEach(function(choice) {
+    choice.isDefault = choice.value === DEFAULT_ROUTING;
+  });
+  if (!showPrices) return choices;
+
   choices.forEach(function(choice, i) {
     const usd = estimateRoutingCostUsd_(choice.value);
     choice.order = i;
     choice.cost = Number.isFinite(usd) ? usd : Infinity;
     if (Number.isFinite(usd)) choice.label += usd === 0 ? " · free" : " · ~" + (usd * 100).toFixed(2) + "¢/quest";
-    choice.isDefault = choice.value === DEFAULT_ROUTING;
   });
   return choices.sort(function(a, b) { return a.cost - b.cost || a.order - b.order; });
 }
@@ -801,9 +805,9 @@ function doGet(e) {
   const studioName = mode === "owner" ? "Kavya" : boundName;
   const studioTitle = studioName ? studioName + "’s Quest Studio" : "Kid’s Quest Studio";
   template.studioTitle = studioTitle;
-  template.engineChoices = engineChoices_();
+  template.engineChoices = engineChoices_(mode === "owner");
   template.appRelease = APP_RELEASE;
-  template.showPricing = GEMINI_FREE_TIER || modelRates_().size > 0;
+  template.showPricing = mode === "owner" && (GEMINI_FREE_TIER || modelRates_().size > 0);
   template.guestKey = buildKey;
   template.lockedName = boundName;
   template.lockedGrade = boundGrade;
