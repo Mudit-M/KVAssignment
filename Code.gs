@@ -819,7 +819,7 @@ function doGet(e) {
   template.guestLinkBaseUrl = isOwner ? guestLinkBaseUrl_(appUrl, true, true) : "";
 
   return template.evaluate()
-    .setTitle(mode === "owner" ? "Kid's Quest Studio – Admin Portal" : ((boundName ? boundName + "'s " : "") + "Quest Studio – Parent Portal"))
+    .setTitle(mode === "owner" ? "Kid's Quest Studio – Admin Portal" : "Kid’s Quest Studio – Parent Portal")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
