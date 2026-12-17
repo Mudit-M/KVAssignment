@@ -357,7 +357,7 @@
       </div>
       <div id="breakdownContainer"></div>
 
-      <section id="guestFeedbackBox" class="player-feedback hidden" aria-labelledby="guestFeedbackHeading">
+      <section id="questFeedbackBox" class="player-feedback" aria-labelledby="guestFeedbackHeading">
         <h2 id="guestFeedbackHeading">How was this quest?</h2>
         <div style="display:flex; gap:8px; justify-content:center;" id="funRatingRow">
           <button type="button" class="option-label" style="justify-content:center; flex:none; padding:4px 14px; font-size:1.1rem;" onclick="selectFunRating(this,'😐 Meh')" aria-label="Meh">😐</button>
@@ -925,10 +925,6 @@
         container.appendChild(card);
       });
 
-      if (res.isGuest) {
-        document.getElementById("guestFeedbackBox").classList.remove("hidden");
-      }
-
       document.getElementById("resultsView").classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -966,7 +962,7 @@
             showFeedbackError();
             return;
           }
-          document.getElementById("guestFeedbackBox").classList.add("hidden");
+          document.getElementById("questFeedbackBox").classList.add("hidden");
           document.getElementById("feedbackThanks").classList.remove("hidden");
         })
         .withFailureHandler(showFeedbackError)

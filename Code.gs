@@ -12,7 +12,7 @@ const DEFAULT_COURSE_ID = "876498128301";
  * Release shown in both portals. Set it to the GitHub PR number before merging an app update to main.
  * Apps Script serves this label from the deployed code.
  */
-const APP_RELEASE = "Release 104";
+const APP_RELEASE = "Release 105";
 
 // One hint per question. The cost rises with each hint used in the quest: the 1st hinted question keeps full
 // points (only the star is lost), the 2nd gets half, the 3rd a quarter, the 4th and later none.
@@ -359,17 +359,24 @@ function listGuestLinksFromWebApp(parentPin) {
   const isTestGuest = function(key) { return /^atharv/i.test(resolveGuestEntry_(map, key).studentName || ""); };
   const keys = Object.keys(map).filter(isTestGuest).concat(Object.keys(map).filter(function(k) { return !isTestGuest(k); }));
   const usageByKey = summarizeGuestUsage_(keys);
-  usageByKey.forEach(function(usage, key) { addFinishedQuests_(usage, getFamilySheetId_(key)); });
   const props = PropertiesService.getScriptProperties();
   return keys.map(function(key) {
     const entry = resolveGuestEntry_(map, key);
+    // Backfill report Sheets for families whose links predate report creation.
+    let reportId = "";
+    try {
+      reportId = ensureFamilySheet_(key, entry.studentName);
+    } catch (e) {
+      Logger.log("⚠️ Family report not available: " + e.message);
+    }
+    const usage = addFinishedQuests_(usageByKey.get(key) || null, reportId);
     return {
       key: key,
       token: entry.token,
       studentName: entry.studentName,
       gradeLevel: entry.gradeLevel,
-      reportUrl: getFamilySheetId_(key) ? "https://docs.google.com/spreadsheets/d/" + getFamilySheetId_(key) + "/edit" : "",
-      usage: usageByKey.get(key) || null,
+      reportUrl: reportId ? "https://docs.google.com/spreadsheets/d/" + reportId + "/edit" : "",
+      usage: usage,
       controls: readGuestControls_(props, key)
     };
   });
@@ -1656,6 +1663,17 @@ function submitStudentQuest(questId, submissionPayload) {
         markCourseworkCompleted_(quest.courseId, quest.courseWorkId, quest.title);
       });
     }
+  }
+
+  if (!pointer || pointer.legacy) {
+    // Older assignments are deleted when claimed. Keep a completed pointer so their players can send feedback.
+    safely_("Legacy quest completion", function() {
+      props.setProperty("QUEST_PTR_" + cleanId, JSON.stringify({
+        status: "completed",
+        completedAt: new Date().toISOString(),
+        token: quest.linkToken || ""
+      }));
+    });
   }
 
   return {
